@@ -54,9 +54,9 @@ export function AdminAuditLogPage() {
       <PageHeader title="Журнал действий" description="Что и когда делали администраторы. Новые записи сверху." />
 
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-[13px] text-ink-500">
+        <label className="flex min-w-0 max-w-full items-center gap-2 text-[13px] text-ink-500 max-sm:w-full">
           Действие
-          <select value={actionType} onChange={e => setActionType(e.target.value)} className="px-3 py-2 text-sm min-w-[16rem]">
+          <select value={actionType} onChange={e => setActionType(e.target.value)} className="min-w-0 flex-1 px-3 py-2 text-sm sm:min-w-[16rem]">
             <option value="">Все действия</option>
             {Object.entries(AUDIT_ACTIONS).map(([key, a]) => <option key={key} value={key}>{a.label}</option>)}
           </select>

@@ -444,13 +444,13 @@ export function ProfilePage() {
                       <textarea id="pf-social" value={socialText} onChange={e => setSocialText(e.target.value)} rows={3} className={area} placeholder="https://t.me/username" />
                     </div>
 
-                    <section aria-labelledby="pf-visibility" className="space-y-4 rounded-panel border border-primary/20 bg-vol-accent-soft p-4 sm:p-5">
+                    <section aria-labelledby="pf-visibility" className="space-y-4 rounded-panel border border-primary/20 bg-vol-accent-soft p-3 sm:p-5">
                       <div>
                         <h3 id="pf-visibility" className="vol-h3 flex items-center gap-2"><i className="fas fa-eye text-primary text-base" aria-hidden />Видимость в публичном профиле</h3>
                         <p className="vol-text-sm mt-1">Вы всегда видите все свои данные. Посетители сайта — только отмеченное ниже; проверить можно во вкладке «Как видят другие».</p>
                       </div>
                     {user.role !== 'Volunteer' && (
-                      <label className="flex cursor-pointer items-start gap-3 rounded-card border border-vol-line bg-vol-surface p-4">
+                      <label className="flex cursor-pointer items-start gap-3 rounded-card border border-vol-line bg-vol-surface p-3 sm:p-4">
                         <input type="checkbox" className="mt-1 h-4 w-4 accent-primary" checked={isClosed} onChange={e => setIsClosed(e.target.checked)} />
                         <span>
                           <span className="block text-ctrl font-semibold text-vol-fg"><i className="fas fa-lock mr-1" aria-hidden />Закрыть профиль</span>
@@ -459,9 +459,10 @@ export function ProfilePage() {
                       </label>
                     )}
 
-                    <fieldset className="rounded-card border border-vol-line bg-vol-surface p-4">
-                      <legend className="px-2 text-ctrl font-semibold text-vol-fg">Что видно другим посетителям сайта</legend>
-                      <p className="mb-3 text-meta text-vol-muted">Отмеченное видят все посетители сайта. Снимите отметку, чтобы скрыть поле из публичного профиля. Год рождения и телефон публично не показываются никогда.</p>
+                    <fieldset className="rounded-card border border-vol-line bg-vol-surface p-3 sm:p-4">
+                      {/* float: заголовок внутри рамки, а не на ней — на телефоне он переносится и иначе ложится на линию */}
+                      <legend className="float-left mb-1 w-full p-0 text-ctrl font-semibold text-vol-fg">Что видно другим посетителям сайта</legend>
+                      <p className="clear-left mb-3 text-meta text-vol-muted">Отмеченное видят все посетители сайта. Снимите отметку, чтобы скрыть поле из публичного профиля. Год рождения и телефон публично не показываются никогда.</p>
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {VISIBILITY_OPTIONS.map(o => (
                           <label key={o.key} className="flex min-h-9 cursor-pointer items-center gap-2.5 text-ctrl text-vol-fg">

@@ -98,9 +98,9 @@ export function AdminRequestLogPage() {
           { value: '4', label: `Ошибки запроса 4xx (${classes[4]})` },
           { value: '5', label: `Ошибки сервера 5xx (${classes[5]})` },
         ]} />
-        <label className="flex items-center gap-2 text-[13px] text-ink-500">
+        <label className="flex min-w-0 max-w-full items-center gap-2 text-[13px] text-ink-500 max-sm:w-full">
           Номер
-          <select value={status} onChange={e => { setStatus(e.target.value); setStatusClass(''); }} className="px-3 py-2 text-sm min-w-[12rem]" aria-label="Точный номер ответа">
+          <select value={status} onChange={e => { setStatus(e.target.value); setStatusClass(''); }} className="min-w-0 flex-1 px-3 py-2 text-sm sm:min-w-[12rem]" aria-label="Точный номер ответа">
             <option value="">Любой</option>
             {codes.map(c => <option key={c} value={c}>{c}{STATUS_HINTS[c] ? ` — ${STATUS_HINTS[c]}` : ''} ({statuses[c]})</option>)}
           </select>
@@ -125,8 +125,8 @@ export function AdminRequestLogPage() {
           <input type="checkbox" checked={slowOnly} onChange={e => setSlowOnly(e.target.checked)} />
           Только медленные (от {SLOW_MS / 1000} с)
         </label>
-        <label className="text-[13px] text-ink-500 flex flex-col gap-1 ml-auto">Порядок
-          <select value={sortKey} onChange={e => setSortKey(e.target.value as RequestSortKey)} className="px-3 py-2 text-sm">
+        <label className="text-[13px] text-ink-500 flex min-w-0 max-w-full flex-col gap-1 ml-auto max-sm:w-full">Порядок
+          <select value={sortKey} onChange={e => setSortKey(e.target.value as RequestSortKey)} className="w-full min-w-0 px-3 py-2 text-sm">
             {REQUEST_SORTS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
           </select>
         </label>

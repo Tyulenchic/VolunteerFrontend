@@ -12,6 +12,13 @@ html { --fs: 16px; --k: 1; font-size: calc(var(--fs) * var(--k)); }
 @media (min-width: 1920px) { html { --k: 1.125; } }
 @media (min-width: 2560px) { html { --k: 1.25; } }
 
+/* Сетка без своих колонок («grid gap-6 xl:grid-cols-3») на телефоне — одна колонка шириной с экран. Без этого её
+   колонка растягивается под самую длинную строку с обрезкой «…» (truncate), и карточки с кнопками уезжают за край.
+   :where — нулевая специфичность: любые grid-cols-* (в том числе sm:/lg:) по-прежнему главнее. */
+@layer base {
+  :where(.grid) { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* Page container: one rem-based width (76rem, same as the shared header) on every page and screen.
    → 1216 px at the base size, 1368 px at 1920 (×1.125), 1520 px at 2560 (×1.25). */
 @layer components {
