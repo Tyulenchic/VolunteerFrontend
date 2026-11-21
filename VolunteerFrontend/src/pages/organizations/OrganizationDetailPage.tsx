@@ -14,6 +14,7 @@ import { Breadcrumbs } from '../../components/afisha/Breadcrumbs';
 import { FEED_BLEED, PostFeed } from '../../components/organizations/PostFeed';
 import { getCategoryColor, type EventResponseDto } from '../../types/event';
 import { useEventCategories } from '../../utils/eventCategories';
+import { placeLine } from '../../utils/place';
 import {
   CATEGORY_BADGE, CATEGORY_LABEL, DIRECTION_ICON, DIRECTION_LABEL, LEVEL_ICON, LEVEL_LABEL,
   type OrganizationApplication, type OrganizationDetails, type OrganizationMember, type OrganizationPost,
@@ -306,7 +307,7 @@ function AboutTab({ org }: { org: OrganizationDetails }) {
         <div className="bg-white rounded-2xl border border-gray-100 p-6">
           <h2 className="vol-h3 mb-4">Контакты</h2>
           <ul className="space-y-3 text-sm">
-            {(org.city || org.address) && <li className="flex gap-3 text-gray-700"><i className="fas fa-map-marker-alt w-4 text-primary mt-0.5" aria-hidden />{[org.city, org.address].filter(Boolean).join(', ')}</li>}
+            {(org.city || org.address) && <li className="flex gap-3 text-gray-700"><i className="fas fa-map-marker-alt w-4 text-primary mt-0.5" aria-hidden />{placeLine(org.city, org.address)}</li>}
             {org.contactPhone && <li className="flex gap-3 text-gray-700"><i className="fas fa-phone w-4 text-primary mt-0.5" aria-hidden />{org.contactPhone}</li>}
             {org.contactEmail && <li className="flex gap-3"><i className="fas fa-envelope w-4 text-primary mt-0.5" aria-hidden /><a href={`mailto:${org.contactEmail}`} className="text-primary hover:underline break-all">{org.contactEmail}</a></li>}
             {org.website && <li className="flex gap-3"><i className="fas fa-globe w-4 text-primary mt-0.5" aria-hidden /><a href={org.website} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline break-all">{org.website.replace(/^https?:\/\//, '')}</a></li>}
