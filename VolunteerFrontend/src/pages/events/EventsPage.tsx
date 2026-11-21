@@ -13,6 +13,8 @@ import { useEventCategories } from '../../utils/eventCategories';
 import { CATEGORIES, MONTH_SHORT, WD_ABBR, WEEKDAYS, dayKey, parseDay, plural, seatsLeft } from '../../utils/afisha';
 import { MiniCalendar } from '../../components/afisha/MiniCalendar';
 import { Ticket } from '../../components/afisha/Ticket';
+import { EventTile } from '../../components/afisha/EventTile';
+import { VIEW_ICONS, ViewSwitcher, useViewMode, type ViewOption } from '../../components/ui/ViewSwitcher';
 import { CancelParticipationDialog } from '../../components/CancelParticipationDialog';
 import { VolIcon, type IconName } from '../../components/afisha/VolIcon';
 
@@ -33,6 +35,12 @@ function PeopleArt() {
   );
 }
 
+type EventsView = 'tickets' | 'portrait';
+const VIEWS: ViewOption<EventsView>[] = [
+  { value: 'tickets', label: 'Билеты', hint: 'По дням, с местами и кнопкой заявки', icon: VIEW_ICONS.tickets },
+  { value: 'portrait', label: 'Плитка 4:5', hint: 'Крупные фото, как в Instagram', icon: VIEW_ICONS.portrait },
+];
+
 export function EventsPage() {
   const heroTitle = useSiteText('pages.events.title', PG.eventsTitle);
   const heroAccent = useSiteText('pages.events.accent', PG.eventsAccent);
@@ -51,6 +59,7 @@ export function EventsPage() {
   const [cat, setCat] = useState<string>('all');
   const [query, setQuery] = useState('');
   const [freeOnly, setFreeOnly] = useState(false);
+  const [view, setView] = useViewMode<EventsView>('events', ['tickets', 'portrait'], 'tickets');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -225,6 +234,7 @@ export function EventsPage() {
                 </span>
                 Только со свободными местами
               </button>
+              <ViewSwitcher value={view} options={VIEWS} onChange={setView} />
             </div>
 
             {loading ? (
@@ -236,6 +246,13 @@ export function EventsPage() {
                 <p className="font-display text-[15px] font-bold">Не удалось загрузить мероприятия</p>
                 <p className="mt-1.5 text-[13px] text-vol-muted">Проверьте соединение и попробуйте ещё раз.</p>
                 <button type="button" onClick={load} className="mt-4 h-9 rounded-lg bg-vol-accent px-5 text-[13.5px] font-semibold text-vol-accent-fg hover:opacity-90">Повторить</button>
+              </div>
+            ) : groups.length && view === 'portrait' ? (
+              // Плитка: общая сетка без ленты дней; первая плитка дня получает id дня, чтобы календарь мог к ней прокрутить.
+              <div className="grid grid-cols-1 gap-5 min-[420px]:grid-cols-2 xl:grid-cols-3">
+                {groups.flatMap(([key, items]) => items.map((e, i) => (
+                  <EventTile key={e.id} e={e} mine={mine.get(e.id)} busy={busy.has(e.id)} onToggle={toggleApplication} anchorId={i === 0 ? 'day-' + key : undefined} />
+                )))}
               </div>
             ) : groups.length ? (
               <div className="flex flex-col gap-14">

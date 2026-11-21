@@ -18,16 +18,8 @@ interface Props {
   onTag?: (tag: string) => void;
 }
 
-export function Ticket({ e, mine, busy = false, onToggle, onTag }: Props) {
-  const navigate = useNavigate();
-  const categories = useEventCategories();
-  const cat = e.category ? (CAT[e.category as keyof typeof CAT] ?? { label: categories.labelOf(e.category), icon: 'tag' as const }) : undefined;
-  const left = seatsLeft(e);
-  const closed = left === 0;
-  const low = left != null && left > 0 && left <= 5;
-  const pct = e.maxParticipants ? Math.min(100, Math.round((e.approvedCount / e.maxParticipants) * 100)) : 0;
-
-  // Button state: the user's own application wins over "set closed".
+/** Кнопка заявки на афише (билет и плитка): своя заявка важнее, чем «набор закрыт». */
+export function applyButton(mine: ParticipationResponseDto | undefined, closed: boolean, busy: boolean) {
   let btnClass = 'bg-vol-accent text-vol-accent-fg hover:opacity-90';
   let btnText = 'Подать заявку';
   let disabled = busy;
@@ -42,6 +34,19 @@ export function Ticket({ e, mine, busy = false, onToggle, onTag }: Props) {
   } else if (closed) {
     btnClass = 'cursor-not-allowed bg-vol-line text-vol-faint'; btnText = 'Набор закрыт'; disabled = true;
   }
+  return { btnClass, btnText, disabled, title, checked };
+}
+
+export function Ticket({ e, mine, busy = false, onToggle, onTag }: Props) {
+  const navigate = useNavigate();
+  const categories = useEventCategories();
+  const cat = e.category ? (CAT[e.category as keyof typeof CAT] ?? { label: categories.labelOf(e.category), icon: 'tag' as const }) : undefined;
+  const left = seatsLeft(e);
+  const closed = left === 0;
+  const low = left != null && left > 0 && left <= 5;
+  const pct = e.maxParticipants ? Math.min(100, Math.round((e.approvedCount / e.maxParticipants) * 100)) : 0;
+
+  const { btnClass, btnText, disabled, title, checked } = applyButton(mine, closed, busy);
 
   const label = closed ? 'Набор закрыт' : e.maxParticipants == null ? 'Мест' : 'Осталось';
   const num = e.maxParticipants == null ? '∞' : left;

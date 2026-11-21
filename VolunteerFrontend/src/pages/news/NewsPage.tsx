@@ -8,6 +8,7 @@ import PhoneNewsImage from '../../assets/PhoneNews.webp';
 import { IMAGE_POSITIONS } from '../../constants/imagePositions';
 import { CroppedImage } from '../../components/ImageCropper';
 import { MediaPlaceholder } from '../../components/ui/MediaPlaceholder';
+import { VIEW_ICONS, ViewSwitcher, useViewMode, type ViewOption } from '../../components/ui/ViewSwitcher';
 
 const fmtDate = (s: string) => new Date(s).toLocaleDateString('ru-RU', { day:'numeric', month:'long', year:'numeric' });
 
@@ -17,6 +18,14 @@ const CAT_PALETTE = ['bg-blue-100 text-blue-700', 'bg-purple-100 text-purple-700
 const catColor = (name: string) => CAT_PALETTE[[...name].reduce((h, ch) => h + ch.charCodeAt(0), 0) % CAT_PALETTE.length];
 
 const PER_PAGE = 9;
+/** В плитке 4:5 карточки уже, поэтому на странице их больше: ряд из четырёх заполняется целиком. */
+const PER_PAGE_PORTRAIT = 12;
+
+type NewsView = 'cards' | 'portrait';
+const VIEWS: ViewOption<NewsView>[] = [
+  { value: 'cards', label: 'Карточки', hint: 'Фото, дата, начало текста', icon: VIEW_ICONS.cards },
+  { value: 'portrait', label: 'Плитка 4:5', hint: 'Крупные фото, как в Instagram', icon: VIEW_ICONS.portrait },
+];
 
 
 export function NewsPage() {
@@ -29,6 +38,9 @@ export function NewsPage() {
   const [search, setSearch] = useState('');
   const [searchRaw, setSearchRaw] = useState('');
   const [page, setPage] = useState(1);
+  const [view, setViewRaw] = useViewMode<NewsView>('news', ['cards', 'portrait'], 'cards');
+  const setView = (v: NewsView) => { setViewRaw(v); setPage(1); };
+  const perPage = view === 'portrait' ? PER_PAGE_PORTRAIT : PER_PAGE;
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -61,8 +73,8 @@ export function NewsPage() {
       return n.title.toLowerCase().includes(q) || (n.content || '').toLowerCase().includes(q);
     });
 
-  const totalPages = Math.ceil(filtered.length / PER_PAGE);
-  const paged = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const totalPages = Math.ceil(filtered.length / perPage);
+  const paged = filtered.slice((page - 1) * perPage, page * perPage);
 
   const goPage = (p: number) => { setPage(p); window.scrollTo({ top: 300, behavior: 'smooth' }); };
 
@@ -130,6 +142,10 @@ export function NewsPage() {
       {/* GRID */}
       <section className="py-16 sm:py-20">
         <div className="wrap">
+          <div className="mb-6 flex items-center justify-between gap-3">
+            <p className="text-sm font-medium text-gray-600" aria-live="polite">{loading ? '' : `Найдено: ${filtered.length}`}</p>
+            <ViewSwitcher value={view} options={VIEWS} onChange={setView} />
+          </div>
           {loading ? (
             <div className="flex justify-center py-20"><Spinner /></div>
           ) : paged.length === 0 ? (
@@ -139,6 +155,29 @@ export function NewsPage() {
               </div>
               <h3 className="vol-h3 mb-2">Ничего не найдено</h3>
               <p className="text-gray-600">Попробуйте изменить параметры поиска или категорию.</p>
+            </div>
+          ) : view === 'portrait' ? (
+            <div className="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
+              {paged.map(n => (
+                <article key={n.id} className="group relative overflow-hidden rounded-2xl border border-gray-200 bg-white transition hover:-translate-y-0.5 hover:shadow-xl">
+                  <Link to={`/news/${n.id}`} className="block no-underline">
+                    <div className="relative aspect-[4/5] overflow-hidden">
+                      {/* полное фото: плитка крупнее миниатюры; выбранный кадр CroppedImage вписывает в 4:5 */}
+                      <CroppedImage src={n.imageUrl ?? n.imageThumbnailUrl} crop={n.imageCrop} fill alt={n.title}
+                        className="!rounded-none transition duration-500 group-hover:scale-[1.03]"
+                        placeholder={<MediaPlaceholder kind="news" />} />
+                      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-black/80 via-black/40 to-transparent" aria-hidden />
+                      {n.category && (
+                        <span className={`absolute left-3 top-3 rounded-full px-2.5 py-0.5 text-[0.75rem] font-semibold ${catColor(n.category)}`}>{n.category}</span>
+                      )}
+                      <div className="absolute inset-x-0 bottom-0 p-3.5 text-white sm:p-4">
+                        <time className="text-[12px] text-white/80">{fmtDate(n.createdAt)}</time>
+                        <h3 className="mt-1 font-display text-[14.5px] font-bold leading-snug line-clamp-3 sm:text-[15.5px]">{n.title}</h3>
+                      </div>
+                    </div>
+                  </Link>
+                </article>
+              ))}
             </div>
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-6">
