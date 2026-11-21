@@ -13,10 +13,12 @@ import { Segmented } from '../../components/ui/Segmented';
 import { ListSkeleton } from '../../components/ui/Skeleton';
 import { StatusBadge, type Tone } from '../../components/ui/StatusBadge';
 import { SearchInput } from '../../components/ui/Input';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
+import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useDebounced, useLatestRequest, usePaging } from '../../hooks/useListHelpers';
 import { adminErrorMessage } from '../../utils/adminErrors';
-import type { BookletDto, BookletDuplicates, BookletRequestDto, BookletRequestStatus } from '../../types/booklet';
+import type { BookletDto, BookletDuplicates, BookletRequestDto, BookletRequestStatus, DuplicateAccount } from '../../types/booklet';
 
 const TAKE = 20;
 type Tab = 'requests' | 'booklets' | 'duplicates';
@@ -199,6 +201,7 @@ function DuplicatesTab({ reload, onChanged }: { reload: number; onChanged: () =>
   const [data, setData] = useState<BookletDuplicates | null>(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const { isSystemAdmin } = useAuth();
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -235,19 +238,89 @@ function DuplicatesTab({ reload, onChanged }: { reload: number; onChanged: () =>
       </Card>
       <Card className="p-5 space-y-3">
         <h2 className="font-semibold text-ink-900">Аккаунты, похожие на одного человека</h2>
-        <p className="text-sm text-ink-500">Одинаковые фамилия, имя и год рождения в профиле. На человека приходится одна книжка: проверьте группу и решите, какой аккаунт основной.</p>
+        <p className="text-sm text-ink-500">
+          Совпадают фамилия, имя и год рождения в профиле или номер телефона. Отметьте основной аккаунт и склейте с ним дубль:
+          книжка, заявка на книжку, заявки на мероприятия, организации и обращения перейдут на основной, а дубль закроется.
+          {!isSystemAdmin && ' Склеивать может только системный администратор.'}
+        </p>
         {data.accounts.length === 0 ? <p className="text-sm text-ink-400">Похожих аккаунтов нет.</p> : data.accounts.map(group => (
-          <ul key={group.map(a => a.id).join()} className="rounded-lg border border-line divide-y divide-line">
-            {group.map(a => (
-              <li key={a.id} className="px-3 py-2 text-sm flex flex-wrap items-center gap-3">
-                <span className="font-medium text-ink-900">{a.name}</span><span className="text-ink-500">{a.email}</span>
-                {a.bookletLabel ? <StatusBadge tone="success">{a.bookletLabel}</StatusBadge> : <span className="text-ink-400">без книжки</span>}
-              </li>
-            ))}
-          </ul>
+          <DuplicateGroup key={group.map(a => a.id).join()} group={group} canMerge={isSystemAdmin} onMerged={() => { onChanged(); void load(); }} />
         ))}
       </Card>
       {open && <BookletModal bookletId={open} onClose={() => setOpen(null)} onChanged={onChanged} />}
     </div>
+  );
+}
+
+const ROLE_LABEL: Record<string, string> = { Volunteer: 'волонтёр', Organizer: 'организатор', Admin: 'администратор' };
+const REASON_LABEL = { name: 'ФИО и год', phone: 'телефон' } as const;
+
+/** Основной по умолчанию — аккаунт с книжкой, иначе самый старый (сервер отдаёт группу от старых к новым). */
+const defaultPrimary = (group: DuplicateAccount[]) => (group.find(a => a.bookletLabel) ?? group[0]).id;
+
+function DuplicateGroup({ group, canMerge, onMerged }: { group: DuplicateAccount[]; canMerge: boolean; onMerged: () => void }) {
+  const { notify } = useNotification();
+  const confirm = useConfirm();
+  const [primaryId, setPrimaryId] = useState(() => defaultPrimary(group));
+  const [busy, setBusy] = useState<string | null>(null);
+  const primary = group.find(a => a.id === primaryId) ?? group[0];
+  const name = `merge-${group[0].id}`;
+
+  const merge = async (dup: DuplicateAccount) => {
+    const ok = await confirm({
+      title: 'Склеить аккаунты',
+      message: `Всё с аккаунта ${dup.email} перейдёт на основной ${primary.email}: книжка, заявка на книжку, заявки на мероприятия, организации, обращения. `
+        + `Аккаунт ${dup.email} закроется, войти в него будет нельзя. Отменить склейку нельзя.`,
+      confirmLabel: 'Склеить',
+    });
+    if (!ok) return;
+    setBusy(dup.id);
+    try {
+      const r = await bookletAdminApi.mergeAccounts(primary.id, dup.id);
+      const parts = [
+        r.booklet && `книжка ${r.booklet}`,
+        r.bookletRequest && 'заявка на книжку',
+        r.participations > 0 && `заявок на мероприятия: ${r.participations}`,
+        r.memberships > 0 && `организаций: ${r.memberships}`,
+        r.organizationApplications > 0 && `заявок в организации: ${r.organizationApplications}`,
+        r.feedback > 0 && `обращений: ${r.feedback}`,
+      ].filter(Boolean);
+      notify(`Аккаунты склеены. ${parts.length ? 'Перенесено: ' + parts.join(', ') + '.' : 'Переносить было нечего.'}`);
+      onMerged();
+    } catch (e) {
+      notify(adminErrorMessage(e, 'Не удалось склеить аккаунты.'), 'error');
+    } finally { setBusy(null); }
+  };
+
+  return (
+    <ul className="rounded-lg border border-line divide-y divide-line" aria-label={`Похожие аккаунты: ${group[0].name || group[0].email}`}>
+      {group.map(a => {
+        const isPrimary = a.id === primary.id;
+        return (
+          <li key={a.id} className={`px-3 py-2.5 text-sm flex flex-wrap items-center gap-x-3 gap-y-1.5 ${isPrimary ? 'bg-brand-50/40' : ''}`}>
+            {canMerge && (
+              <label className="flex items-center gap-1.5 text-xs text-ink-500 cursor-pointer">
+                <input type="radio" name={name} checked={isPrimary} onChange={() => setPrimaryId(a.id)} disabled={busy !== null} />
+                основной
+              </label>
+            )}
+            <span className="font-medium text-ink-900">{a.name || '—'}</span>
+            <span className="text-ink-500">{a.email}</span>
+            {a.phone && <span className="text-ink-500">{a.phone}</span>}
+            {a.bookletLabel ? <StatusBadge tone="success">{a.bookletLabel}</StatusBadge> : <span className="text-ink-400">без книжки</span>}
+            <span className="text-xs text-ink-400">
+              {ROLE_LABEL[a.role] ?? a.role} · с {day(a.createdAt)} · вход {a.lastLoginAt ? day(a.lastLoginAt) : 'не было'}
+              {a.reasons.length > 0 && ` · совпало: ${a.reasons.map(r => REASON_LABEL[r]).join(', ')}`}
+            </span>
+            {canMerge && !isPrimary && (
+              <Button size="sm" variant="secondary" className="ml-auto" loading={busy === a.id} disabled={busy !== null && busy !== a.id}
+                onClick={() => void merge(a)} title={`Перенести всё на ${primary.email} и закрыть этот аккаунт`}>
+                <i className="fas fa-object-group" aria-hidden />Склеить с основным
+              </Button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

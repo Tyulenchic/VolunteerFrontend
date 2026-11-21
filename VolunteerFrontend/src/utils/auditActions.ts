@@ -9,6 +9,7 @@ export const AUDIT_ACTIONS: Record<string, { label: string; icon: string; tone: 
   BookletUpdated:            { label: 'Изменены данные книжки', icon: 'fa-pen', tone: 'brand' },
   BookletNumberChanged:      { label: 'Изменён номер книжки', icon: 'fa-hashtag', tone: 'brand' },
   BookletReassigned:         { label: 'Книжка передана аккаунту', icon: 'fa-right-left', tone: 'brand' },
+  AccountsMerged:            { label: 'Склеены дубли аккаунтов', icon: 'fa-object-group', tone: 'brand' },
   BookletRequestRejected:    { label: 'Отклонена заявка на книжку', icon: 'fa-ban', tone: 'error' },
   BookletsImported:          { label: 'Загрузка книжек из файла', icon: 'fa-file-arrow-up', tone: 'brand' },
   AdminSectionsChanged:      { label: 'Изменены права администратора', icon: 'fa-user-shield', tone: 'brand' },

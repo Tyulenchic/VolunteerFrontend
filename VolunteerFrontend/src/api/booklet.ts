@@ -3,7 +3,7 @@ import { appendCrop } from './images';
 import { downloadFile } from '../utils/downloadFile';
 import type { ImageCropDto } from '../types/organization';
 import type {
-  BookletDetailsDto, BookletDto, BookletDuplicates, BookletImportReport, BookletPage, BookletPerson, BookletRequestDetailsDto,
+  AccountMergeResult, BookletDetailsDto, BookletDto, BookletDuplicates, BookletImportReport, BookletPage, BookletPerson, BookletRequestDetailsDto,
   BookletRequestPage, BookletRequestStatus, BookletState,
 } from '../types/booklet';
 
@@ -81,6 +81,10 @@ export const bookletAdminApi = {
     (await apiClient.put<BookletDto>(`${ADMIN}/${id}/account`, { userId })).data,
 
   duplicates: async (): Promise<BookletDuplicates> => (await apiClient.get<BookletDuplicates>(`${ADMIN}/duplicates`)).data,
+
+  /** Склейка дублей (только системный администратор): всё с дубля переходит на основной, дубль закрывается. */
+  mergeAccounts: async (primaryId: string, duplicateId: string): Promise<AccountMergeResult> =>
+    (await apiClient.post<AccountMergeResult>(`${ADMIN}/duplicates/merge`, { primaryId, duplicateId })).data,
 
   /** Скачивает CSV со всеми книжками. */
   exportCsv: (): Promise<void> => downloadFile(`${ADMIN}/export`, {}, 'booklets.csv'),

@@ -71,8 +71,20 @@ export interface BookletDetailsDto extends BookletDto {
 export interface BookletRequestPage { items: BookletRequestDto[]; total: number; pending: number }
 export interface BookletPage { items: BookletDto[]; total: number }
 
+/** Аккаунт в группе похожих. reasons — что совпало: 'name' (ФИО и год рождения) и/или 'phone'. */
+export interface DuplicateAccount {
+  id: string; email: string; name: string; bookletLabel: string | null;
+  role: string; phone: string; reasons: ('name' | 'phone')[]; createdAt: string | null; lastLoginAt: string | null;
+}
+
+/** Что перенесено на основной аккаунт при склейке. */
+export interface AccountMergeResult {
+  primaryId: string; primaryEmail: string; booklet: string | null; bookletRequest: boolean;
+  participations: number; memberships: number; organizationApplications: number; feedback: number;
+}
+
 export interface BookletDuplicates {
-  accounts: { id: string; email: string; name: string; bookletLabel: string | null }[][];
+  accounts: DuplicateAccount[][];
   orphans: (BookletDto & { candidates: BookletAccountRef[] })[];
 }
 

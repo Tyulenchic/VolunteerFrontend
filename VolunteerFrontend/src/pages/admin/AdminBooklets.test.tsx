@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { bookletAdminApi } from "../../api/booklet";
 import { NotificationProvider } from "../../context/NotificationContext";
-import type { BookletDto, BookletImportReport, BookletRequestDto } from "../../types/booklet";
+import { ConfirmProvider } from "../../components/ui/ConfirmDialog";
+import type { BookletDto, BookletImportReport, BookletRequestDto, DuplicateAccount } from "../../types/booklet";
 import { AdminBookletsPage } from "./AdminBookletsPage";
 
 const auth = vi.hoisted(() => ({ system: true }));
@@ -177,5 +178,54 @@ describe("CSV import window", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("2 МБ");
     expect((screen.getByRole("button", { name: "Проверить" }) as HTMLButtonElement).disabled).toBe(true);
     expect(importCsv).not.toHaveBeenCalled();
+  });
+
+  const account = (over: Partial<DuplicateAccount>): DuplicateAccount => ({
+    id: "a1", email: "anna@example.org", name: "Петрова Анна", bookletLabel: null, role: "Volunteer", phone: "",
+    reasons: ["name"], createdAt: "2026-01-10T10:00:00Z", lastLoginAt: null, ...over,
+  });
+  const openDuplicates = async () => {
+    render(<NotificationProvider><ConfirmProvider><AdminBookletsPage /></ConfirmProvider></NotificationProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: /Дубли/ }));
+  };
+
+  it("merges a duplicate into the main account after a confirmation; the account with the booklet is the main one by default", async () => {
+    vi.spyOn(bookletAdminApi, "duplicates").mockResolvedValue({ orphans: [], accounts: [[
+      account({ id: "old", email: "old@example.org" }),
+      account({ id: "main", email: "main@example.org", bookletLabel: "V-00414", reasons: ["name", "phone"], phone: "+37377712345" }),
+    ]] });
+    const merge = vi.spyOn(bookletAdminApi, "mergeAccounts").mockResolvedValue({
+      primaryId: "main", primaryEmail: "main@example.org", booklet: null, bookletRequest: false, participations: 2, memberships: 0, organizationApplications: 0, feedback: 1,
+    });
+    await openDuplicates();
+
+    expect(await screen.findByText("main@example.org")).toBeTruthy();
+    expect(screen.getByText(/совпало: ФИО и год, телефон/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Склеить с основным/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("Всё с аккаунта old@example.org перейдёт на основной main@example.org");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Склеить" }));
+
+    await waitFor(() => expect(merge).toHaveBeenCalledWith("main", "old"));
+    expect(await screen.findByText(/Перенесено: заявок на мероприятия: 2, обращений: 1/)).toBeTruthy();
+  });
+
+  it("the main account can be changed, and an administrator of content sees the groups without the merge button", async () => {
+    vi.spyOn(bookletAdminApi, "duplicates").mockResolvedValue({ orphans: [], accounts: [[account({ id: "x" }), account({ id: "y", email: "y@example.org" })]] });
+    const merge = vi.spyOn(bookletAdminApi, "mergeAccounts").mockResolvedValue({
+      primaryId: "y", primaryEmail: "y@example.org", booklet: null, bookletRequest: false, participations: 0, memberships: 0, organizationApplications: 0, feedback: 0,
+    });
+    await openDuplicates();
+    fireEvent.click((await screen.findAllByRole("radio"))[1]);
+    fireEvent.click(screen.getByRole("button", { name: /Склеить с основным/ }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Склеить" }));
+    await waitFor(() => expect(merge).toHaveBeenCalledWith("y", "x"));
+
+    cleanup();
+    auth.system = false;
+    await openDuplicates();
+    expect(await screen.findByText("y@example.org")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Склеить с основным/ })).toBeNull();
+    expect(screen.getByText(/Склеивать может только системный администратор/)).toBeTruthy();
   });
 });
