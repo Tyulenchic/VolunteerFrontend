@@ -62,6 +62,10 @@ export function AdminFeedbackPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skip, filter, openId]);
   useEffect(() => { void load(); }, [load]);
+  // Зашли в раздел — цифра у «Обращений» в меню обнуляется (как в почте), непрочитанные письма остаются с точкой.
+  useEffect(() => {
+    feedbackApi.markSeen().then(announceFeedbackRead).catch(() => { /* цифра обнулится при следующем заходе */ });
+  }, []);
 
   const copyEmail = async (email: string) => {
     try { await navigator.clipboard.writeText(email); notify(`Адрес ${email} скопирован`); }
@@ -126,7 +130,8 @@ export function AdminFeedbackPage() {
                 return (
                   <li key={item.id} id={`feedback-${item.id}`} className={`px-5 py-4 ${open ? 'bg-surface-3/40' : ''}`}>
                     <button type="button" onClick={() => toggle(item)} className="w-full text-left flex items-start gap-3" aria-expanded={open}>
-                      <span className={`mt-2 w-2 h-2 rounded-full shrink-0 ${item.isRead ? 'bg-transparent border border-line' : 'bg-brand-500'}`} aria-hidden />
+                      <span className={`mt-1.5 w-2.5 h-2.5 rounded-full shrink-0 ${item.isRead ? 'bg-transparent' : 'bg-[#3B82F6] shadow-[0_0_0_3px_rgba(59,130,246,.25)]'}`} aria-hidden />
+                      {!item.isRead && <span className="sr-only">Не прочитано.</span>}
                       <span className="min-w-0 flex-1">
                         <span className="flex flex-wrap items-center gap-2">
                           <span className={`text-ink-900 ${item.isRead ? 'font-medium' : 'font-semibold'}`}>{item.name}</span>

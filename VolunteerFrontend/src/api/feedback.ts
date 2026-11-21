@@ -30,9 +30,15 @@ export const feedbackApi = {
   list: async (skip: number, take: number, isRead?: boolean): Promise<FeedbackPage> =>
     (await apiClient.get<FeedbackPage>('/api/feedback', { params: { skip, take, ...(isRead === undefined ? {} : { isRead }) } })).data,
 
-  /** Сколько обращений не прочитал вошедший администратор (у каждой учётной записи свой счётчик). */
-  unreadCount: async (): Promise<{ unreadCount: number }> =>
-    (await apiClient.get<{ unreadCount: number }>('/api/feedback/unread-count')).data,
+  /**
+   * unreadCount — цифра у «Обращений» в меню: новые непрочитанные с последнего захода этого администратора в раздел.
+   * totalUnread — все непрочитанные им (точки на письмах). У каждой учётной записи свои числа.
+   */
+  unreadCount: async (): Promise<{ unreadCount: number; totalUnread?: number }> =>
+    (await apiClient.get<{ unreadCount: number; totalUnread?: number }>('/api/feedback/unread-count')).data,
+
+  /** Администратор открыл раздел обращений: цифра в меню обнуляется, точки на непрочитанных письмах остаются. */
+  markSeen: async (): Promise<void> => { await apiClient.post('/api/feedback/seen'); },
 
   get: async (id: string): Promise<FeedbackItem> => (await apiClient.get<FeedbackItem>(`/api/feedback/${id}`)).data,
 

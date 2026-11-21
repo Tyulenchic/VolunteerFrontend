@@ -17,8 +17,23 @@ const renderPage = () => render(
   <NotificationProvider><ConfirmProvider><MemoryRouter><AdminFeedbackPage /></MemoryRouter></ConfirmProvider></NotificationProvider>,
 );
 
-beforeEach(() => { cleanup(); });
+beforeEach(() => { cleanup(); vi.spyOn(feedbackApi, "markSeen").mockResolvedValue(); });
 afterEach(() => { vi.restoreAllMocks(); });
+
+describe("AdminFeedbackPage counter in the menu", () => {
+  it("opening the page clears the number in the menu, while an unread message keeps its dot", async () => {
+    vi.spyOn(feedbackApi, "list").mockResolvedValue(page([item(), item({ id: "f2", name: "Пётр", isRead: true })]));
+    const changed = vi.fn();
+    window.addEventListener("feedback-unread-changed", changed);
+    renderPage();
+
+    await waitFor(() => expect(feedbackApi.markSeen).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(changed).toHaveBeenCalled());
+    expect(await screen.findByText("Не прочитано.")).toBeTruthy();
+    expect(screen.getAllByText("Не прочитано.")).toHaveLength(1);
+    window.removeEventListener("feedback-unread-changed", changed);
+  });
+});
 
 describe("AdminFeedbackPage replies", () => {
   it("answers from the site: the form replaces the Gmail window and the answer appears under the message", async () => {
