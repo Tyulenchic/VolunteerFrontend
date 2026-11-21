@@ -89,8 +89,11 @@ body { margin: 0; }
 .btn:disabled { cursor: not-allowed; opacity: .5; box-shadow: none; }
 
 /* Светлая кожа — публичные страницы и их модальные окна (фирменный #2563EB, белый текст 5.2:1). */
-.btn-primary { background: theme('colors.pal.brand'); color: #fff; box-shadow: 0 1px 2px rgba(11, 32, 56, .18); }
-.btn-primary:hover:not(:disabled) { background: theme('colors.primary-dark'); box-shadow: 0 0 0 3px color-mix(in srgb, theme('colors.pal.brand') 22%, transparent); }
+/* Главная кнопка «горит» всегда, а не только при наведении: светлая кайма и мягкое синее свечение. */
+.btn-primary { background: theme('colors.pal.brand'); color: #fff; box-shadow: 0 0 0 3px color-mix(in srgb, theme('colors.pal.brand') 22%, transparent), 0 4px 14px rgba(37, 99, 235, .35); }
+.btn-primary:hover:not(:disabled) { background: theme('colors.primary-dark'); box-shadow: 0 0 0 4px color-mix(in srgb, theme('colors.pal.brand') 30%, transparent), 0 6px 18px rgba(37, 99, 235, .45); }
+/* Старые кнопки страниц входа и регистрации покрашены классами (bg-primary text-white): то же свечение. */
+:is(button, a).bg-primary.text-white:not(:disabled) { box-shadow: 0 0 0 3px rgba(37, 99, 235, .22), 0 4px 14px rgba(37, 99, 235, .35); }
 .btn-primary:active:not(:disabled) { background: #1E40AF; }
 .btn-secondary { background: #fff; color: theme('colors.gray.700'); border-color: theme('colors.gray.400'); }
 .btn-secondary:hover:not(:disabled) { background: theme('colors.gray.100'); border-color: theme('colors.gray.600'); color: theme('colors.gray.900'); }
@@ -457,9 +460,8 @@ img[data-fade]:not([data-loaded]) { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .vol-page * { transition: none !important; } }
 
-/* Рамка выбора области показа (ImageCropper): затемнение вокруг рамки и сетка третей */
+/* Рамка выбора области показа (ImageCropper): сетка третей. Затемнение вокруг рамки — отдельный обрезанный слой. */
 .crop-frame {
-  box-shadow: 0 0 0 9999px rgba(10, 20, 39, .62);
   background-image:
     linear-gradient(to right, transparent calc(33.33% - .5px), rgba(255,255,255,.55) calc(33.33% - .5px), rgba(255,255,255,.55) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), rgba(255,255,255,.55) calc(66.66% - .5px), rgba(255,255,255,.55) calc(66.66% + .5px), transparent calc(66.66% + .5px)),
     linear-gradient(to bottom, transparent calc(33.33% - .5px), rgba(255,255,255,.55) calc(33.33% - .5px), rgba(255,255,255,.55) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), rgba(255,255,255,.55) calc(66.66% - .5px), rgba(255,255,255,.55) calc(66.66% + .5px), transparent calc(66.66% + .5px));

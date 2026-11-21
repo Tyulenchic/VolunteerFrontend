@@ -171,6 +171,12 @@ export function ImageCropper({ src, naturalWidth, naturalHeight, aspect, rect, o
   return (
     <div ref={wrap} className="relative inline-block max-w-full select-none align-top" style={{ touchAction: 'none' }}>
       <img src={src} alt="Загруженное фото целиком" draggable={false} className="block max-h-[52vh] max-w-full rounded-lg" />
+      {/* Затемнение вокруг рамки — отдельный слой, обрезанный по краю фото. Раньше тень рамки ложилась на всё окно,
+          и кнопки «Применить» / «Отмена» под ней выглядели погасшими, пока на них не наведёшь. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-lg">
+        <div className={`absolute ${round ? 'rounded-full' : 'rounded-[2px]'}`}
+          style={{ left: `${rect.x * 100}%`, top: `${rect.y * 100}%`, width: `${rect.w * 100}%`, height: `${rect.h * 100}%`, boxShadow: '0 0 0 9999px rgba(10, 20, 39, .62)' }} />
+      </div>
       <div
         tabIndex={0}
         role="application"
