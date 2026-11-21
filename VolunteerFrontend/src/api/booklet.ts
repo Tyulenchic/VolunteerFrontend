@@ -16,7 +16,7 @@ export interface BookletRequestForm {
   birthYear: number;
   phone: string;
   comment?: string;
-  /** Фото титульного листа: необязательно; кадр — вертикальный, как на бумажной книжке. */
+  /** Фото лица для титульного листа (по нему узнают при выдаче): необязательно; кадр — вертикальный 3×4. */
   photo?: File | null;
   crop?: ImageCropDto | null;
 }

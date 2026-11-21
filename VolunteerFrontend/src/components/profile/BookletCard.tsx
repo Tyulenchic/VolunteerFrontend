@@ -196,7 +196,7 @@ function BookletFormModal({ onClose, onSent }: { onClose: () => void; onSent: ()
           <label className={lbl} htmlFor="bk-comment">Комментарий</label>
           <textarea id="bk-comment" value={comment} onChange={e => setComment(e.target.value)} rows={2} maxLength={1000} className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-xl focus:ring-2 focus:ring-primary/40 outline-none resize-none" />
         </div>
-        <PhotoField purpose="booklet" label="Фото (необязательно)" selection={photo} onChange={setPhoto} disabled={busy} hint={photoHint} />
+        <PhotoField purpose="booklet" label="Фото лица (необязательно)" selection={photo} onChange={setPhoto} disabled={busy} hint={photoHint} />
         <label className="flex items-start gap-2 text-sm text-gray-700">
           <input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} className="mt-1" />
           <span>Согласен на обработку этих данных (фамилия, имя, отчество, год рождения, телефон, фото) для оформления добровольческой книжки.</span>

@@ -68,7 +68,8 @@ export function PhotoField({ purpose, label, selection, onChange, existingUrl, e
       <div className="flex items-start gap-4">
         <div className={`shrink-0 border ${t.box} ${cfg.round ? 'rounded-full' : 'rounded-xl'} overflow-hidden`}
           style={{ width: cfg.aspect >= 2 ? 192 : cfg.round ? 96 : 144 }}>
-          <CroppedImage src={src} crop={crop} aspect={cfg.aspect} round={cfg.round} alt="" />
+          <CroppedImage src={src} crop={crop} aspect={cfg.aspect} round={cfg.round} alt=""
+            placeholder={purpose === 'booklet' || purpose === 'avatar' ? <i className="fas fa-user text-4xl" aria-hidden /> : undefined} />
         </div>
         <div className="flex flex-col gap-2 min-w-0">
           <Button type="button" variant="secondary" size="sm" disabled={disabled} onClick={() => setEditing('pick')}>
@@ -91,7 +92,7 @@ export function PhotoField({ purpose, label, selection, onChange, existingUrl, e
               <i className="fas fa-trash" aria-hidden /> Убрать
             </Button>
           )}
-          <p className={`text-xs ${t.muted}`}>{hint ?? cfg.note}. JPEG, PNG или WebP до 15 МБ — сервер сам сожмёт фото.</p>
+          <p className={`text-xs ${t.muted}`}>{(hint ?? cfg.note).replace(/[\s.]+$/, '')}. JPEG, PNG или WebP до 15 МБ — сервер сам сожмёт фото.</p>
         </div>
       </div>
 
