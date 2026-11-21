@@ -42,8 +42,9 @@ export function EventTile({ e, mine, busy = false, onToggle, anchorId }: Props) 
     <article id={anchorId} onClick={open}
       className="group flex scroll-mt-24 cursor-pointer flex-col overflow-hidden rounded-2xl border border-vol-line bg-vol-surface transition hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-18px_rgba(11,32,56,.35)]">
       <div className="relative aspect-[4/5] overflow-hidden">
-        {/* Полное фото, а не миниатюра: плитка крупная. CroppedImage с fill вписывает выбранный кадр в 4:5. */}
-        <CroppedImage src={e.imageUrl ?? e.imageThumbnailUrl} crop={e.imageCrop} fill alt={e.title}
+        {/* Полное фото, а не миниатюра: плитка крупная. Свой кадр 4:5 (вертикальное фото помещается почти целиком);
+            без него — фото заполняет плитку вокруг центра основного кадра, а не узкая полоса из широкого кадра. */}
+        <CroppedImage src={e.imageUrl ?? e.imageThumbnailUrl} crop={e.imageTileCrop} focus={e.imageCrop} fill alt={e.title}
           className="!rounded-none transition duration-500 group-hover:scale-[1.03]"
           placeholder={<MediaPlaceholder kind="event" icon={cat?.icon} />} />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-black/80 via-black/40 to-transparent" aria-hidden />

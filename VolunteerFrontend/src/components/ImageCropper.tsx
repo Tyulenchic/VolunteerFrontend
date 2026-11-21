@@ -27,15 +27,23 @@ export type PurposeConfig = {
    * вписывает его сам (fitCropToFrame) — редактор показывает каждое место, чтобы не пришлось кадрировать заново.
    */
   previews?: { label: string; aspect: number }[];
+  /**
+   * Второй, отдельный кадр — для вида «Плитка 4:5» (как пост в Instagram). Основной кадр широкий, и вертикальное фото,
+   * выкроенное из него в высокую плитку, превратилось бы в узкую полоску, поэтому плитку кадрируют отдельно.
+   */
+  tile?: { label: string; aspect: number };
 };
+
+/** Кадр для плитки 4:5. */
+export const TILE = { label: 'Плитка 4:5', aspect: 4 / 5 } as const;
 
 export const PURPOSES: Record<ImagePurpose, PurposeConfig> = {
   avatar:   { label: 'Аватар',              aspect: 1,       min: [256, 256],   round: true,  note: 'Фото профиля: шапка, карточка волонтёра' },
   news:     { label: 'Новость',             aspect: 16 / 10, min: [800, 500],                  note: 'Обложка новости в списке и на главной',
-              previews: [{ label: 'Плитка на главной', aspect: 4 / 3 }] },
+              previews: [{ label: 'Плитка на главной', aspect: 4 / 3 }], tile: TILE },
   event:    { label: 'Мероприятие',         aspect: 16 / 10, min: [800, 500],                  note: 'Фото на карточке мероприятия',
               // билет афиши: 2:1 на телефоне и вертикальная полоса 160px на компьютере
-              previews: [{ label: 'Билет — телефон', aspect: 2 / 1 }, { label: 'Билет — компьютер', aspect: 2 / 3 }] },
+              previews: [{ label: 'Билет — телефон', aspect: 2 / 1 }, { label: 'Билет — компьютер', aspect: 2 / 3 }], tile: TILE },
   orgLogo:  { label: 'Логотип организации', aspect: 1,       min: [256, 256],   round: true,  note: 'Логотип в карточке организации' },
   orgCover: { label: 'Обложка организации', aspect: 16 / 5,  min: [1200, 375],                 note: 'Широкая обложка страницы организации' },
   booklet:  { label: 'Фото лица для книжки', aspect: 3 / 4,   min: [600, 800],                  note: 'Чёткое фото лица анфас, вертикальное 3×4, как на документы' },
@@ -59,6 +67,18 @@ export function defaultRect(nw: number, nh: number, aspect: number, focusY = 0.5
   let h = hr;
   if (h > 1) { h = 1; w = 1 / hr; }
   return { x: (1 - w) / 2, y: (1 - h) * focusY, w, h };
+}
+
+/**
+ * Кадр плитки по умолчанию: самый большой прямоугольник её пропорций с центром там же, где у основного кадра.
+ * У вертикального фото это почти весь снимок, у горизонтального — середина вокруг выбранного места.
+ */
+export function defaultTileRect(nw: number, nh: number, aspect: number, around?: CropRect | null): CropRect {
+  const r = defaultRect(nw, nh, aspect);
+  if (!around) return r;
+  const cx = around.x + around.w / 2;
+  const cy = around.y + around.h / 2;
+  return { ...r, x: clamp(cx - r.w / 2, 0, 1 - r.w), y: clamp(cy - r.h / 2, 0, 1 - r.h) };
 }
 
 /** Масштабирование рамки от её центра. */
@@ -257,9 +277,11 @@ function useBoxAspect(enabled: boolean) {
    Без кадра картинка заполняет окно (object-cover).
    ------------------------------------------------------------------ */
 export function CroppedImage({
-  src, crop, aspect, fill = false, className = '', round = false, alt = '', placeholder,
+  src, crop, focus, aspect, fill = false, className = '', round = false, alt = '', placeholder,
 }: {
   src: string | null | undefined; crop?: ImageCropDto | null;
+  /** Без кадра: куда сдвинуть заполнение (центр этой области) — например, плитка без своего кадра берёт центр основного. */
+  focus?: ImageCropDto | null;
   /** Пропорции рамки; не нужны при fill. */
   aspect?: number;
   /** Рамка занимает родителя целиком (absolute inset-0); пропорции измеряются. */
@@ -303,7 +325,7 @@ export function CroppedImage({
         className={win ? 'absolute max-w-none select-none' : 'absolute inset-0 h-full w-full object-cover select-none'}
         style={win
           ? { width: `${100 / win.width}%`, height: `${100 / win.height}%`, left: `${-(win.x / win.width) * 100}%`, top: `${-(win.y / win.height) * 100}%` }
-          : { objectPosition: cropFocus(crop) }}
+          : { objectPosition: cropFocus(crop ?? focus) }}
       />
     </div>
   );

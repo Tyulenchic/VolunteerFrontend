@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '../../components/Modal';
 import { Spinner } from '../../components/Spinner';
-import { PhotoField, stagePhoto, type PhotoSelection } from '../../components/PhotoField';
+import { PhotoField, savePhotoChanges, stagePhoto, type PhotoSelection } from '../../components/PhotoField';
 import { adminApi } from '../../api/admin';
 import { newsApi } from '../../api/news';
 import { useNotification } from '../../context/NotificationContext';
@@ -37,6 +37,7 @@ export function NewsFormModal({ isOpen, onClose, onSuccess, news }: NewsFormModa
 
   const [currentImageUrl, setCurrentImageUrl] = useState<string | null>(null);
   const [currentImageCrop, setCurrentImageCrop] = useState<import('../../types/organization').ImageCropDto | null>(null);
+  const [currentTileCrop, setCurrentTileCrop] = useState<import('../../types/organization').ImageCropDto | null>(null);
   const [photo, setPhoto] = useState<PhotoSelection | null>(null);
 
   useEffect(() => {
@@ -51,6 +52,7 @@ export function NewsFormModal({ isOpen, onClose, onSuccess, news }: NewsFormModa
       });
       setCurrentImageUrl(news.coverImageUrl || null);
       setCurrentImageCrop(null);
+      setCurrentTileCrop(null);
       setPhoto(null);
       const listed = toDatetimeLocal(news.scheduledPublishAt);
       setPublishAt(listed);
@@ -69,6 +71,7 @@ export function NewsFormModal({ isOpen, onClose, onSuccess, news }: NewsFormModa
             });
             setCurrentImageUrl(full.imageUrl || null);
             setCurrentImageCrop(full.imageCrop ?? null);
+            setCurrentTileCrop(full.imageTileCrop ?? null);
           })
           .catch((err) => {
             if (!alive) return;
@@ -85,6 +88,7 @@ export function NewsFormModal({ isOpen, onClose, onSuccess, news }: NewsFormModa
       });
       setCurrentImageUrl(null);
       setCurrentImageCrop(null);
+      setCurrentTileCrop(null);
       setPhoto(null);
       setPublishAt('');
       setSavedPublishAt('');
@@ -149,22 +153,21 @@ export function NewsFormModal({ isOpen, onClose, onSuccess, news }: NewsFormModa
           else await adminApi.unscheduleNews(news.id);
         }
         // Обложка: новый файл, только кадр или удаление.
-        if (photo?.file) {
-          await adminApi.uploadNewsImage(news.id, photo.file, photo.crop);
-        } else if (photo?.removed) {
-          await adminApi.deleteNewsImage(news.id);
-        } else if (photo?.crop && currentImageUrl) {
-          await adminApi.setNewsImageCrop(news.id, photo.crop);
-        } else if (photo?.cropReset && currentImageUrl) {
-          await adminApi.resetNewsImageCrop(news.id);
-        }
+        await savePhotoChanges(photo, !!currentImageUrl, {
+          upload: (file, crop) => adminApi.uploadNewsImage(news.id, file, crop),
+          remove: () => adminApi.deleteNewsImage(news.id),
+          setCrop: crop => adminApi.setNewsImageCrop(news.id, crop),
+          resetCrop: () => adminApi.resetNewsImageCrop(news.id),
+          setTileCrop: crop => adminApi.setNewsImageTileCrop(news.id, crop),
+          resetTileCrop: () => adminApi.resetNewsImageTileCrop(news.id),
+        });
         notify('Новость обновлена');
       } else {
         // Новая новость: обложка загружается заранее и привязывается при создании — идентификатор для этого не нужен.
         const staged = await stagePhoto(photo);
         await adminApi.createNews({
           ...payload,
-          ...(staged && { imageId: staged.imageId, imageCrop: staged.crop }),
+          ...(staged && { imageId: staged.imageId, imageCrop: staged.crop, ...(staged.tileCrop && { imageTileCrop: staged.tileCrop }) }),
           ...(publishAtIso && { publishAt: publishAtIso }),
         });
         notify(publishAtIso ? 'Новость создана и будет опубликована в назначенное время' : 'Новость создана');
@@ -218,6 +221,7 @@ export function NewsFormModal({ isOpen, onClose, onSuccess, news }: NewsFormModa
               onChange={setPhoto}
               existingUrl={currentImageUrl}
               existingCrop={currentImageCrop}
+              existingTileCrop={currentTileCrop}
               disabled={loadingDetails}
               hint="Обложку можно выбрать сразу — сохранять новость для этого не нужно"
           />

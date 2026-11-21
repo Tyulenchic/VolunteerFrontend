@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { cropFocus, defaultRect, fitCropToFrame, fromApiCrop, MIN_FRAME, scaleRect, toApiCrop } from './ImageCropper';
+import { cropFocus, defaultRect, defaultTileRect, fitCropToFrame, fromApiCrop, MIN_FRAME, PURPOSES, scaleRect, toApiCrop } from './ImageCropper';
 
 describe('рамка кадрирования', () => {
   it('область по умолчанию имеет нужные пропорции в пикселях и целиком внутри фото', () => {
@@ -77,5 +77,31 @@ describe('вписывание кадра в рамку другой формы'
     const win = fitCropToFrame(crop, 16 / 9, 3);                   // очень широкая рамка
     inside(win);
     expect((win.width * 16 / 9) / win.height).toBeCloseTo(3, 6);
+  });
+});
+
+describe('кадр плитки 4:5', () => {
+  it('есть у мероприятия и новости, но не у аватара и публикации', () => {
+    expect(PURPOSES.event.tile?.aspect).toBeCloseTo(0.8, 6);
+    expect(PURPOSES.news.tile?.aspect).toBeCloseTo(0.8, 6);
+    expect(PURPOSES.avatar.tile).toBeUndefined();
+    expect(PURPOSES.post.tile).toBeUndefined();
+  });
+
+  it('у вертикального фото по умолчанию берёт почти весь снимок вокруг основного кадра', () => {
+    const main = defaultRect(900, 1350, 16 / 10);                 // широкая полоса посередине
+    const tile = defaultTileRect(900, 1350, 4 / 5, main);
+    expect(tile.w).toBeCloseTo(1, 6);
+    expect((tile.w * 900) / (tile.h * 1350)).toBeCloseTo(0.8, 6);  // 4:5 в пикселях
+    expect(tile.h).toBeGreaterThan(main.h * 1.9);                  // вдвое выше полосы
+    expect(tile.y + tile.h / 2).toBeCloseTo(main.y + main.h / 2, 6);
+  });
+
+  it('у горизонтального фото центрируется на выбранном месте и не выходит за край', () => {
+    const around = { x: 0.8, y: 0, w: 0.2, h: 0.2 };              // правый верхний угол
+    const tile = defaultTileRect(1600, 900, 4 / 5, around);
+    expect(tile.x + tile.w).toBeCloseTo(1, 6);
+    expect(tile.y).toBeCloseTo(0, 6);
+    expect((tile.w * 1600) / (tile.h * 900)).toBeCloseTo(0.8, 6);
   });
 });

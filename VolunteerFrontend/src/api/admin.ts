@@ -218,6 +218,27 @@ export const adminApi = {
     return res.data;
   },
 
+  /** Кадр для плитки 4:5 (вид «Плитка» в афише). */
+  async setEventImageTileCrop(eventId: string, crop: ImageCropDto): Promise<EventResponseDto> {
+    const res = await apiClient.put<EventResponseDto>(`/api/events/${eventId}/image/tile-crop`, crop);
+    return res.data;
+  },
+
+  async setNewsImageTileCrop(newsId: string, crop: ImageCropDto): Promise<NewsResponseDto> {
+    const res = await apiClient.put<NewsResponseDto>(`/api/news/${newsId}/image/tile-crop`, crop);
+    return res.data;
+  },
+
+  async resetEventImageTileCrop(eventId: string): Promise<EventResponseDto> {
+    const res = await apiClient.delete<EventResponseDto>(`/api/events/${eventId}/image/tile-crop`);
+    return res.data;
+  },
+
+  async resetNewsImageTileCrop(newsId: string): Promise<NewsResponseDto> {
+    const res = await apiClient.delete<NewsResponseDto>(`/api/news/${newsId}/image/tile-crop`);
+    return res.data;
+  },
+
   /** Сбросить кадр: фото показывается целиком. */
   async resetEventImageCrop(eventId: string): Promise<EventResponseDto> {
     const res = await apiClient.delete<EventResponseDto>(`/api/events/${eventId}/image/crop`);

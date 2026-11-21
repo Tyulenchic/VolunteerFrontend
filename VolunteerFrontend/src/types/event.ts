@@ -90,6 +90,8 @@ export interface EventResponseDto {
   updatedAt: string | null;
   imageThumbnailUrl?: string | null;
   imageCrop?: ImageCropDto | null;
+  /** Отдельный кадр для плитки 4:5; null — плитка заполняется вокруг центра основного кадра. */
+  imageTileCrop?: ImageCropDto | null;
   /** Организация-организатор; null — мероприятие от платформы. */
   organization?: OrganizationSummary | null;
   /** Когда черновик будет опубликован сам (UTC, ISO); null — публикация не запланирована. */
@@ -121,6 +123,8 @@ export interface CreateEventDto {
   /** Фото, загруженное заранее (POST /api/images) — идентификатор мероприятия для этого не нужен. */
   imageId?: string | null;
   imageCrop?: ImageCropDto | null;
+  /** Отдельный кадр для плитки 4:5; null — плитка заполняется вокруг центра основного кадра. */
+  imageTileCrop?: ImageCropDto | null;
 }
 
 export interface UpdateEventDto {

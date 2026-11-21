@@ -162,8 +162,8 @@ export function NewsPage() {
                 <article key={n.id} className="group relative overflow-hidden rounded-2xl border border-gray-200 bg-white transition hover:-translate-y-0.5 hover:shadow-xl">
                   <Link to={`/news/${n.id}`} className="block no-underline">
                     <div className="relative aspect-[4/5] overflow-hidden">
-                      {/* полное фото: плитка крупнее миниатюры; выбранный кадр CroppedImage вписывает в 4:5 */}
-                      <CroppedImage src={n.imageUrl ?? n.imageThumbnailUrl} crop={n.imageCrop} fill alt={n.title}
+                      {/* полное фото (плитка крупнее миниатюры) и свой кадр 4:5; без него — заполнение вокруг центра основного кадра */}
+                      <CroppedImage src={n.imageUrl ?? n.imageThumbnailUrl} crop={n.imageTileCrop} focus={n.imageCrop} fill alt={n.title}
                         className="!rounded-none transition duration-500 group-hover:scale-[1.03]"
                         placeholder={<MediaPlaceholder kind="news" />} />
                       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-black/80 via-black/40 to-transparent" aria-hidden />

@@ -9,6 +9,8 @@ export interface NewsResponseDto {
   imageUrl?: string;
   imageThumbnailUrl?: string | null;
   imageCrop?: import('../types/organization').ImageCropDto | null;
+  /** Отдельный кадр для плитки 4:5. */
+  imageTileCrop?: import('../types/organization').ImageCropDto | null;
   status: 'Draft' | 'Published' | 'Archived';
   createdByUserId: string;
   authorName?: string;

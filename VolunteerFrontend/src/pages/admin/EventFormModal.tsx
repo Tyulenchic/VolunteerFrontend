@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Modal } from '../../components/Modal';
 import { Spinner } from '../../components/Spinner';
-import { PhotoField, stagePhoto, type PhotoSelection } from '../../components/PhotoField';
+import { PhotoField, savePhotoChanges, stagePhoto, type PhotoSelection } from '../../components/PhotoField';
 import { useAuth } from '../../context/AuthContext';
 import { organizationsApi } from '../../api/organizations';
 import { organizerApi } from '../../api/organizer';
@@ -64,6 +64,7 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [currentImageUrl, setCurrentImageUrl] = useState<string | null>(null);
   const [currentImageCrop, setCurrentImageCrop] = useState<import('../../types/organization').ImageCropDto | null>(null);
+  const [currentTileCrop, setCurrentTileCrop] = useState<import('../../types/organization').ImageCropDto | null>(null);
   const [photo, setPhoto] = useState<PhotoSelection | null>(null);
 
   // Организации, от имени которых можно создать мероприятие: администратору — любые, организатору — его собственные.
@@ -104,6 +105,7 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
       });
       setCurrentImageUrl(null);
       setCurrentImageCrop(null);
+      setCurrentTileCrop(null);
       setPhoto(null);
       setEventOrg(null);
       setPublishAt('');
@@ -126,6 +128,7 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
             });
             setCurrentImageUrl(full.imageUrl ?? null);
             setCurrentImageCrop(full.imageCrop ?? null);
+            setCurrentTileCrop(full.imageTileCrop ?? null);
             setEventOrg(full.organization ?? null);
             const scheduled = toDatetimeLocal(full.scheduledPublishAt);
             setPublishAt(scheduled);
@@ -150,6 +153,7 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
       });
       setCurrentImageUrl(null);
       setCurrentImageCrop(null);
+      setCurrentTileCrop(null);
       setPhoto(null);
       setOrganizationId('');
       setPublishAt('');
@@ -312,15 +316,14 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
           else await adminApi.unscheduleEvent(event.id);
         }
         // Фото: новый файл, только кадр или удаление — тем, что нужно, без повторной отправки неизменённого.
-        if (photo?.file) {
-          await adminApi.uploadEventImage(event.id, photo.file, photo.crop);
-        } else if (photo?.removed) {
-          await adminApi.deleteEventImage(event.id);
-        } else if (photo?.crop && currentImageUrl) {
-          await adminApi.setEventImageCrop(event.id, photo.crop);
-        } else if (photo?.cropReset && currentImageUrl) {
-          await adminApi.resetEventImageCrop(event.id);
-        }
+        await savePhotoChanges(photo, !!currentImageUrl, {
+          upload: (file, crop) => adminApi.uploadEventImage(event.id, file, crop),
+          remove: () => adminApi.deleteEventImage(event.id),
+          setCrop: crop => adminApi.setEventImageCrop(event.id, crop),
+          resetCrop: () => adminApi.resetEventImageCrop(event.id),
+          setTileCrop: crop => adminApi.setEventImageTileCrop(event.id, crop),
+          resetTileCrop: () => adminApi.resetEventImageTileCrop(event.id),
+        });
         notify('Мероприятие обновлено');
       } else {
         // Новое мероприятие: фото загружается заранее и привязывается при создании — идентификатор для этого не нужен.
@@ -328,7 +331,7 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
         await adminApi.createEvent({
           ...payload,
           ...(organizationId && { organizationId }),
-          ...(staged && { imageId: staged.imageId, imageCrop: staged.crop }),
+          ...(staged && { imageId: staged.imageId, imageCrop: staged.crop, ...(staged.tileCrop && { imageTileCrop: staged.tileCrop }) }),
           ...(publishAtIso && { publishAt: publishAtIso }),
         });
         notify(publishAtIso ? 'Мероприятие создано и будет опубликовано в назначенное время' : 'Мероприятие создано');
@@ -398,6 +401,7 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
               onChange={(value) => { setPhoto(value); }}
               existingUrl={currentImageUrl}
               existingCrop={currentImageCrop}
+              existingTileCrop={currentTileCrop}
               disabled={loadingDetails || (!!event && (event.status === 'Cancelled' || event.status === 'Completed'))}
               hint="Фото можно выбрать сразу — сохранять мероприятие для этого не нужно"
           />
