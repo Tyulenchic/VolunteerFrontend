@@ -148,7 +148,7 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
           >
             <div className={`flex items-center gap-3 h-14 px-4 shrink-0 border-b border-line ${collapsed ? 'lg:justify-center lg:px-0' : ''}`}>
               <Link to={home} className="flex items-center gap-3 min-w-0 text-ink-900 no-underline" aria-label={organizer ? 'Волонтеры Приднестровья — кабинет организатора' : 'Волонтеры Приднестровья — панель управления'}>
-                <img src={logoMark} alt="" aria-hidden="true" className="h-8 w-8 shrink-0 object-contain" />
+                <img src={logoMark} alt="" aria-hidden="true" className="h-8 w-8 shrink-0 rounded-md object-contain" />
                 <span className={`min-w-0 leading-tight ${labelCls}`}>
                   <span className="block font-heading font-bold text-[13.5px] truncate">Волонтеры ПМР</span>
                   <span className="block text-[11px] text-ink-400">{organizer ? 'Кабинет организатора' : 'Администрирование'}</span>
@@ -189,11 +189,15 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
                 <i className={`fas ${collapsed ? 'fa-angles-right' : 'fa-angles-left'} w-4 text-center text-[12px]`} />{!collapsed && <span>Свернуть</span>}
               </button>
               <div className={`flex items-center gap-3 pt-2 mt-1 border-t border-line px-1 ${collapsed ? 'lg:flex-col lg:gap-2' : ''}`}>
-                <Avatar name={displayName} src={user?.avatarUrl} size="md" />
-                <div className={`min-w-0 flex-1 ${labelCls}`}>
-                  <p className="text-ink-900 text-[13px] font-semibold truncate">{displayName}</p>
-                  <p className="meta">{user?.role === 'Admin' ? 'Администратор' : 'Организатор'}</p>
-                </div>
+                {/* Аватар и имя ведут в свой профиль на сайте */}
+                <Link to="/profile" title="Мой профиль" aria-label={`Мой профиль: ${displayName}`}
+                  className={`group flex min-w-0 flex-1 items-center gap-3 rounded-control -m-1 p-1 no-underline hover:bg-white/5 ${collapsed ? 'lg:flex-none lg:justify-center' : ''}`}>
+                  <span className="shrink-0 rounded-full ring-2 ring-transparent group-hover:ring-brand-500 transition"><Avatar name={displayName} src={user?.avatarUrl} size="md" /></span>
+                  <span className={`min-w-0 flex-1 ${labelCls}`}>
+                    <span className="block text-ink-900 text-[13px] font-semibold truncate">{displayName}</span>
+                    <span className="block meta">{user?.role === 'Admin' ? 'Администратор' : 'Организатор'} · профиль</span>
+                  </span>
+                </Link>
                 <button onClick={handleLogout} title="Выйти" aria-label="Выйти" className="icon-btn is-danger"><i className="fas fa-right-from-bracket" /></button>
               </div>
             </div>
