@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
@@ -13,7 +13,7 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { useAuthBlobUrl } from '../../components/SecureImage';
 import { DossierExportButtons } from '../../components/DossierExportButtons';
-import { AvatarPanel } from '../../components/profile/AvatarPanel';
+import { AvatarPanel, type AvatarPanelHandle } from '../../components/profile/AvatarPanel';
 import { BookletCard } from '../../components/profile/BookletCard';
 import { SessionsPanel } from '../../components/profile/SessionsPanel';
 import { MyOrganizationsPanel } from '../../components/profile/MyOrganizationsPanel';
@@ -72,6 +72,10 @@ export function ProfilePage() {
   const [publicFields, setPublicFields] = useState<ProfileField[]>(user?.publicFields ?? []);
   const [isClosed,  setIsClosed]  = useState(user?.isProfileClosed ?? false);
   const [saving,    setSaving]    = useState(false);
+  // Аватар сохраняется той же кнопкой «Сохранить», что и личные данные (она стоит под блоком аватара).
+  const avatarRef = useRef<AvatarPanelHandle>(null);
+  const [avatarDirty, setAvatarDirty] = useState(false);
+  const onAvatarDirty = useCallback((d: boolean) => setAvatarDirty(d), []);
 
   const [curPw,     setCurPw]   = useState('');
   const [newPw,     setNewPw]   = useState('');
@@ -160,6 +164,11 @@ export function ProfilePage() {
 
   const saveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!dirty) {
+      // Изменено только фото: личные данные не трогаем.
+      if (avatarDirty) { setSaving(true); try { await avatarRef.current?.save(); } finally { setSaving(false); } }
+      return;
+    }
     const phoneCheck = checkPhone(phone);
     if (!phoneCheck.ok) { setPhoneErr(phoneCheck.error); document.getElementById('profile-phone')?.focus(); return; }
     setPhoneErr('');
@@ -180,6 +189,7 @@ export function ProfilePage() {
       });
       await refreshUser();
       notify('Профиль обновлён!');
+      if (avatarDirty) await avatarRef.current?.save();
     } catch(err) { capture(err); }
     finally { setSaving(false); }
   };
@@ -381,7 +391,7 @@ export function ProfilePage() {
                 {/* Edit profile */}
                 <div>
                   <h2 className="vol-h3 mb-4">Личные данные</h2>
-                  <form onSubmit={saveProfile} className="space-y-4">
+                  <form id="profile-settings-form" onSubmit={saveProfile} className="space-y-4">
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div>
                         <label htmlFor="pf-first" className={lbl}>Имя</label>
@@ -463,22 +473,24 @@ export function ProfilePage() {
                       </div>
                     </fieldset>
                     </section>
-                    <div className="flex flex-wrap items-center gap-3 border-t border-vol-line pt-4">
-                      <Button type="submit" size="lg" loading={saving} disabled={!dirty} className="max-sm:flex-1">
-                        {saving ? 'Сохранение…' : <><i className="fas fa-save" aria-hidden />Сохранить</>}
-                      </Button>
-                      <Button type="button" variant="secondary" size="lg" onClick={resetForm} disabled={saving || !dirty} className="max-sm:flex-1">
-                        Отменить изменения
-                      </Button>
-                      <p className="vol-meta" role="status" aria-live="polite">
-                        {saving ? '' : dirty ? 'Есть несохранённые изменения' : 'Все изменения сохранены'}
-                      </p>
-                    </div>
                   </form>
                 </div>
 
                 {/* Avatar */}
-                <AvatarPanel />
+                <AvatarPanel ref={avatarRef} embedded onDirtyChange={onAvatarDirty} />
+
+                {/* Одна кнопка для личных данных и аватара — под блоком аватара */}
+                <div className="flex flex-wrap items-center gap-3 border-t border-vol-line pt-6">
+                  <Button type="submit" form="profile-settings-form" size="lg" loading={saving} disabled={!dirty && !avatarDirty} className="max-sm:flex-1">
+                    {saving ? 'Сохранение…' : <><i className="fas fa-save" aria-hidden />Сохранить</>}
+                  </Button>
+                  <Button type="button" variant="secondary" size="lg" onClick={() => { resetForm(); avatarRef.current?.reset(); }} disabled={saving || (!dirty && !avatarDirty)} className="max-sm:flex-1">
+                    Отменить изменения
+                  </Button>
+                  <p className="vol-meta" role="status" aria-live="polite">
+                    {saving ? '' : dirty || avatarDirty ? 'Есть несохранённые изменения' : 'Все изменения сохранены'}
+                  </p>
+                </div>
               </div>
             )}
 

@@ -110,12 +110,12 @@ export function SiteHeader() {
                   <Link key={t.to} to={t.to} className="block rounded-control px-3 py-2 text-meta text-vol-muted no-underline hover:bg-vol-accent-soft hover:text-vol-fg">{t.label}</Link>
                 ))}
                 {/* на 1024–1279px строка навигации тесная: служебные разделы роли доступны отсюда, от 1280px — в строке */}
-                {isAdmin && <Link to="/admin/users" className="block rounded-control px-3 py-2 text-meta text-vol-muted no-underline hover:bg-vol-accent-soft hover:text-vol-fg xl:hidden">Управление</Link>}
+                {isAdmin && <Link to="/admin" className="block rounded-control px-3 py-2 text-meta text-vol-muted no-underline hover:bg-vol-accent-soft hover:text-vol-fg xl:hidden">Управление</Link>}
                 {isOrganizer && <Link to="/organizer" className="block rounded-control px-3 py-2 text-meta text-vol-muted no-underline hover:bg-vol-accent-soft hover:text-vol-fg xl:hidden">Кабинет организатора</Link>}
               </div>
             )}
           </div>
-          {isAdmin && <Link to="/admin/users" className={`${linkCls(false)} hidden no-underline xl:block`}>Управление</Link>}
+          {isAdmin && <Link to="/admin" className={`${linkCls(false)} hidden no-underline xl:block`}>Управление</Link>}
           {isOrganizer && <Link to="/organizer" className={`${linkCls(false)} hidden no-underline xl:block`}>Кабинет организатора</Link>}
         </nav>
 
@@ -224,7 +224,7 @@ function MobileMenu({ closing, pathname, displayName, onClose, onContacts, onLog
             <>
               <p className="vol-meta mt-4 px-3 pb-1">Работа</p>
               <ul className="flex flex-col gap-0.5">
-                {isAdmin && <li><Link to="/admin/users" className={item(false)}>Управление</Link></li>}
+                {isAdmin && <li><Link to="/admin" className={item(false)}>Управление</Link></li>}
                 {isOrganizer && <li><Link to="/organizer" className={item(false)}>Кабинет организатора</Link></li>}
               </ul>
             </>

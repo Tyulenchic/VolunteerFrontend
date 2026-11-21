@@ -108,12 +108,14 @@ body { margin: 0; }
 .btn-light { background: #fff; color: theme('colors.pal.brand'); box-shadow: 0 10px 26px rgba(2,12,32,.3); }
 .btn-light:hover:not(:disabled) { background: color-mix(in srgb, theme('colors.pal.brand') 10%, #fff); }
 
-/* Тёмная кожа — панели администратора и организатора. #494CD1 — только заливка (белый текст 6.5:1);
-   hover осветляет заливку (#5B5FE0, 5.1:1) и добавляет светлую кайму, а не затемняет кнопку на тёмном фоне. */
+/* Тёмная кожа — панели администратора и организатора. Главная кнопка — яркий синий #2563EB (белый текст 5.2:1,
+   к фону панели 4.6:1), чтобы «Сохранить» / «Создать» в модалках сразу читались как нажимаемые; прежний #494CD1
+   терялся на тёмном. hover осветляет заливку и добавляет кайму, а не затемняет кнопку на тёмном фоне. */
 :is(.admin-shell, .admin-modal) .btn { --btn-ring: theme('colors.brand.500'); }
-:is(.admin-shell, .admin-modal) .btn-primary { background: theme('colors.brand.600'); color: #fff; box-shadow: 0 0 0 1px theme('colors.brand.300'); }
-:is(.admin-shell, .admin-modal) .btn-primary:hover:not(:disabled) { background: #5B5FE0; box-shadow: 0 0 0 1px theme('colors.brand.500'), 0 0 0 4px theme('colors.brand.500 / 22%'); }
-:is(.admin-shell, .admin-modal) .btn-primary:active:not(:disabled) { background: theme('colors.brand.600'); }
+:is(.admin-shell, .admin-modal) .btn-primary { background: #2563EB; color: #fff; box-shadow: 0 0 0 1px #3B82F6, 0 4px 14px rgba(37, 99, 235, .35); }
+:is(.admin-shell, .admin-modal) .btn-primary:hover:not(:disabled) { background: #2F6FF5; box-shadow: 0 0 0 1px #60A5FA, 0 0 0 4px rgba(59, 130, 246, .28), 0 6px 18px rgba(37, 99, 235, .45); }
+:is(.admin-shell, .admin-modal) .btn-primary:active:not(:disabled) { background: #1D4ED8; }
+:is(.admin-shell, .admin-modal) .btn-primary:disabled { background: #1E3A8A; color: #CBD5E6; box-shadow: none; opacity: .7; }
 :is(.admin-shell, .admin-modal) .btn-secondary { background: theme('colors.surface.2'); color: theme('colors.ink.700'); border-color: theme('colors.ctrl'); }
 :is(.admin-shell, .admin-modal) .btn-secondary:hover:not(:disabled) { background: theme('colors.surface.3'); border-color: theme('colors.ink.400'); color: theme('colors.ink.900'); }
 :is(.admin-shell, .admin-modal) .btn-info { background: theme('colors.info.600'); color: theme('colors.canvas'); }

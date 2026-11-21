@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
 import axios from 'axios';
 import { usersApi } from '../../api/users';
 import { useAuth } from '../../context/AuthContext';
@@ -14,8 +14,19 @@ const errorText = (err: unknown, fallback: string) =>
 /**
  * Аватар с выбором квадратной области. Новое фото сначала проверяет модератор: до одобрения его видите только вы,
  * остальным показывается инициал. Смена только кадра повторной проверки не требует.
+ *
+ * В настройках профиля панель встроена в общую форму (`embedded`): своих кнопок она не показывает, фото сохраняет
+ * общая кнопка «Сохранить» под панелью через `ref.save()`, а об изменениях сообщает через `onDirtyChange`.
  */
-export function AvatarPanel() {
+export interface AvatarPanelHandle {
+  /** Сохраняет выбранное фото. true — сохранено или сохранять нечего, false — ошибка или удаление не подтверждено. */
+  save: () => Promise<boolean>;
+  reset: () => void;
+}
+
+interface Props { embedded?: boolean; onDirtyChange?: (dirty: boolean) => void; }
+
+export const AvatarPanel = forwardRef<AvatarPanelHandle, Props>(function AvatarPanel({ embedded = false, onDirtyChange }, ref) {
   const { user, refreshUser } = useAuth();
   const { notify } = useNotification();
   const [selection, setSelection] = useState<PhotoSelection | null>(null);
@@ -28,9 +39,12 @@ export function AvatarPanel() {
 
   const dirty = !!selection && (!!selection.file || !!selection.removed || !!selection.crop || !!selection.cropReset);
 
-  const save = async () => {
-    if (!selection || busy) return;
-    if (selection.removed && !(await confirm({ message: 'Удалить аватар? Вернуть это фото можно будет только повторной загрузкой, и оно снова пройдёт проверку.', confirmLabel: 'Удалить', danger: true }))) return;
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+
+  const save = async (): Promise<boolean> => {
+    if (!selection || !dirty) return true;
+    if (busy) return false;
+    if (selection.removed && !(await confirm({ message: 'Удалить аватар? Вернуть это фото можно будет только повторной загрузкой, и оно снова пройдёт проверку.', confirmLabel: 'Удалить', danger: true }))) return false;
     setBusy(true);
     try {
       if (selection.removed) {
@@ -45,10 +59,14 @@ export function AvatarPanel() {
       }
       setSelection(null);
       await refreshUser();
+      return true;
     } catch (err) {
       notify(errorText(err, 'Не удалось сохранить аватар. Попробуйте другой файл.'), 'error');
+      return false;
     } finally { setBusy(false); }
   };
+
+  useImperativeHandle(ref, () => ({ save, reset: () => setSelection(null) }));
 
   return (
     <div className="border-t border-vol-line pt-6">
@@ -61,12 +79,12 @@ export function AvatarPanel() {
           <i className="fas fa-hourglass-half mr-1.5" aria-hidden />Фото на проверке у модератора — другим пользователям оно пока не показывается.
         </p>
       )}
-      {dirty && (
+      {dirty && !embedded && (
         <div className="mt-4 flex flex-wrap gap-3">
-          <Button size="lg" onClick={save} loading={busy}>{busy ? 'Сохранение…' : 'Сохранить фото'}</Button>
+          <Button size="lg" onClick={() => void save()} loading={busy}>{busy ? 'Сохранение…' : 'Сохранить фото'}</Button>
           <Button size="lg" variant="secondary" onClick={() => setSelection(null)} disabled={busy}>Отмена</Button>
         </div>
       )}
     </div>
   );
-}
+});
