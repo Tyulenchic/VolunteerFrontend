@@ -8,7 +8,8 @@ const ACCESS_HEADER = 'X-Db-Access';
 
 export type DbColumnKind = 'Value' | 'Secret' | 'Binary';
 export interface DbColumnInfo { name: string; dataType: string; kind: DbColumnKind }
-export interface DbTableInfo { name: string; columnCount: number }
+/** rowCount — число записей; rowCountExact=false — таблица слишком большая, это оценка сервера. */
+export interface DbTableInfo { name: string; columnCount: number; rowCount: number; rowCountExact: boolean }
 export interface DbTablePage {
   table: string;
   columns: DbColumnInfo[];

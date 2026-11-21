@@ -217,14 +217,14 @@ function DatabaseBrowser({ onAccessLost }: { onAccessLost: () => void }) {
 
   if (tablesFailed) return <Card><ErrorState message="Не удалось загрузить список таблиц" onRetry={loadTables} /></Card>;
   if (!tables) return <Card><ListSkeleton rows={8} /></Card>;
-  if (tables.length === 0) return <Card><EmptyState icon="fa-database" title="Таблиц нет" hint="В схеме public подключённой базы нет таблиц." /></Card>;
+  if (tables.length === 0) return <Card><EmptyState icon="fa-database" title="Таблиц нет" hint="В подключённой базе нет таблиц." /></Card>;
 
   return (
     <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
       {/* Список таблиц: на телефоне — выпадающий список */}
       <div className="lg:hidden">
         <Select label="Таблица" value={table} onChange={e => pickTable(e.target.value)} className="w-full">
-          {tables.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
+          {tables.map(t => <option key={t.name} value={t.name}>{t.name} ({t.rowCountExact ? "" : "≈"}{t.rowCount})</option>)}
         </Select>
       </div>
       <Card as="div" className="hidden lg:block self-start overflow-hidden">
@@ -234,7 +234,8 @@ function DatabaseBrowser({ onAccessLost }: { onAccessLost: () => void }) {
               className={`flex w-full items-center justify-between gap-2 px-4 py-2 text-left text-[13px] transition ${
                 t.name === table ? 'bg-surface-2 text-ink-900 font-semibold' : 'text-ink-500 hover:bg-surface-2 hover:text-ink-900'}`}>
               <span className="mono truncate">{t.name}</span>
-              <span className="meta shrink-0">{t.columnCount}</span>
+              <span className="meta shrink-0 tabular-nums" title={`Записей: ${t.rowCountExact ? "" : "около "}${t.rowCount.toLocaleString("ru-RU")} · столбцов: ${t.columnCount}`}
+                aria-label={`${t.rowCountExact ? "" : "около "}${t.rowCount} записей`}>{t.rowCountExact ? "" : "≈"}{t.rowCount.toLocaleString("ru-RU")}</span>
             </button>
           ))}
         </nav>
