@@ -56,7 +56,7 @@ export function VolIcon({ n, size = 16, className = '' }: { n: IconName; size?: 
 
 /** Знак бренда (сердце, ладонь, колос). `onDark` кладёт его на белую плашку для тёмного фона. */
 export function VolLogo({ size = 32, onDark = false }: { size?: number; onDark?: boolean }) {
-  const img = <img src={logoMark} alt="" aria-hidden="true" width={size} height={size} className="block shrink-0 object-contain" style={{ width: size, height: size }} />;
+  const img = <img src={logoMark} alt="" aria-hidden="true" width={size} height={size} className="block shrink-0 rounded-[22%] object-contain" style={{ width: size, height: size }} />;
   return onDark
     ? <span className="grid shrink-0 place-items-center rounded-lg bg-white" style={{ width: size + 8, height: size + 8 }}>{img}</span>
     : img;
