@@ -1,6 +1,7 @@
 import axios, { type InternalAxiosRequestConfig } from "axios";
 import { API_BASE_URL, API_TIMEOUT_MS } from "../config";
 import { absolutizeImageUrls } from "../utils/imageUrl";
+import { announceAdminCountersChanged } from "../utils/adminCountersEvent";
 import { accessTokenExpiresSoon, getAccessToken, getRefreshToken, markRefreshUnavailable, refreshSession } from "../auth/session";
 
 export const apiClient = axios.create({
@@ -73,6 +74,9 @@ apiClient.interceptors.response.use(
   (r) => {
     // Адреса изображений приходят относительными (/api/images/…): дополняем их адресом API один раз здесь.
     if (r.data && typeof r.data === "object" && !(r.data instanceof Blob)) absolutizeImageUrls(r.data);
+    // Любое успешное изменение (одобрили заявку, опубликовали черновик, прочитали обращение) может сдвинуть числа в меню админки.
+    const method = (r.config?.method ?? "get").toLowerCase();
+    if (method !== "get" && method !== "head") announceAdminCountersChanged();
     return r;
   },
   async (err) => {

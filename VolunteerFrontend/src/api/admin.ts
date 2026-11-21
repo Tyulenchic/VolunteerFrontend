@@ -26,8 +26,23 @@ export interface ParticipationActionDto {
   comment?: string | null;
 }
 
+/** Числа для меню админки; разделы, закрытые администратору, сервер не присылает. */
+export interface AdminNavCounters {
+  events?: { drafts: number; completed: number };
+  participations?: { pending: number };
+  news?: { drafts: number };
+  moderation?: { avatars: number; reports: number };
+  booklets?: { pending: number };
+  feedback?: { unread: number };
+}
+
 export const adminApi = {
   // ==================== DASHBOARD & STATS ====================
+
+  async getNavCounters() {
+    const res = await apiClient.get<AdminNavCounters>(`${API_BASE}/nav-counters`);
+    return res.data;
+  },
 
   async getDashboard() {
     const res = await apiClient.get<AdminDashboardDto>(`${API_BASE}/dashboard`);

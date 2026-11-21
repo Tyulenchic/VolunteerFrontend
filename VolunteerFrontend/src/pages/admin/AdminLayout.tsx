@@ -7,7 +7,7 @@ import { AdminScopeContext } from '../../components/ui/AdminScope';
 import { Avatar } from '../../components/ui/Avatar';
 import { ConfirmProvider } from '../../components/ui/ConfirmDialog';
 import { NotificationBell } from '../../components/ui/NotificationBell';
-import { useFeedbackUnread } from '../../utils/feedbackUnread';
+import { navBadges, useAdminNavCounters, type NavBadge } from '../../utils/adminCounters';
 import type { AdminSectionKey } from '../../utils/adminSections';
 
 /** `section` — раздел, который нужно открыть администратору контента; 'system' — только системному администратору. */
@@ -74,7 +74,7 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
   const { notify } = useNotification();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const unreadFeedback = useFeedbackUnread(!organizer);
+  const counters = useAdminNavCounters(!organizer);
   const [sideOpen, setSideOpen] = useState(false);       // mobile drawer
   const [collapsed, setCollapsed] = useState(readCollapsed); // desktop rail
 
@@ -167,12 +167,7 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
                       <NavLink key={item.to} to={item.to} end={item.to === home} className={linkCls} title={collapsed ? item.label : undefined}>
                         <i className={`fas ${item.icon} w-4 text-center text-[13px]`} />
                         <span className={labelCls}>{item.label}</span>
-                        {item.to === '/admin/feedback' && unreadFeedback > 0 && (
-                          <span className={`ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-brand-500 text-white text-[11px] font-semibold leading-5 text-center ${collapsed ? 'lg:absolute lg:top-0.5 lg:right-1 lg:ml-0 lg:min-w-[16px] lg:h-4 lg:px-1 lg:text-[10px] lg:leading-4' : ''}`}
-                            aria-label={`Непрочитанных обращений: ${unreadFeedback}`}>
-                            {unreadFeedback > 99 ? '99+' : unreadFeedback}
-                          </span>
-                        )}
+                        <NavBadges badges={navBadges(item.to, counters)} collapsed={collapsed} />
                       </NavLink>
                     ))}
                   </div>
@@ -226,5 +221,42 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
         </div>
       </ConfirmProvider>
     </AdminScopeContext.Provider>
+  );
+}
+
+const BADGE_TONE: Record<NavBadge['tone'], string> = {
+  action: 'bg-brand-500 text-white',
+  warn: 'bg-warning-600 text-[#1a1306]',
+  muted: 'bg-white/10 text-ink-500',
+};
+
+/**
+ * Числа у пункта меню. В развёрнутом меню каждое число отдельным кружком с подсказкой; в свёрнутом — один кружок с
+ * суммой того, что ждёт решения (черновики там не считаются, чтобы не отвлекать).
+ */
+function NavBadges({ badges, collapsed }: { badges: NavBadge[]; collapsed: boolean }) {
+  if (badges.length === 0) return null;
+  const fmt = (n: number) => (n > 99 ? '99+' : String(n));
+  const label = badges.map(b => b.label).join('. ');
+  const urgent = badges.filter(b => b.tone !== 'muted');
+  const total = urgent.reduce((s, b) => s + b.count, 0);
+  return (
+    <>
+      <span className={`ml-auto flex items-center gap-1 ${collapsed ? 'lg:hidden' : ''}`} title={label}>
+        <span className="sr-only">{label}</span>
+        {badges.map(b => (
+          <span key={b.tone + b.label} aria-hidden
+            className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-semibold leading-5 text-center ${BADGE_TONE[b.tone]}`}>
+            {fmt(b.count)}
+          </span>
+        ))}
+      </span>
+      {collapsed && total > 0 && (
+        <span aria-hidden title={label}
+          className={`hidden lg:block absolute top-0.5 right-1 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-semibold leading-4 text-center ${BADGE_TONE[urgent[0].tone]}`}>
+          {fmt(total)}
+        </span>
+      )}
+    </>
   );
 }

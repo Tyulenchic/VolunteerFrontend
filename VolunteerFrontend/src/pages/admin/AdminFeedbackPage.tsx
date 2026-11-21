@@ -14,7 +14,7 @@ import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useNotification } from '../../context/NotificationContext';
 import { useLatestRequest, usePaging } from '../../hooks/useListHelpers';
 import { adminErrorMessage } from '../../utils/adminErrors';
-import { announceFeedbackRead } from '../../utils/feedbackUnread';
+import { announceFeedbackRead } from '../../utils/adminCounters';
 
 const TAKE = 15;
 type Filter = 'unread' | 'all';

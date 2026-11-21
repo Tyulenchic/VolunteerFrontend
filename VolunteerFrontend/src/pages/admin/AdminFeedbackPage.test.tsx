@@ -5,6 +5,7 @@ import { feedbackApi, type FeedbackItem, type FeedbackReply } from "../../api/fe
 import { ConfirmProvider } from "../../components/ui/ConfirmDialog";
 import { NotificationProvider } from "../../context/NotificationContext";
 import { AdminFeedbackPage } from "./AdminFeedbackPage";
+import { ADMIN_COUNTERS_CHANGED } from "../../utils/adminCountersEvent";
 
 const item = (over: Partial<FeedbackItem> = {}): FeedbackItem => ({
   id: "f1", name: "Ольга", email: "olga@example.org", message: "Хочу в волонтёры", userId: null,
@@ -24,14 +25,14 @@ describe("AdminFeedbackPage counter in the menu", () => {
   it("opening the page clears the number in the menu, while an unread message keeps its dot", async () => {
     vi.spyOn(feedbackApi, "list").mockResolvedValue(page([item(), item({ id: "f2", name: "Пётр", isRead: true })]));
     const changed = vi.fn();
-    window.addEventListener("feedback-unread-changed", changed);
+    window.addEventListener(ADMIN_COUNTERS_CHANGED, changed);
     renderPage();
 
     await waitFor(() => expect(feedbackApi.markSeen).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(changed).toHaveBeenCalled());
     expect(await screen.findByText("Не прочитано.")).toBeTruthy();
     expect(screen.getAllByText("Не прочитано.")).toHaveLength(1);
-    window.removeEventListener("feedback-unread-changed", changed);
+    window.removeEventListener(ADMIN_COUNTERS_CHANGED, changed);
   });
 });
 
@@ -60,14 +61,14 @@ describe("AdminFeedbackPage replies", () => {
     vi.spyOn(feedbackApi, "list").mockResolvedValue(page([item()]));
     const markRead = vi.spyOn(feedbackApi, "markRead").mockResolvedValue();
     const changed = vi.fn();
-    window.addEventListener("feedback-unread-changed", changed);
+    window.addEventListener(ADMIN_COUNTERS_CHANGED, changed);
     renderPage();
 
     fireEvent.click(await screen.findByRole("button", { name: /Ольга/ }));
 
     await waitFor(() => expect(markRead).toHaveBeenCalledWith("f1"));
     await waitFor(() => expect(changed).toHaveBeenCalled());
-    window.removeEventListener("feedback-unread-changed", changed);
+    window.removeEventListener(ADMIN_COUNTERS_CHANGED, changed);
   });
 
   it("shows the answers that were sent earlier", async () => {
