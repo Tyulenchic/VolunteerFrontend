@@ -10,6 +10,7 @@ import { Button } from '../../ui/Button';
 import { ErrorState } from '../../ui/PageStates';
 import { ListSkeleton } from '../../ui/Skeleton';
 import { BookletScanGallery } from '../../profile/BookletScans';
+import { BookletNumberField, numberLabel, useBookletNumberCheck } from './BookletNumberField';
 
 /**
  * Одна книжка: данные для печати, печать PDF, номер (меняет только системный администратор) и аккаунт, к которому
@@ -29,11 +30,12 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
   const [number, setNumber] = useState('');
   const [accountId, setAccountId] = useState('');
   const photo = useAuthBlobUrl(item?.photoUrl);
+  const check = useBookletNumberCheck(number, item?.id);
 
   const fill = (b: BookletDetailsDto) => {
     setItem(b);
     setLastName(b.lastName); setFirstName(b.firstName); setMiddleName(b.middleName ?? '');
-    setBirthYear(String(b.birthYear)); setIssuedAt(b.issuedAt ?? ''); setNumber(b.label);
+    setBirthYear(String(b.birthYear)); setIssuedAt(b.issuedAt ?? ''); setNumber(String(b.number));
   };
 
   useEffect(() => {
@@ -95,12 +97,21 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
           <fieldset className="border-t border-line pt-4 space-y-2">
             <legend className="font-semibold text-ink-900">Номер</legend>
             {isSystemAdmin ? (
-              <div className="flex flex-wrap items-end gap-2">
-                <label className="text-ink-500">V-00 и число<input value={number} onChange={e => setNumber(e.target.value)} className="mt-1 block px-3 py-2 text-sm" aria-describedby="bk-num-hint" /></label>
-                <Button variant="secondary" loading={busy} disabled={number.trim() === item.label} onClick={() => void run(() => bookletAdminApi.changeNumber(item.id, number.trim()), 'Номер изменён')}>Изменить номер</Button>
-                <p id="bk-num-hint" className="meta w-full">Номер уникален и не используется повторно: занятый номер сохранить нельзя. Изменение записывается в журнал.</p>
+              <div className="flex flex-wrap items-start gap-3">
+                <div className="min-w-[14rem] flex-1">
+                  <BookletNumberField value={number} onChange={setNumber} check={check}
+                    hint="Номер уникален и не используется повторно: занятый номер сохранить нельзя. Изменение записывается в журнал." />
+                </div>
+                <Button variant="secondary" loading={busy} className="mt-6"
+                  disabled={numberLabel(number) === null || numberLabel(number) === item.label || check.status === 'taken'}
+                  onClick={() => void run(() => bookletAdminApi.changeNumber(item.id, numberLabel(number) ?? ''), 'Номер изменён')}>Изменить номер</Button>
               </div>
             ) : <p className="meta">Номер {item.label}. Менять номер может только системный администратор.</p>}
+            <p className="meta">
+              {item.issuedBy
+                ? <>Заполнил и выдал: <strong className="text-ink-900">{item.issuedBy.name}</strong> ({item.issuedBy.email}), {new Date(item.createdAt).toLocaleDateString('ru-RU')}.</>
+                : 'Выдавшего администратора нет: книжка загружена из файла.'}
+            </p>
           </fieldset>
 
           <fieldset className="border-t border-line pt-4 space-y-2">

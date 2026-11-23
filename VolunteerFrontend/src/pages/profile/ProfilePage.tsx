@@ -503,7 +503,7 @@ export function ProfilePage() {
                       <input id="pf-book" value={bookNumber} onChange={e => setBookNumber(e.target.value)} onBlur={() => setBookNumber(b => b.trim().toUpperCase())}
                         className={inp} maxLength={50} placeholder="V-00414" aria-describedby="pf-book-hint" />
                       <p id="pf-book-hint" className="mt-1 text-meta text-vol-faint">
-                        Только свой номер, в виде V-00 и число (V-00414). Его выдаёт администратор после заявки на книжку; чужой номер сохранить нельзя.
+                        Только свой номер, в виде V- и пять цифр (V-00414). Его выдаёт администратор после заявки на книжку; чужой номер сохранить нельзя.
                         {' '}Книжка уже есть на бумаге?{' '}
                         <button type="button" className="font-medium text-primary hover:underline"
                           onClick={() => document.getElementById('profile-booklet-scans')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>

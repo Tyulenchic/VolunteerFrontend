@@ -9,7 +9,7 @@ import { AdminBookletsPage } from "./AdminBookletsPage";
 
 const auth = vi.hoisted(() => ({ system: true }));
 vi.mock("../../context/AuthContext", () => ({
-  useAuth: () => ({ isSystemAdmin: auth.system, canUse: () => true }),
+  useAuth: () => ({ isSystemAdmin: auth.system, canUse: () => true, user: { firstName: "Анна", lastName: "Админова", email: "admin@example.org" } }),
 }));
 
 const request = (over: Partial<BookletRequestDto> = {}): BookletRequestDto => ({
@@ -25,8 +25,8 @@ const booklet = (over: Partial<BookletDto> = {}): BookletDto => ({
 const ACCOUNT_ID = "7b3c2f0e-1d2a-4c5b-9e8f-0a1b2c3d4e5f";
 const bookletAccount = (over: Partial<BookletAccount> = {}): BookletAccount => ({
   id: ACCOUNT_ID, email: "anna@example.org", name: "Петрова Анна Ивановна", lastName: "Петрова", firstName: "Анна", middleName: "Ивановна",
-  birthYear: 2004, phone: "+37377712345", role: "Volunteer", legacyWpId: 414, userLogin: "anna414", profileBookNumber: null,
-  bookletLabel: null, suggestedLabel: "V-00414", ...over,
+  birthYear: 2004, phone: "+37377712345", role: "Volunteer", userNumber: 414, legacyWpId: 414, userLogin: "anna414", profileBookNumber: null,
+  bookletLabel: null, suggestedLabel: "V-00414", suggestedFree: true, ...over,
 });
 
 beforeEach(() => {
@@ -34,6 +34,7 @@ beforeEach(() => {
   auth.system = true;
   vi.spyOn(bookletAdminApi, "requests").mockResolvedValue({ items: [request()], total: 1, pending: 1 });
   vi.spyOn(bookletAdminApi, "search").mockResolvedValue({ items: [booklet()], total: 1 });
+  vi.spyOn(bookletAdminApi, "checkNumber").mockImplementation(async (value: string) => ({ valid: true, number: Number(value.replace(/D/g, "")), label: value, free: true, holder: null, nextFreeLabel: "V-00415" }));
 });
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -56,7 +57,7 @@ describe("AdminBookletsPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Рассмотреть" }));
 
     const number = await screen.findByLabelText(/Номер книжки/);
-    expect((number as HTMLInputElement).placeholder).toBe("V-00415");
+    expect((number as HTMLInputElement).value).toBe("415"); // подставлен сразу значением, не серым примером
     fireEvent.change(number, { target: { value: "V-00414" } });
     fireEvent.change(screen.getByLabelText(/Дата выдачи/), { target: { value: "2026-11-20" } });
     fireEvent.click(screen.getByRole("button", { name: "Выдать книжку" }));
@@ -64,7 +65,7 @@ describe("AdminBookletsPage", () => {
     await waitFor(() => expect(issue).toHaveBeenCalledWith("r1", "V-00414", "2026-11-20"));
   });
 
-  it("without a typed number the server chooses one", async () => {
+  it("the number of the account is put into the field and goes with the issue", async () => {
     vi.spyOn(bookletAdminApi, "request").mockResolvedValue({ ...request(), sameBooklets: [], sameAccounts: [], suggestedNumber: 415, suggestedLabel: "V-00415" });
     const issue = vi.spyOn(bookletAdminApi, "issue").mockResolvedValue(booklet());
     renderPage();
@@ -73,7 +74,7 @@ describe("AdminBookletsPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Выдать книжку" }));
 
-    await waitFor(() => expect(issue).toHaveBeenCalledWith("r1", null, null));
+    await waitFor(() => expect(issue).toHaveBeenCalledWith("r1", "V-00415", null));
   });
 
   it("warns about the same person's booklet and shows a refusal of the server", async () => {
@@ -138,7 +139,7 @@ describe("AdminBookletsPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Книжки/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Открыть" }));
 
-    fireEvent.change(await screen.findByLabelText(/V-00 и число/), { target: { value: "V-00500" } });
+    fireEvent.change(await screen.findByLabelText(/Номер книжки/), { target: { value: "V-00500" } });
     fireEvent.click(screen.getByRole("button", { name: "Изменить номер" }));
 
     await waitFor(() => expect(change).toHaveBeenCalledWith("b1", "V-00500"));
@@ -245,9 +246,10 @@ describe("CSV import window", () => {
     const card = await screen.findByRole("region", { name: "Аккаунт, которому присваивается номер" });
     expect(within(card).getByText("ID пользователя")).toBeTruthy();
     expect(within(card).getByText(ACCOUNT_ID)).toBeTruthy();
-    expect(within(card).getByText("414")).toBeTruthy();
+    expect(within(card).getByText(/→ номер книжки V-00414/)).toBeTruthy();
+    expect(within(card).getAllByText("414").length).toBeGreaterThan(0);
     expect(within(card).getByText("+37377712345")).toBeTruthy();
-    expect(screen.getByText(/по id 414 со старого сайта/)).toBeTruthy();
+    expect(screen.getByText(/Подставлен номер по ID 414/)).toBeTruthy();
   });
 
   it("gives a booklet without a request to an account found by search, with the names taken from the profile", async () => {
@@ -286,5 +288,51 @@ describe("CSV import window", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Выдать книжку" }));
 
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ userId: ACCOUNT_ID, number: "V-00777", firstName: "Анна" })));
+  });
+
+  it("takes only digits into the number, warns about a taken number and does not let it be issued", async () => {
+    vi.spyOn(bookletAdminApi, "request").mockResolvedValue({ ...request(), sameBooklets: [], sameAccounts: [], suggestedNumber: 415, suggestedLabel: "V-00415" });
+    const issue = vi.spyOn(bookletAdminApi, "issue").mockResolvedValue(booklet());
+    vi.mocked(bookletAdminApi.checkNumber).mockImplementation(async (value: string) => value === "V-00414"
+      ? { valid: true, number: 414, label: "V-00414", free: false, holder: { id: "b9", label: "V-00414", name: "Иванов Иван", issuedAt: null }, nextFreeLabel: "V-00415" }
+      : { valid: true, number: Number(value.replace(/\D/g, "")), label: value, free: true, holder: null, nextFreeLabel: "V-00415" });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Рассмотреть" }));
+    const field = (await screen.findByLabelText(/Номер книжки/)) as HTMLInputElement;
+
+    fireEvent.change(field, { target: { value: "V-аб4-1 4" } });
+    expect(field.value).toBe("414");
+    expect(await screen.findByText(/Номер V-00414 уже занят: книжка Иванов Иван/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Выдать книжку" }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: /возьмите V-00415/ }));
+    expect(field.value).toBe("00415");
+    await waitFor(() => expect(screen.getByText(/Номер V-00415 свободен/)).toBeTruthy());
+    await waitFor(() => expect((screen.getByRole("button", { name: "Выдать книжку" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Выдать книжку" }));
+    await waitFor(() => expect(issue).toHaveBeenCalledWith("r1", "V-00415", null));
+  });
+
+  it("puts the number of the chosen account into the field and says which administrator issues the booklet", async () => {
+    vi.spyOn(bookletAdminApi, "accounts").mockResolvedValue([bookletAccount({ userNumber: 1234, suggestedLabel: "V-01234", legacyWpId: null })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Выдать без заявки/ }));
+
+    expect(screen.getByText(/Админова Анна/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Аккаунт/), { target: { value: "anna" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Петрова Анна/ }));
+
+    expect((screen.getByLabelText(/Номер книжки/) as HTMLInputElement).value).toBe("1234");
+    expect(screen.getByText(/Подставлен номер по ID 1234/)).toBeTruthy();
+  });
+
+  it("shows which administrator issued a booklet", async () => {
+    vi.spyOn(bookletAdminApi, "get").mockResolvedValue({ ...booklet({ issuedBy: { id: "a1", name: "Админова Анна", email: "admin@example.org" } }), sameBooklets: [], freeAccounts: [] });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Книжки/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Открыть" }));
+
+    expect(await screen.findByText("Админова Анна")).toBeTruthy();
+    expect(screen.getByText(/Заполнил и выдал/)).toBeTruthy();
   });
 });

@@ -3,7 +3,7 @@ import { appendCrop } from './images';
 import { downloadFile } from '../utils/downloadFile';
 import type { ImageCropDto } from '../types/organization';
 import type {
-  AccountMergeResult, BookletAccount, BookletDetailsDto, BookletDto, BookletDuplicates, BookletImportReport, BookletPage, BookletPerson, BookletRequestDetailsDto,
+  AccountMergeResult, BookletAccount, BookletNumberCheck, BookletDetailsDto, BookletDto, BookletDuplicates, BookletImportReport, BookletPage, BookletPerson, BookletRequestDetailsDto,
   BookletRequestPage, BookletRequestStatus, BookletScan, BookletState,
 } from '../types/booklet';
 
@@ -84,6 +84,10 @@ export const bookletAdminApi = {
 
   ofUser: async (userId: string): Promise<BookletDto | null> =>
     (await apiClient.get<{ booklet: BookletDto | null }>(`${ADMIN}/by-user/${userId}`)).data.booklet,
+
+  /** Как запишется вписанный номер, свободен ли он и чья книжка его занимает; except — правимая книжка. */
+  checkNumber: async (value: string, except?: string): Promise<BookletNumberCheck> =>
+    (await apiClient.get<BookletNumberCheck>(`${ADMIN}/number-check`, { params: { value, except } })).data,
 
   /** Найти аккаунт, которому выдать книжку: по почте, логину, ФИО, идентификатору, старому id или номеру книжки. */
   accounts: async (q: string): Promise<BookletAccount[]> =>
