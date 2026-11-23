@@ -63,8 +63,8 @@ export function navBadges(to: string, c: AdminNavCounters): NavBadge[] {
       add(c.news?.drafts, 'muted', `${c.news?.drafts} ${plural(c.news?.drafts ?? 0, 'черновик новости', 'черновика новостей', 'черновиков новостей')}`);
       break;
     case '/admin/moderation': {
-      const avatars = c.moderation?.avatars ?? 0, reports = c.moderation?.reports ?? 0;
-      add(avatars + reports, 'action', `На модерации: аватаров ${avatars}, жалоб ${reports}`);
+      const avatars = c.moderation?.avatars ?? 0, covers = c.moderation?.covers ?? 0, reports = c.moderation?.reports ?? 0;
+      add(avatars + covers + reports, 'action', `На модерации: аватаров ${avatars}, обложек ${covers}, жалоб ${reports}`);
       break;
     }
     case '/admin/booklets':

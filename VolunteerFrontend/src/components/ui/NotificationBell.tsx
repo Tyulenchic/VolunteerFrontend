@@ -15,6 +15,7 @@ const ORGANIZER_LINKS: Record<string, string> = {
 /** Куда вести по нажатию на уведомление администратора. */
 const ADMIN_LINKS: Record<string, string> = {
   AvatarPendingModeration: '/admin/moderation',
+  CoverPendingModeration: '/admin/moderation?tab=covers',
   UserComplaintReceived: '/admin/moderation?tab=reports',
   FeedbackReceived: '/admin/feedback',
   BookletRequested: '/admin/booklets',

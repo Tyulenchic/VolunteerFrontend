@@ -31,7 +31,7 @@ export interface AdminNavCounters {
   events?: { drafts: number; completed: number };
   participations?: { pending: number };
   news?: { drafts: number };
-  moderation?: { avatars: number; reports: number };
+  moderation?: { avatars: number; covers?: number; reports: number };
   booklets?: { pending: number };
   feedback?: { unread: number };
 }

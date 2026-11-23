@@ -68,6 +68,8 @@ export const AUDIT_ACTIONS: Record<string, { label: string; icon: string; tone: 
   VideoLinkDeleted:          { label: 'Видео удалено', icon: 'fa-trash', tone: 'error' },
   AvatarApproved:            { label: 'Аватар одобрен', icon: 'fa-user-check', tone: 'success' },
   AvatarRejected:            { label: 'Аватар отклонён', icon: 'fa-user-xmark', tone: 'cancelled' },
+  CoverApproved:             { label: 'Обложка профиля одобрена', icon: 'fa-panorama', tone: 'success' },
+  CoverRejected:             { label: 'Обложка профиля отклонена', icon: 'fa-panorama', tone: 'cancelled' },
   ReportResolved:            { label: 'Жалоба рассмотрена', icon: 'fa-flag', tone: 'completed' },
   BlockedTermAdded:          { label: 'Добавлено запрещённое выражение', icon: 'fa-ban', tone: 'neutral' },
   BlockedTermRemoved:        { label: 'Удалено запрещённое выражение', icon: 'fa-rotate-left', tone: 'neutral' },

@@ -44,7 +44,7 @@ describe("navBadges", () => {
     events: { drafts: 3, completed: 2 },
     participations: { pending: 21 },
     news: { drafts: 0 },
-    moderation: { avatars: 1, reports: 2 },
+    moderation: { avatars: 1, covers: 4, reports: 2 },
     feedback: { unread: 0 },
   };
 
@@ -57,7 +57,9 @@ describe("navBadges", () => {
 
   it("agrees the words with the number and sums the moderation queues", () => {
     expect(navBadges("/admin/participations", counters)[0].label).toBe("21 заявка ждёт решения");
-    expect(navBadges("/admin/moderation", counters)).toEqual([{ count: 3, tone: "action", label: "На модерации: аватаров 1, жалоб 2" }]);
+    expect(navBadges("/admin/moderation", counters)).toEqual([{ count: 7, tone: "action", label: "На модерации: аватаров 1, обложек 4, жалоб 2" }]);
+    // Старый сервер без очереди обложек: обложки считаются нулём, а не ломают сумму.
+    expect(navBadges("/admin/moderation", { moderation: { avatars: 1, reports: 2 } })[0].count).toBe(3);
   });
 
   it("hides zeros and sections the server did not send", () => {

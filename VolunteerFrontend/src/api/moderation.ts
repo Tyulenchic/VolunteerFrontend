@@ -23,6 +23,18 @@ export const moderationApi = {
   rejectAvatar: async (userId: string, reason: string): Promise<void> => {
     await apiClient.post(`/api/admin/moderation/avatars/${userId}/reject`, { reason });
   },
+
+  /** Обложки профилей проверяются так же, как аватары: до одобрения их видит только владелец. */
+  pendingCovers: async (skip = 0, take = 20): Promise<PendingAvatarPage> =>
+    (await apiClient.get<PendingAvatarPage>('/api/admin/moderation/covers/pending', { params: { skip, take } })).data,
+
+  approveCover: async (userId: string): Promise<void> => {
+    await apiClient.post(`/api/admin/moderation/covers/${userId}/approve`);
+  },
+
+  rejectCover: async (userId: string, reason: string): Promise<void> => {
+    await apiClient.post(`/api/admin/moderation/covers/${userId}/reject`, { reason });
+  },
 };
 
 export type ReportReason = 'InappropriateName' | 'InappropriateAvatar' | 'InappropriateBio' | 'Impersonation' | 'Other';
