@@ -3,7 +3,7 @@ import { appendCrop } from './images';
 import { downloadFile } from '../utils/downloadFile';
 import type { ImageCropDto } from '../types/organization';
 import type {
-  AccountMergeResult, BookletDetailsDto, BookletDto, BookletDuplicates, BookletImportReport, BookletPage, BookletPerson, BookletRequestDetailsDto,
+  AccountMergeResult, BookletAccount, BookletDetailsDto, BookletDto, BookletDuplicates, BookletImportReport, BookletPage, BookletPerson, BookletRequestDetailsDto,
   BookletRequestPage, BookletRequestStatus, BookletState,
 } from '../types/booklet';
 
@@ -66,6 +66,10 @@ export const bookletAdminApi = {
 
   ofUser: async (userId: string): Promise<BookletDto | null> =>
     (await apiClient.get<{ booklet: BookletDto | null }>(`${ADMIN}/by-user/${userId}`)).data.booklet,
+
+  /** Найти аккаунт, которому выдать книжку: по почте, логину, ФИО, идентификатору, старому id или номеру книжки. */
+  accounts: async (q: string): Promise<BookletAccount[]> =>
+    (await apiClient.get<{ items: BookletAccount[] }>(`${ADMIN}/accounts`, { params: { q } })).data.items,
 
   create: async (person: BookletPerson & { number?: string | null; userId?: string | null }): Promise<BookletDto> =>
     (await apiClient.post<BookletDto>(ADMIN, { ...person, number: person.number || null, userId: person.userId || null })).data,

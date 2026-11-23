@@ -8,6 +8,7 @@ import { useAuthBlobUrl } from '../../SecureImage';
 import { Button } from '../../ui/Button';
 import { ErrorState } from '../../ui/PageStates';
 import { ListSkeleton } from '../../ui/Skeleton';
+import { BookletAccountCard } from './BookletAccountCard';
 
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 
@@ -63,6 +64,12 @@ export function RequestModal({ requestId, onClose, onDone }: { requestId: string
             </dl>
           </div>
 
+          {item.account
+            ? <BookletAccountCard account={item.account} />
+            : item.userId && (
+              <p className="meta">ID пользователя: <code className="rounded bg-surface-3 px-1.5 py-0.5">{item.userId}</code></p>
+            )}
+
           {item.sameBooklets.length > 0 && (
             <div role="alert" className="p-3 rounded-lg border border-warning-200 bg-warning-50 text-warning-700">
               У человека с такими именем и годом рождения уже есть книжка: {item.sameBooklets.map(b => b.label).join(', ')}. На человека приходится одна книжка: проверьте, не дубль ли это, и передайте её на нужный аккаунт на странице «Дубли».
@@ -78,7 +85,10 @@ export function RequestModal({ requestId, onClose, onDone }: { requestId: string
             <div className="grid sm:grid-cols-2 gap-3">
               <label className="block text-ink-500">Номер книжки
                 <input value={number} onChange={e => setNumber(e.target.value)} placeholder={item.suggestedLabel} aria-describedby="rq-number-hint" className="mt-1 w-full px-3 py-2 text-sm" />
-                <span id="rq-number-hint" className="block text-xs text-ink-400 mt-1">V-00 и число. Если не вписать, будет {item.suggestedLabel}.</span>
+                <span id="rq-number-hint" className="block text-xs text-ink-400 mt-1">
+                  V-00 и число. Если не вписать, будет {item.suggestedLabel}
+                  {item.account?.legacyWpId != null && item.account.suggestedLabel ? ` (по id ${item.account.legacyWpId} со старого сайта)` : ''}.
+                </span>
               </label>
               <label className="block text-ink-500">Дата выдачи
                 <input type="date" value={issuedAt} onChange={e => setIssuedAt(e.target.value)} className="mt-1 w-full px-3 py-2 text-sm" />

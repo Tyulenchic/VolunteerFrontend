@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { bookletAdminApi } from "../../api/booklet";
 import { NotificationProvider } from "../../context/NotificationContext";
 import { ConfirmProvider } from "../../components/ui/ConfirmDialog";
-import type { BookletDto, BookletImportReport, BookletRequestDto, DuplicateAccount } from "../../types/booklet";
+import type { BookletAccount, BookletDto, BookletImportReport, BookletRequestDto, DuplicateAccount } from "../../types/booklet";
 import { AdminBookletsPage } from "./AdminBookletsPage";
 
 const auth = vi.hoisted(() => ({ system: true }));
@@ -19,6 +19,13 @@ const request = (over: Partial<BookletRequestDto> = {}): BookletRequestDto => ({
 const booklet = (over: Partial<BookletDto> = {}): BookletDto => ({
   id: "b1", number: 414, label: "V-00414", lastName: "Петрова", firstName: "Анна", middleName: null, birthYear: 2004, issuedAt: "2026-11-20",
   hasPhoto: false, photoUrl: null, version: 1, createdAt: "2026-11-20T10:00:00Z", updatedAt: null, userId: "u1", accountEmail: "anna@example.org", accountName: "Анна Петрова", ...over,
+});
+
+const ACCOUNT_ID = "7b3c2f0e-1d2a-4c5b-9e8f-0a1b2c3d4e5f";
+const bookletAccount = (over: Partial<BookletAccount> = {}): BookletAccount => ({
+  id: ACCOUNT_ID, email: "anna@example.org", name: "Петрова Анна Ивановна", lastName: "Петрова", firstName: "Анна", middleName: "Ивановна",
+  birthYear: 2004, phone: "+37377712345", role: "Volunteer", legacyWpId: 414, userLogin: "anna414", profileBookNumber: null,
+  bookletLabel: null, suggestedLabel: "V-00414", ...over,
 });
 
 beforeEach(() => {
@@ -227,5 +234,36 @@ describe("CSV import window", () => {
     expect(await screen.findByText("y@example.org")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Склеить с основным/ })).toBeNull();
     expect(screen.getByText(/Склеивать может только системный администратор/)).toBeTruthy();
+  });
+
+  it("shows the account the number goes to: its id, data from the profile and the old id", async () => {
+    vi.spyOn(bookletAdminApi, "request").mockResolvedValue({ ...request(), account: bookletAccount(), sameBooklets: [], sameAccounts: [], suggestedNumber: 414, suggestedLabel: "V-00414" });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Рассмотреть" }));
+
+    const card = await screen.findByRole("region", { name: "Аккаунт, которому присваивается номер" });
+    expect(within(card).getByText("ID пользователя")).toBeTruthy();
+    expect(within(card).getByText(ACCOUNT_ID)).toBeTruthy();
+    expect(within(card).getByText("414")).toBeTruthy();
+    expect(within(card).getByText("+37377712345")).toBeTruthy();
+    expect(screen.getByText(/по id 414 со старого сайта/)).toBeTruthy();
+  });
+
+  it("gives a booklet without a request to an account found by search, with the names taken from the profile", async () => {
+    const accounts = vi.spyOn(bookletAdminApi, "accounts").mockResolvedValue([bookletAccount()]);
+    const create = vi.spyOn(bookletAdminApi, "create").mockResolvedValue(booklet());
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Выдать без заявки/ }));
+
+    fireEvent.change(screen.getByLabelText(/Аккаунт/), { target: { value: "anna" } });
+    await waitFor(() => expect(accounts).toHaveBeenCalledWith("anna"));
+    fireEvent.click(await screen.findByRole("button", { name: /Петрова Анна/ }));
+
+    expect(screen.getByText(ACCOUNT_ID)).toBeTruthy();
+    expect((screen.getByLabelText(/Фамилия/) as HTMLInputElement).value).toBe("Петрова");
+    expect((screen.getByLabelText(/Год рождения/) as HTMLInputElement).value).toBe("2004");
+    fireEvent.click(screen.getByRole("button", { name: "Выдать книжку" }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ userId: ACCOUNT_ID, number: "V-00414", lastName: "Петрова", birthYear: 2004 })));
   });
 });

@@ -56,7 +56,32 @@ export interface BookletState {
 
 export interface BookletAccountRef { id: string; email: string; name: string }
 
+/** Аккаунт, которому администратор присваивает номер книжки: всё, что нужно сверить перед выдачей. */
+export interface BookletAccount {
+  /** Идентификатор аккаунта на сайте. */
+  id: string;
+  email: string;
+  name: string;
+  lastName: string | null;
+  firstName: string | null;
+  middleName: string | null;
+  birthYear: number | null;
+  phone: string | null;
+  role: string;
+  /** id на старом сайте (WordPress): из него складывается номер V-00…; null — аккаунт создан на новом сайте. */
+  legacyWpId: number | null;
+  userLogin: string | null;
+  /** Номер, который человек сам вписал в профиль. */
+  profileBookNumber: string | null;
+  /** Уже выданная книжка этого аккаунта. */
+  bookletLabel: string | null;
+  /** V-00 и старый id, если такой номер ещё свободен. */
+  suggestedLabel: string | null;
+}
+
 export interface BookletRequestDetailsDto extends BookletRequestDto {
+  /** Аккаунт, подавший заявку (null — аккаунт удалён). */
+  account?: BookletAccount | null;
   sameBooklets: BookletDto[];
   sameAccounts: BookletAccountRef[];
   suggestedNumber: number;
