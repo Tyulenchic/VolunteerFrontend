@@ -7,6 +7,13 @@ import type { UserResponseDto, UpdateProfileDto, ChangePasswordDto } from '../ty
 /** Миниатюра собственного аватара независимо от модерации; отдаётся только с токеном. */
 export const OWN_AVATAR_THUMBNAIL_URL = '/api/users/me/avatar/thumbnail';
 
+export interface CoverUploadResult {
+  coverUrl: string | null;
+  coverThumbnailUrl: string | null;
+  coverPreviewUrl: string;
+  coverStatus: 'Pending' | 'Approved';
+}
+
 export const usersApi = {
   // ── Self ──────────────────────────────────────────────────────────────────
   getMe: async (): Promise<UserResponseDto> => {
@@ -38,6 +45,19 @@ export const usersApi = {
   },
   deleteAvatar: async (): Promise<void> => {
     await apiClient.delete('/api/users/me/avatar');
+  },
+  /**
+   * Обложка (шапка) профиля. Проверяется модератором, как аватар: пока статус Pending, coverUrl пустой, а своя
+   * обложка доступна по coverPreviewUrl с токеном. DELETE убирает обложку (204).
+   */
+  uploadCover: async (file: File): Promise<CoverUploadResult> => {
+    const form = new FormData();
+    form.append('file', file);
+    const { data } = await apiClient.post<CoverUploadResult>('/api/users/me/cover', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+    return data;
+  },
+  deleteCover: async (): Promise<void> => {
+    await apiClient.delete('/api/users/me/cover');
   },
   deleteAccount: async (): Promise<void> => {
     await apiClient.delete('/api/users/me');

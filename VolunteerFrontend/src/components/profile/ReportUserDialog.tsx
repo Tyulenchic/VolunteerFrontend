@@ -6,14 +6,18 @@ import { REPORT_REASONS } from '../../utils/moderationLabels';
 import { Modal } from '../Modal';
 
 /** Кнопка «Пожаловаться» и окно жалобы на чужой профиль. Жалоба уходит модераторам, автор жалобы им известен. */
-export function ReportUserButton({ userId, userName }: { userId: string; userName: string }) {
+export function ReportUserButton({ userId, userName, compact = false }: { userId: string; userName: string; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-red-600">
-        <i className="fas fa-flag" aria-hidden /> Пожаловаться на профиль
-      </button>
+      {compact
+        ? <button type="button" onClick={() => setOpen(true)} className="vol-profile-btn is-icon" aria-label="Пожаловаться на профиль" title="Пожаловаться на профиль">
+            <i className="fas fa-flag" aria-hidden />
+          </button>
+        : <button type="button" onClick={() => setOpen(true)}
+            className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-red-600">
+            <i className="fas fa-flag" aria-hidden /> Пожаловаться на профиль
+          </button>}
       {open && <ReportUserDialog userId={userId} userName={userName} onClose={() => setOpen(false)} />}
     </>
   );

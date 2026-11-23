@@ -35,6 +35,12 @@ export interface UserResponseDto {
   organizations?: Membership[] | null;
   /** Только у администратора: null — системный администратор (всё), список — какие разделы панели ему открыты. */
   adminSections?: string[] | null;
+  /** Одобренная обложка (шапка) профиля; null — стандартная обложка сайта (своей нет или она на проверке). */
+  coverUrl?: string | null;
+  /** Статус своей обложки: Pending — ждёт модератора, остальные пока видят стандартную. null — обложки нет. */
+  coverStatus?: 'Pending' | 'Approved' | null;
+  /** Своя обложка по адресу с токеном (видна владельцу и до одобрения). */
+  coverPreviewUrl?: string | null;
 }
 
 // Public view: fields are null / empty unless the volunteer opened them.
@@ -57,12 +63,29 @@ export interface PublicUserDto {
   phoneNumber: string | null;         // только для организаторов и администраторов
   organizations?: OrganizationSummary[] | null;   // null, если волонтёр не открыл организации
   isClosed?: boolean;                 // профиль закрыт владельцем (админ/организатор): видны только имя и фото
+  /** Обложка (шапка) профиля; null — стандартная обложка сайта. */
+  coverUrl?: string | null;
 }
 
+/**
+ * Мероприятие с подтверждённым участием — карточка ленты профиля. Сервер отдаёт всё, что рисует лента (фото, кадры,
+ * место, время, категорию); свой профиль собирается из заявок, и там недостающее дозагружается (см. useProfileEvents).
+ */
 export interface ProfileEventDto {
   eventId: string;
   title: string;
   startsAt: string;
+  endsAt?: string | null;
+  location?: string | null;
+  category?: string | null;
+  imageUrl?: string | null;
+  imageThumbnailUrl?: string | null;
+  imageCrop?: import('./organization').ImageCropDto | null;
+  imageTileCrop?: import('./organization').ImageCropDto | null;
+  /** Сколько фото с мероприятия (фотоотчёт); null — фотоотчёта нет. */
+  photosCount?: number | null;
+  /** false — мероприятие убрано в архив и закрыто для сайта: карточка без фото и без ссылки на страницу. */
+  isAvailable?: boolean;
 }
 
 export interface UserListResponseDto {

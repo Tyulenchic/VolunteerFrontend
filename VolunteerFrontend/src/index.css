@@ -433,6 +433,42 @@ img[data-fade]:not([data-loaded]) { opacity: 0; }
   .vol-profile-cover { background: linear-gradient(120deg, var(--pal-sky) 0%, var(--pal-sky2) 100%); }
 }
 
+/* Кнопки шапки профиля: белые с тонкой рамкой, 48px, как в референсе («Поделиться профилем», «Редактировать», ⚙). */
+.vol-profile-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .6rem;
+  height: 3rem; padding: 0 1.25rem; border-radius: 12px;
+  background: var(--vol-surface); border: 1.5px solid var(--vol-line); color: var(--vol-head);
+  font-size: .9375rem; font-weight: 600; white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(11, 32, 56, .04);
+  transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), translate var(--dur-fast) var(--ease);
+}
+.vol-profile-btn i, .vol-profile-btn svg { color: var(--vol-head); font-size: 1rem; transition: color var(--dur-fast) var(--ease); }
+.vol-profile-btn:hover { border-color: color-mix(in srgb, var(--vol-accent) 45%, var(--vol-line)); color: var(--vol-accent); box-shadow: 0 8px 20px -12px rgba(11, 32, 56, .35); }
+.vol-profile-btn:hover :is(i, svg) { color: var(--vol-accent); }
+@media (hover: hover) { .vol-profile-btn:hover { translate: 0 -1px; } }
+.vol-profile-btn:focus-visible { outline: 2px solid var(--vol-accent); outline-offset: 2px; }
+.vol-profile-btn.is-icon { width: 3rem; padding: 0; }
+.vol-profile-btn.is-primary { background: var(--vol-accent); border-color: var(--vol-accent); color: #fff; }
+.vol-profile-btn.is-primary :is(i, svg) { color: #fff; }
+@media (max-width: 639px) {
+  .vol-profile-btn { height: 2.75rem; padding: 0 1rem; font-size: .875rem; }
+  .vol-profile-btn.is-icon { width: 2.75rem; }
+}
+
+/* Круглые кнопки поверх фото (сменить обложку / фото профиля). */
+.vol-photo-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  height: 2.5rem; min-width: 2.5rem; padding: 0 .9rem; border-radius: 999px;
+  background: rgba(255, 255, 255, .92); color: var(--vol-head); font-size: .8125rem; font-weight: 600;
+  box-shadow: 0 6px 18px -6px rgba(11, 32, 56, .45); backdrop-filter: blur(6px);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), scale var(--dur-fast) var(--ease);
+}
+.vol-photo-btn:hover { background: #fff; color: var(--vol-accent); }
+.vol-photo-btn:active { scale: .96; }
+.vol-photo-btn:focus-visible { outline: 2px solid var(--vol-accent); outline-offset: 2px; }
+.vol-photo-btn.is-round { width: 2rem; height: 2rem; min-width: 2rem; padding: 0; border: 2px solid #fff; background: #fff; color: var(--vol-accent); font-size: .75rem; }
+@media (min-width: 1024px) { .vol-photo-btn.is-round { width: 2.25rem; height: 2.25rem; } }
+
 /* ticket: notches by mask, outline by drop-shadow on the wrapper */
 .vol-ticket-wrap {
   filter: drop-shadow(0 0 0.6px rgba(15, 27, 51, 0.55)) drop-shadow(0 8px 14px rgba(15, 27, 51, 0.05));

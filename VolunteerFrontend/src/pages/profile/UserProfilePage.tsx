@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { publicUsersApi } from '../../api/publicUsers';
 import { Spinner } from '../../components/Spinner';
-import { PublicProfileView, publicName } from '../../components/profile/PublicProfileView';
+import { ProfileView, publicName } from '../../components/profile/ProfileView';
+import { ShareProfileButton } from '../../components/profile/ShareProfileButton';
 import { ReportUserButton } from '../../components/profile/ReportUserDialog';
 import { ProfilePage } from './ProfilePage';
 import { useAuth } from '../../context/AuthContext';
@@ -46,21 +47,21 @@ function OtherUserProfile({ id }: { id?: string }) {
       </div>
     );
   }
+  const name = publicName(user);
   return (
-    <div>
-      <div className="wrap max-w-5xl py-8">
-        <div className="flex items-center gap-2 mb-5 text-sm">
-          <Link to={from.path} className="text-gray-500 hover:text-primary">{from.label}</Link>
-          <i className="fas fa-chevron-right text-gray-300 text-xs" aria-hidden />
-          <span className="text-gray-700">{publicName(user)}</span>
-        </div>
-        <PublicProfileView user={user} />
-        {me && (
-          <div className="mt-6 flex justify-end">
-            <ReportUserButton userId={user.id} userName={publicName(user)} />
-          </div>
-        )}
-      </div>
+    <div className="wrap py-5 sm:py-8">
+      <nav aria-label="Хлебные крошки" className="mb-4 flex items-center gap-2 text-sm">
+        <Link to={from.path} className="text-gray-500 hover:text-primary">{from.label}</Link>
+        <i className="fas fa-chevron-right text-gray-300 text-xs" aria-hidden />
+        <span className="text-gray-700">{name}</span>
+      </nav>
+      <ProfileView user={user}
+        actions={!user.isClosed || me ? (
+          <>
+            {!user.isClosed && <ShareProfileButton userId={user.id} name={name} />}
+            {me && <ReportUserButton userId={user.id} userName={name} compact />}
+          </>
+        ) : undefined} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
@@ -8,19 +8,20 @@ import { authApi } from '../../api/auth';
 import { eventsApi } from '../../api/events';
 import { publicUsersApi } from '../../api/publicUsers';
 import { Spinner } from '../../components/Spinner';
-import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
-import { Card } from '../../components/ui/Card';
 import { useAuthBlobUrl } from '../../components/SecureImage';
 import { DossierExportButtons } from '../../components/DossierExportButtons';
 import { AvatarPanel, type AvatarPanelHandle } from '../../components/profile/AvatarPanel';
 import { BookletCard } from '../../components/profile/BookletCard';
 import { SessionsPanel } from '../../components/profile/SessionsPanel';
 import { MyOrganizationsPanel } from '../../components/profile/MyOrganizationsPanel';
-import { PublicProfileView } from '../../components/profile/PublicProfileView';
+import { ProfileView, type ProfileTab } from '../../components/profile/ProfileView';
+import { ShareProfileButton } from '../../components/profile/ShareProfileButton';
+import { ProfileMenu } from '../../components/profile/ProfileMenu';
+import { CoverEditButton, COVER_MAX_BYTES, COVER_TYPES } from '../../components/profile/CoverEditButton';
 import { checkPhone, phoneError, PHONE_HINT, PHONE_PLACEHOLDER } from '../../utils/phone';
 import { CancelParticipationDialog } from '../../components/CancelParticipationDialog';
-import type { PublicUserDto } from '../../types/user';
+import type { ProfileEventDto, PublicUserDto } from '../../types/user';
 import type { ParticipationResponseDto } from '../../types/event';
 import type { ProfileField } from '../../types/user';
 
@@ -46,14 +47,22 @@ const STATUS_COLOR: Record<string, string> = {
 /** Бейдж статуса и роли: одна форма на всю страницу, обычный регистр. */
 const BADGE = 'inline-flex items-center rounded-full px-2.5 py-0.5 text-meta font-semibold whitespace-nowrap';
 
-type Tab = 'info' | 'public' | 'activity' | 'organizations' | 'settings' | 'security' | 'danger';
+/** profile — сама страница (обложка, лента, вкладки); остальное — отдельные экраны из кнопок шапки. */
+type Mode = 'profile' | 'public' | 'settings' | 'security' | 'danger';
+
+const MODE_TITLE: Record<Exclude<Mode, 'profile'>, string> = {
+  settings: 'Редактирование профиля',
+  public: 'Как видят ваш профиль другие',
+  security: 'Безопасность и вход',
+  danger: 'Удаление аккаунта',
+};
 
 export function ProfilePage() {
   const { user, logout, refreshUser } = useAuth();
   const { notify } = useNotification();
   const navigate = useNavigate();
   const { error: apiErr, capture, setError } = useApiError();
-  const [tab, setTab] = useState<Tab>('info');
+  const [tab, setTab] = useState<Mode>('profile');
   const [publicView, setPublicView] = useState<PublicUserDto | null>(null);
   // Пока аватар на проверке, публичного адреса нет — владельцу показываем его по адресу с токеном.
   const ownAvatar = useAuthBlobUrl(user && !user.avatarUrl ? user.avatarPreviewUrl : null, user?.updatedAt);
@@ -84,7 +93,14 @@ export function ProfilePage() {
   const [pwErr,     setPwErr]   = useState('');
 
   const [activities, setActivities] = useState<ParticipationResponseDto[]>([]);
-  const [actLoading, setActLoading] = useState(false);
+  const [actLoading, setActLoading] = useState(true);
+
+  // Обложка: выбранный файл показывается сразу; пока обложка на проверке, публичного адреса нет — владельцу она
+  // приходит по адресу с токеном (как аватар), остальные видят стандартную обложку сайта.
+  const [coverPreview, setCoverPreview] = useState<string | null>(null);
+  const [coverBusy, setCoverBusy] = useState(false);
+  useEffect(() => () => { if (coverPreview) URL.revokeObjectURL(coverPreview); }, [coverPreview]);
+  const ownCover = useAuthBlobUrl(user && user.coverStatus === 'Pending' ? user.coverPreviewUrl ?? null : null, user?.coverStatus);
 
   const [deleteInput, setDeleteInput] = useState('');
   const [deleting,    setDeleting]    = useState(false);
@@ -133,20 +149,25 @@ export function ProfilePage() {
     publicUsersApi.getCities().then(setCities).catch(() => setCities([]));
   }, []);
 
+  // Заявки нужны сразу: из подтверждённых строится лента «Мои мероприятия», остальные — вкладка «Мои заявки».
   useEffect(() => {
-    if (tab === 'activity') {
-      setActLoading(true);
-      eventsApi.getMyParticipations()
-        .then(setActivities)
-        .catch(() => notify('Не удалось загрузить активности', 'error'))
-        .finally(() => setActLoading(false));
-    }
-  }, [tab]);
+    eventsApi.getMyParticipations()
+      .then(setActivities)
+      .catch(() => notify('Не удалось загрузить мероприятия', 'error'))
+      .finally(() => setActLoading(false));
+  }, []);
 
-  // Вкладка «Как видят другие»: профиль так, как его отдаёт сервер посторонним (с учётом скрытых полей).
+  // «Как видят другие»: профиль так, как его отдаёт сервер посторонним (с учётом скрытых полей).
   useEffect(() => {
     if (tab === 'public' && user) publicUsersApi.getById(user.id).then(setPublicView).catch(() => notify('Не удалось загрузить публичный вид', 'error'));
   }, [tab, user?.id, user?.publicFields]);
+
+  // Новый экран — с начала страницы, иначе «Редактировать» открывается где-то внизу.
+  useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }, [tab]);
+
+  const attended = useMemo<ProfileEventDto[]>(() => activities
+    .filter(a => a.status === 'AttendanceConfirmed')
+    .map(a => ({ eventId: a.eventId, title: a.eventTitle, startsAt: '' })), [activities]);
 
   if (!user) return null;
 
@@ -158,9 +179,52 @@ export function ProfilePage() {
     socialText !== (user.socialLinks ?? []).join('\n') || !sameSet(publicFields, user.publicFields ?? []) ||
     isClosed !== (user.isProfileClosed ?? false);
 
-  const displayName = user.firstName
-    ? `${user.firstName}${user.lastName ? ' ' + user.lastName : ''}`
-    : user.email.split('@')[0];
+  const displayName = [user.lastName, user.firstName].filter(Boolean).join(' ') || user.email.split('@')[0];
+
+  /** Свой профиль в той же форме, что и публичный, но со всеми своими данными (владелец видит всё). */
+  const ownView: PublicUserDto = {
+    id: user.id, role: user.role, createdAt: user.createdAt,
+    firstName: user.firstName || (user.lastName ? null : displayName), lastName: user.lastName, middleName: user.middleName,
+    birthYear: user.birthYear, city: user.city, bookNumber: user.bookNumber, bio: user.bio, socialLinks: user.socialLinks ?? [],
+    avatarUrl: user.avatarUrl, avatarThumbnailUrl: user.avatarThumbnailUrl, avatarCrop: user.avatarCrop,
+    phoneNumber: user.phoneNumber, events: attended,
+    organizations: (user.organizations ?? []).map(m => m.organization),
+    isClosed: false, coverUrl: user.coverUrl ?? null,
+  };
+
+  const pickCover = async (file: File) => {
+    if (!COVER_TYPES.includes(file.type)) { notify('Обложка: подойдёт JPG, PNG или WebP', 'error'); return; }
+    if (file.size > COVER_MAX_BYTES) { notify('Обложка: файл больше 10 МБ', 'error'); return; }
+    setCoverPreview(URL.createObjectURL(file));
+    setCoverBusy(true);
+    try {
+      const saved = await usersApi.uploadCover(file);
+      await refreshUser();
+      if (saved.coverStatus === 'Pending') {
+        // Выбранный файл остаётся на экране: это и есть то, что ушло на проверку.
+        notify('Обложка сохранена и отправлена на проверку: другие увидят её после одобрения модератором', 'info');
+      } else {
+        setCoverPreview(null);
+        notify('Обложка обновлена');
+      }
+    } catch (err) {
+      setCoverPreview(null);
+      capture(err);
+    } finally {
+      setCoverBusy(false);
+    }
+  };
+
+  const removeCover = async () => {
+    setCoverBusy(true);
+    try {
+      await usersApi.deleteCover();
+      setCoverPreview(null);
+      await refreshUser();
+      notify('Обложка убрана', 'info');
+    } catch (err) { capture(err); }
+    finally { setCoverBusy(false); }
+  };
 
   const saveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -227,166 +291,170 @@ export function ProfilePage() {
     } catch(err) { capture(err); setDeleting(false); }
   };
 
-  const tabs: Array<{key:Tab; label:string; icon:string}> = [
-    {key:'info',     label:'Информация',  icon:'fa-user'},
-    {key:'public',   label:'Как видят другие', icon:'fa-eye'},
-    {key:'activity', label:'Активность',  icon:'fa-calendar-check'},
-    {key:'organizations', label:'Организации', icon:'fa-building-columns'},
-    {key:'settings', label:'Настройки',   icon:'fa-cog'},
-    {key:'security', label:'Безопасность',icon:'fa-lock'},
-    {key:'danger',   label:'Удалить аккаунт',icon:'fa-exclamation-triangle'},
-  ];
-
   const inp = 'w-full h-11 px-3.5 text-body-sm bg-vol-surface border border-vol-ctrl rounded-control focus:ring-2 focus:ring-primary/40 focus:border-primary outline-none transition';
   const area = 'w-full px-3.5 py-2.5 text-body-sm bg-vol-surface border border-vol-ctrl rounded-control focus:ring-2 focus:ring-primary/40 focus:border-primary outline-none transition resize-none';
   const lbl = 'block text-ctrl font-medium text-vol-fg mb-1.5';
 
+  /* ── Вкладка «Мои заявки» (только владельцу): все заявки, кроме уже попавших в ленту ── */
+  const applications = (
+    <div>
+      <h2 className="mb-5 font-display text-[1.375rem] font-bold text-vol-head sm:text-[1.625rem]">Мои заявки на мероприятия</h2>
+      {actLoading
+        ? <div className="flex justify-center py-10"><Spinner /></div>
+        : activities.length === 0
+          ? <div className="rounded-2xl border border-vol-line bg-vol-surface py-10 text-center">
+              <i className="fas fa-calendar-times mb-3 block text-4xl text-vol-rule" aria-hidden />
+              <p className="vol-text-sm mb-5">Вы ещё не подавали заявок на мероприятия</p>
+              <Button to="/events" size="lg">Найти мероприятие</Button>
+            </div>
+          : <div className="space-y-3">
+              {activities.map(a => (
+                <div key={a.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-vol-line bg-vol-surface p-3 sm:p-4">
+                  <div className="min-w-0">
+                    <p className="text-body-sm font-semibold text-vol-fg">{a.eventTitle}</p>
+                    <p className="vol-meta">Заявка от {new Date(a.createdAt).toLocaleDateString('ru-RU')}</p>
+                    {a.status === 'Withdrawn' && a.withdrawalReason && (
+                      <p className="vol-text-sm mt-1"><i className="fas fa-comment-dots mr-1 text-primary" />Ваш комментарий: {a.withdrawalReason}</p>
+                    )}
+                    {a.adminComment && (
+                      <p className="vol-text-sm mt-1"><i className="fas fa-comment mr-1 text-primary" />{a.adminComment}</p>
+                    )}
+                  </div>
+                  <div className="flex flex-shrink-0 items-center gap-2">
+                    {a.status === 'Pending' && (
+                      <button onClick={() => setCancelling(a)} disabled={withdrawingId === a.id}
+                        className="press-flat h-8 rounded-control border border-red-200 bg-vol-surface px-3 text-meta font-semibold text-vol-warn hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50">
+                        {withdrawingId === a.id ? <i className="fas fa-spinner fa-spin" /> : 'Отозвать'}
+                      </button>
+                    )}
+                    {a.status === 'Approved' && (
+                      <button onClick={() => setCancelling(a)} disabled={withdrawingId === a.id}
+                        className="press-flat h-8 rounded-control border border-red-200 bg-vol-surface px-3 text-meta font-semibold text-vol-warn hover:bg-red-50 disabled:opacity-50">
+                        Не смогу прийти
+                      </button>
+                    )}
+                    <span className={`${BADGE} ${STATUS_COLOR[a.status] ?? 'bg-vol-bg text-vol-muted'}`}>{STATUS_LABEL[a.status] ?? a.status}</span>
+                  </div>
+                </div>
+              ))}
+            </div>}
+    </div>
+  );
+
+  const extraTabs: ProfileTab[] = [{ key: 'applications', label: 'Мои заявки', icon: 'send', content: applications }];
+
+  /* ── Дополнение вкладки «Информация»: статус аккаунта и книжка добровольца ── */
+  const infoExtra = (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {[
+          { icon:'fa-calendar-alt', label:'Участник с', val: new Date(user.createdAt).toLocaleDateString('ru-RU') },
+          { icon:'fa-envelope',     label:'Email',      val: user.emailConfirmed ? 'Подтверждён' : 'Не подтверждён' },
+          { icon:'fa-at',           label:'Почта',      val: user.email },
+          { icon:'fa-shield-alt',   label:'Статус',     val: user.isActive ? 'Активен' : 'Заблокирован' },
+        ].map(s => (
+          <div key={s.label} className="min-w-0 rounded-2xl border border-vol-line bg-vol-surface p-3 sm:p-4">
+            <div className="mb-1 flex items-center gap-2 text-meta text-vol-faint"><i className={`fas ${s.icon} text-primary`} aria-hidden />{s.label}</div>
+            <p className="truncate text-ctrl font-semibold text-vol-fg">{s.val}</p>
+          </div>
+        ))}
+      </div>
+      <BookletCard />
+      {user.updatedAt && <p className="vol-meta">Последнее обновление: {new Date(user.updatedAt).toLocaleString('ru-RU')}</p>}
+    </div>
+  );
+
+  const headerActions = (
+    <>
+      <ShareProfileButton userId={user.id} name={displayName} />
+      <button type="button" className="vol-profile-btn max-sm:!w-11 max-sm:!px-0" onClick={() => setTab('settings')} aria-label="Редактировать профиль">
+        <i className="fas fa-pen" aria-hidden /><span className="max-sm:hidden">Редактировать</span>
+      </button>
+      <ProfileMenu items={[
+        { key: 'public',   label: 'Как видят другие',     icon: 'fa-eye',        onSelect: () => setTab('public') },
+        { key: 'settings', label: 'Видимость профиля',    icon: 'fa-user-shield', onSelect: () => { setTab('settings'); window.setTimeout(() => document.getElementById('pf-visibility')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350); } },
+        { key: 'security', label: 'Пароль и сеансы',      icon: 'fa-lock',       onSelect: () => setTab('security') },
+        { key: 'danger',   label: 'Удалить аккаунт',      icon: 'fa-trash-alt',  onSelect: () => setTab('danger'), danger: true },
+      ]} />
+    </>
+  );
+
   return (
     <div>
-      <div className="wrap max-w-5xl py-6 sm:py-8">
+      <div className="wrap py-5 sm:py-8">
 
-        {/* Profile header */}
-        <Card tone="public" padding="lg" className="mb-6">
-          <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
-            {/* Владелец видит своё фото и до проверки модератором (адрес с токеном), посетители — только одобренное. */}
-            <Avatar name={displayName} thumb={user.avatarThumbnailUrl} src={user.avatarUrl ?? ownAvatar} crop={user.avatarCrop}
-              size="lg" square className="border-2 border-vol-line" />
-            <div className="flex-grow">
-              <div className="flex flex-wrap items-center gap-3 mb-1">
-                <h1 className="vol-compact">{displayName}</h1>
-                <span className={`${BADGE} ${user.role === 'Volunteer' ? 'bg-vol-bg text-vol-muted' : 'bg-vol-accent-soft text-primary-dark'}`}>
-                  {user.role === 'Admin' ? 'Администратор' : user.role === 'Organizer' ? 'Организатор' : 'Волонтёр'}
-                </span>
-                {!user.isActive && (
-                  <span className={`${BADGE} bg-red-50 text-vol-warn`}>Заблокирован</span>
-                )}
-              </div>
-              <p className="vol-meta">{user.email}</p>
-              {user.bio && <p className="vol-text-sm mt-2 max-w-[68ch]">{user.bio}</p>}
-            </div>
+        {tab === 'profile' && (
+          <>
             {!user.emailConfirmed && (
-              <div className="flex-shrink-0 rounded-control border border-amber-200 bg-amber-50 px-3 py-2 text-meta font-medium text-amber-800">
-                <i className="fas fa-exclamation-circle mr-1" />Email не подтверждён
+              <div className="mb-4 flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-ctrl font-medium text-amber-800">
+                <i className="fas fa-exclamation-circle" aria-hidden />Email не подтверждён — подтвердите почту, чтобы подавать заявки.
               </div>
             )}
-          </div>
-        </Card>
-
-        {/* Tabs */}
-        <Card tone="public" className="overflow-hidden">
-          {/* На телефоне вкладки прокручиваются вбок; затухание у правого края показывает, что дальше есть ещё. */}
-          <div className="relative border-b border-vol-line after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-10 after:bg-gradient-to-l after:from-white after:to-transparent lg:after:hidden">
-            <div role="tablist" aria-label="Разделы профиля" className="flex overflow-x-auto no-scrollbar scroll-px-4 pr-8 lg:pr-0">
-              {tabs.map(t => (
-                <button key={t.key} type="button" role="tab" id={`tab-${t.key}`} aria-selected={tab === t.key} aria-controls="profile-panel"
-                  onClick={e => { setTab(t.key); e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); }}
-                  className={`press-flat flex shrink-0 items-center gap-2 border-b-2 px-4 py-3.5 text-ctrl font-medium whitespace-nowrap sm:px-5 sm:py-4 ${
-                    tab === t.key ? 'border-primary text-vol-accent'
-                    : t.key === 'danger' ? 'border-transparent text-vol-warn hover:bg-red-50'
-                    : 'border-transparent text-vol-muted hover:bg-vol-bg hover:text-vol-fg'
-                  }`}>
-                  <i className={`fas ${t.icon}`} aria-hidden />{t.label}
+            <ProfileView
+              user={ownView}
+              isOwner
+              avatarSrcOverride={ownAvatar}
+              coverPreview={coverPreview ?? ownCover}
+              coverAction={<CoverEditButton hasCustom={!!(coverPreview || user.coverUrl || user.coverStatus)} busy={coverBusy} onPick={pickCover} onRemove={removeCover} />}
+              avatarAction={
+                <button type="button" className="vol-photo-btn is-round" aria-label="Изменить фото профиля" title="Изменить фото профиля"
+                  onClick={() => { setTab('settings'); window.setTimeout(() => document.getElementById('profile-avatar-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 350); }}>
+                  <i className="fas fa-pen" aria-hidden />
                 </button>
-              ))}
-            </div>
-          </div>
+              }
+              badges={<>
+                {!user.isActive && <span className={`${BADGE} bg-red-50 text-vol-warn`}>Заблокирован</span>}
+                {/* Видно только владельцу: почему другие пока не видят новое фото или обложку. */}
+                {user.avatarStatus === 'Pending' && <span className={`${BADGE} bg-amber-50 text-amber-800`} title="Другие увидят фото после одобрения модератором"><i className="fas fa-hourglass-half mr-1.5" aria-hidden />Фото на проверке</span>}
+                {user.coverStatus === 'Pending' && <span className={`${BADGE} bg-amber-50 text-amber-800`} title="Другие увидят обложку после одобрения модератором"><i className="fas fa-hourglass-half mr-1.5" aria-hidden />Обложка на проверке</span>}
+              </>}
+              actions={headerActions}
+              eventsPending={actLoading}
+              organizationsContent={<MyOrganizationsPanel />}
+              extraTabs={extraTabs}
+              infoExtra={infoExtra}
+            />
+          </>
+        )}
 
-          <div id="profile-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="p-4 sm:p-6">
-
-            {/* ── INFO ──────────────────────────────────────── */}
-            {tab === 'info' && (
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-                  {[
-                    { icon:'fa-calendar-alt', label:'Участник с',   val: new Date(user.createdAt).toLocaleDateString('ru-RU') },
-                    { icon:'fa-user-tag',     label:'Роль',         val: user.role === 'Admin' ? 'Администратор' : user.role === 'Organizer' ? 'Организатор' : 'Волонтёр' },
-                    { icon:'fa-envelope',     label:'Email',        val: user.emailConfirmed ? 'Подтверждён' : 'Не подтверждён' },
-                    { icon:'fa-shield-alt',   label:'Статус',       val: user.isActive ? 'Активен' : 'Заблокирован' },
-                  ].map(s => (
-                    <div key={s.label} className="rounded-card border border-vol-line bg-vol-bg p-3 sm:p-4">
-                      <div className="mb-1 flex items-center gap-2 text-meta text-vol-faint">
-                        <i className={`fas ${s.icon} text-primary`} aria-hidden />{s.label}
-                      </div>
-                      <p className="text-ctrl font-semibold text-vol-fg">{s.val}</p>
-                    </div>
+        {tab !== 'profile' && (
+          <>
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <button type="button" onClick={() => setTab('profile')} className="mb-2 inline-flex items-center gap-2 text-ctrl font-medium text-vol-muted hover:text-primary">
+                  <i className="fas fa-arrow-left" aria-hidden />Вернуться в профиль
+                </button>
+                <h1 className="font-display text-[1.625rem] font-bold text-vol-head sm:text-[2rem]">{MODE_TITLE[tab]}</h1>
+              </div>
+              {tab !== 'public' && (
+                <div role="tablist" aria-label="Разделы настроек" className="flex rounded-xl border border-vol-line bg-vol-surface p-1">
+                  {([['settings', 'Профиль', 'fa-pen'], ['security', 'Безопасность', 'fa-lock'], ['danger', 'Удаление', 'fa-trash-alt']] as const).map(([k, l, i]) => (
+                    <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+                      className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-ctrl font-medium transition ${
+                        tab === k ? (k === 'danger' ? 'bg-red-50 text-vol-warn' : 'bg-vol-accent-soft text-primary') : 'text-vol-muted hover:text-vol-fg'}`}>
+                      <i className={`fas ${i}`} aria-hidden /><span className="max-sm:sr-only">{l}</span>
+                    </button>
                   ))}
                 </div>
-                <BookletCard />
-                {user.updatedAt && (
-                  <p className="vol-meta">
-                    Последнее обновление: {new Date(user.updatedAt).toLocaleString('ru-RU')}
-                  </p>
-                )}
-              </div>
-            )}
+              )}
+            </div>
 
-            {tab === 'public' && (publicView ? <PublicProfileView user={publicView} isOwner /> : <div className="flex justify-center py-10"><Spinner /></div>)}
+            {tab === 'public' && (publicView
+              ? <ProfileView user={publicView} headingLevel={2} isOwner={false}
+                  badges={<span className="rounded-full bg-amber-50 px-3 py-1 text-meta font-semibold text-amber-800"><i className="fas fa-eye mr-1.5" aria-hidden />Так видят вас другие</span>} />
+              : <div className="flex justify-center py-10"><Spinner /></div>)}
 
-            {/* ── ACTIVITY ──────────────────────────────────── */}
-            {tab === 'activity' && (
-                <div>
-                  <h2 className="vol-h3 mb-4">Мои заявки на мероприятия</h2>
-                  {actLoading
-                      ? <div className="flex justify-center py-10"><Spinner /></div>
-                      : activities.length === 0
-                          ? <div className="py-10 text-center">
-                            <i className="fas fa-calendar-times mb-3 block text-4xl text-vol-rule" aria-hidden />
-                            <p className="vol-text-sm mb-5">Вы ещё не подавали заявок на мероприятия</p>
-                            <Button to="/events" size="lg">Найти мероприятие</Button>
-                          </div>
-                          : <div className="space-y-3">
-                            {activities.map(a => (
-                                <div key={a.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border border-vol-line bg-vol-bg p-3 sm:p-4">
-                                  <div className="min-w-0">
-                                    <p className="text-body-sm font-semibold text-vol-fg">{a.eventTitle}</p>
-                                    <p className="vol-meta">{new Date(a.createdAt).toLocaleDateString('ru-RU')}</p>
-                                    {a.status === 'Withdrawn' && a.withdrawalReason && (
-                                        <p className="vol-text-sm mt-1">
-                                          <i className="fas fa-comment-dots mr-1 text-primary" />Ваш комментарий: {a.withdrawalReason}
-                                        </p>
-                                    )}
-                                    {a.adminComment && (
-                                        <p className="vol-text-sm mt-1">
-                                          <i className="fas fa-comment mr-1 text-primary" />{a.adminComment}
-                                        </p>
-                                    )}
-                                  </div>
-                                  <div className="flex items-center gap-2 flex-shrink-0">
-                                    {a.status === 'Pending' && (
-                                        <button
-                                            onClick={() => setCancelling(a)}
-                                            disabled={withdrawingId === a.id}
-                                            className="press-flat h-8 rounded-control border border-red-200 bg-vol-surface px-3 text-meta font-semibold text-vol-warn hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                                        >
-                                          {withdrawingId === a.id
-                                              ? <i className="fas fa-spinner fa-spin" />
-                                              : 'Отозвать'
-                                          }
-                                        </button>
-                                    )}
-                                    {a.status === 'Approved' && (
-                                        <button onClick={() => setCancelling(a)} disabled={withdrawingId === a.id}
-                                            className="press-flat h-8 rounded-control border border-red-200 bg-vol-surface px-3 text-meta font-semibold text-vol-warn hover:bg-red-50 disabled:opacity-50">
-                                          Не смогу прийти
-                                        </button>
-                                    )}
-                                    <span className={`${BADGE} ${STATUS_COLOR[a.status] ?? 'bg-vol-bg text-vol-muted'}`}>
-                    {STATUS_LABEL[a.status] ?? a.status}
-                  </span>
-                                  </div>
-                                </div>
-                            ))}
-                          </div>
-                  }
-                </div>
-            )}
-
-            {/* ── SETTINGS ──────────────────────────────────── */}
-            {tab === 'organizations' && <MyOrganizationsPanel />}
+            {tab !== 'public' && (
+          <div className="rounded-3xl border border-vol-line bg-vol-surface p-4 sm:p-7">
 
             {tab === 'settings' && (
               <div className="space-y-8">
                 {apiErr && <div role="alert" className="rounded-control border border-red-200 bg-red-50 p-3 text-ctrl text-vol-warn">{apiErr}</div>}
+
+                {/* Avatar */}
+                <div id="profile-avatar-panel" className="scroll-mt-24">
+                  <AvatarPanel ref={avatarRef} embedded onDirtyChange={onAvatarDirty} />
+                </div>
 
                 {/* Edit profile */}
                 <div>
@@ -444,10 +512,10 @@ export function ProfilePage() {
                       <textarea id="pf-social" value={socialText} onChange={e => setSocialText(e.target.value)} rows={3} className={area} placeholder="https://t.me/username" />
                     </div>
 
-                    <section aria-labelledby="pf-visibility" className="space-y-4 rounded-panel border border-primary/20 bg-vol-accent-soft p-3 sm:p-5">
+                    <section aria-labelledby="pf-visibility" className="scroll-mt-24 space-y-4 rounded-panel border border-primary/20 bg-vol-accent-soft p-3 sm:p-5">
                       <div>
                         <h3 id="pf-visibility" className="vol-h3 flex items-center gap-2"><i className="fas fa-eye text-primary text-base" aria-hidden />Видимость в публичном профиле</h3>
-                        <p className="vol-text-sm mt-1">Вы всегда видите все свои данные. Посетители сайта — только отмеченное ниже; проверить можно во вкладке «Как видят другие».</p>
+                        <p className="vol-text-sm mt-1">Вы всегда видите все свои данные. Посетители сайта — только отмеченное ниже; проверить можно в меню ⚙ → «Как видят другие».</p>
                       </div>
                     {user.role !== 'Volunteer' && (
                       <label className="flex cursor-pointer items-start gap-3 rounded-card border border-vol-line bg-vol-surface p-3 sm:p-4">
@@ -477,11 +545,8 @@ export function ProfilePage() {
                   </form>
                 </div>
 
-                {/* Avatar */}
-                <AvatarPanel ref={avatarRef} embedded onDirtyChange={onAvatarDirty} />
-
-                {/* Одна кнопка для личных данных и аватара — под блоком аватара */}
-                <div className="flex flex-wrap items-center gap-3 border-t border-vol-line pt-6">
+                {/* Одна кнопка для личных данных и аватара */}
+                <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center gap-3 border-t border-vol-line bg-vol-surface/95 px-4 py-4 backdrop-blur sm:-mx-7 sm:px-7">
                   <Button type="submit" form="profile-settings-form" size="lg" loading={saving} disabled={!dirty && !avatarDirty} className="max-sm:flex-1">
                     {saving ? 'Сохранение…' : <><i className="fas fa-save" aria-hidden />Сохранить</>}
                   </Button>
@@ -576,7 +641,9 @@ export function ProfilePage() {
             )}
 
           </div>
-        </Card>
+            )}
+          </>
+        )}
       </div>
       <CancelParticipationDialog isOpen={cancelling !== null} eventTitle={cancelling?.eventTitle ?? ''} approved={cancelling?.status === 'Approved'}
         busy={cancelling !== null && withdrawingId === cancelling.id} onConfirm={handleCancel} onClose={() => setCancelling(null)} />
