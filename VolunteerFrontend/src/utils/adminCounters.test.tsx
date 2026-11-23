@@ -58,6 +58,7 @@ describe("navBadges", () => {
   it("agrees the words with the number and sums the moderation queues", () => {
     expect(navBadges("/admin/participations", counters)[0].label).toBe("21 заявка ждёт решения");
     expect(navBadges("/admin/moderation", counters)).toEqual([{ count: 7, tone: "action", label: "На модерации: аватаров 1, обложек 4, жалоб 2" }]);
+    expect(navBadges("/admin/booklets", { booklets: { pending: 2, scans: 1 } }).map(b => b.label)).toEqual(["Заявки на книжку без решения: 2", "Сканы бумажных книжек ждут проверки: 1"]);
     // Старый сервер без очереди обложек: обложки считаются нулём, а не ломают сумму.
     expect(navBadges("/admin/moderation", { moderation: { avatars: 1, reports: 2 } })[0].count).toBe(3);
   });

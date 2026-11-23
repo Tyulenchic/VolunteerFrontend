@@ -9,6 +9,7 @@ import { useAuthBlobUrl } from '../../SecureImage';
 import { Button } from '../../ui/Button';
 import { ErrorState } from '../../ui/PageStates';
 import { ListSkeleton } from '../../ui/Skeleton';
+import { BookletScanGallery } from '../../profile/BookletScans';
 
 /**
  * Одна книжка: данные для печати, печать PDF, номер (меняет только системный администратор) и аккаунт, к которому
@@ -107,10 +108,17 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
             {item.userId ? (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-ink-700">{item.accountName || '—'} · {item.accountEmail}</span>
+                <code className="rounded bg-surface-3 px-1.5 py-0.5 text-[12px] text-ink-500" title="ID пользователя">{item.userId}</code>
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => bookletAdminApi.reassign(item.id, null), 'Книжка снята с аккаунта')}>Снять с аккаунта</Button>
               </div>
             ) : (
               <p className="text-ink-500">{item.accountDeleted ? 'Аккаунт удалён: номер и данные сохранены.' : 'Книжка не привязана к аккаунту.'}</p>
+            )}
+            {!!item.scans?.length && (
+              <div className="space-y-2 pt-1">
+                <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">Скан бумажной книжки от владельца ({item.scans.length} стр.)</p>
+                <BookletScanGallery scans={item.scans} admin />
+              </div>
             )}
             {item.freeAccounts.length > 0 && (
               <div className="space-y-1">

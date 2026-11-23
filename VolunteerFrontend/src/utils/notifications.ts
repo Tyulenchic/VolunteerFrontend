@@ -17,6 +17,7 @@ export function parseNotificationData(data: string | null): TargetIds {
 const STAFF_ROUTES: Record<string, { admin?: string; organizer?: string }> = {
   AvatarPendingModeration: { admin: '/admin/moderation' },
   CoverPendingModeration: { admin: '/admin/moderation?tab=covers' },
+  BookletScanUploaded: { admin: '/admin/booklets?tab=scans' },
   FeedbackReceived: { admin: '/admin/feedback' },
   UserComplaintReceived: { admin: '/admin/moderation?tab=reports' },
   NewOrganizationApplication: { admin: '/admin/organizations', organizer: '/organizer/applications' },

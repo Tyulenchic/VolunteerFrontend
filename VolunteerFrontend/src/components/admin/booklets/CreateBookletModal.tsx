@@ -13,15 +13,16 @@ import { BookletAccountPicker } from './BookletAccountCard';
  * ФИО и год рождения подставляются из профиля, их можно поправить по документу. Номер можно не вписывать:
  * будет V-00 и старый id аккаунта, если он свободен, иначе следующий свободный.
  */
-export function CreateBookletModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+export function CreateBookletModal({ onClose, onCreated, initialAccount = null }: { onClose: () => void; onCreated: () => void; initialAccount?: BookletAccount | null }) {
   const { notify } = useNotification();
   const [number, setNumber] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [firstName, setFirstName] = useState('');
-  const [middleName, setMiddleName] = useState('');
-  const [birthYear, setBirthYear] = useState('');
+  // Открыта из очереди сканов: аккаунт уже выбран, ФИО и год рождения взяты из профиля.
+  const [lastName, setLastName] = useState(initialAccount?.lastName ?? '');
+  const [firstName, setFirstName] = useState(initialAccount?.firstName ?? '');
+  const [middleName, setMiddleName] = useState(initialAccount?.middleName ?? '');
+  const [birthYear, setBirthYear] = useState(initialAccount?.birthYear ? String(initialAccount.birthYear) : '');
   const [issuedAt, setIssuedAt] = useState('');
-  const [account, setAccount] = useState<BookletAccount | null>(null);
+  const [account, setAccount] = useState<BookletAccount | null>(initialAccount);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

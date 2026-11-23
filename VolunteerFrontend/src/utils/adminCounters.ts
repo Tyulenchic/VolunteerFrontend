@@ -69,6 +69,7 @@ export function navBadges(to: string, c: AdminNavCounters): NavBadge[] {
     }
     case '/admin/booklets':
       add(c.booklets?.pending, 'action', `Заявки на книжку без решения: ${c.booklets?.pending}`);
+      add(c.booklets?.scans, 'warn', `Сканы бумажных книжек ждут проверки: ${c.booklets?.scans}`);
       break;
     case '/admin/feedback':
       add(c.feedback?.unread, 'action', `Новых непрочитанных обращений: ${c.feedback?.unread}`);

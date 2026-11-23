@@ -52,6 +52,18 @@ export interface BookletState {
   request: BookletRequestDto | null;
   /** Форма открыта: книжки ещё нет, заявки нет (или прошлая заявка отклонена). */
   canRequest: boolean;
+  /** Страницы бумажной книжки, которую человек уже получил раньше (скан или фото). */
+  scans?: BookletScan[];
+  /** Сколько страниц можно загрузить. */
+  maxScans?: number;
+}
+
+/** Страница скана бумажной книжки. Адреса не публичные: открываются только с токеном (владелец и админы книжек). */
+export interface BookletScan {
+  id: string;
+  url: string;
+  thumbnailUrl: string;
+  uploadedAt: string;
 }
 
 export interface BookletAccountRef { id: string; email: string; name: string }
@@ -77,11 +89,15 @@ export interface BookletAccount {
   bookletLabel: string | null;
   /** V-00 и старый id, если такой номер ещё свободен. */
   suggestedLabel: string | null;
+  /** Сканы бумажной книжки, которые прислал человек: по ним сверяют номер и данные. */
+  scans?: BookletScan[];
 }
 
 export interface BookletRequestDetailsDto extends BookletRequestDto {
   /** Аккаунт, подавший заявку (null — аккаунт удалён). */
   account?: BookletAccount | null;
+  /** Сканы бумажной книжки этого человека, если он их прислал. */
+  scans?: BookletScan[];
   sameBooklets: BookletDto[];
   sameAccounts: BookletAccountRef[];
   suggestedNumber: number;
@@ -91,6 +107,8 @@ export interface BookletRequestDetailsDto extends BookletRequestDto {
 export interface BookletDetailsDto extends BookletDto {
   sameBooklets: BookletDto[];
   freeAccounts: BookletAccountRef[];
+  /** Сканы бумажной книжки, присланные владельцем аккаунта. */
+  scans?: BookletScan[];
 }
 
 export interface BookletRequestPage { items: BookletRequestDto[]; total: number; pending: number }
@@ -104,7 +122,7 @@ export interface DuplicateAccount {
 
 /** Что перенесено на основной аккаунт при склейке. */
 export interface AccountMergeResult {
-  primaryId: string; primaryEmail: string; booklet: string | null; bookletRequest: boolean;
+  primaryId: string; primaryEmail: string; booklet: string | null; bookletRequest: boolean; bookletScans?: number;
   participations: number; memberships: number; organizationApplications: number; feedback: number;
 }
 

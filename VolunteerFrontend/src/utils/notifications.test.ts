@@ -30,6 +30,7 @@ describe('переходы по уведомлениям', () => {
     expect(notificationTarget({ type: 'FeedbackReceived', data: null }, admin)).toBe('/admin/feedback');
     expect(notificationTarget({ type: 'AvatarPendingModeration', data: null }, admin)).toBe('/admin/moderation');
     expect(notificationTarget({ type: 'CoverPendingModeration', data: null }, admin)).toBe('/admin/moderation?tab=covers');
+    expect(notificationTarget({ type: 'BookletScanUploaded', data: null }, admin)).toBe('/admin/booklets?tab=scans');
   });
 
   it('без данных и с повреждёнными данными перехода нет, но и ошибки нет', () => {

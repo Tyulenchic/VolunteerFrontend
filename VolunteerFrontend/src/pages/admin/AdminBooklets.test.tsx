@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { bookletAdminApi } from "../../api/booklet";
 import { NotificationProvider } from "../../context/NotificationContext";
 import { ConfirmProvider } from "../../components/ui/ConfirmDialog";
@@ -36,7 +37,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); });
 
-const renderPage = () => render(<NotificationProvider><AdminBookletsPage /></NotificationProvider>);
+const renderPage = () => render(<MemoryRouter><NotificationProvider><AdminBookletsPage /></NotificationProvider></MemoryRouter>);
 
 describe("AdminBookletsPage", () => {
   it("lists the requests that wait for a decision and counts them on the tab", async () => {
@@ -192,7 +193,7 @@ describe("CSV import window", () => {
     reasons: ["name"], createdAt: "2026-01-10T10:00:00Z", lastLoginAt: null, ...over,
   });
   const openDuplicates = async () => {
-    render(<NotificationProvider><ConfirmProvider><AdminBookletsPage /></ConfirmProvider></NotificationProvider>);
+    render(<MemoryRouter><NotificationProvider><ConfirmProvider><AdminBookletsPage /></ConfirmProvider></NotificationProvider></MemoryRouter>);
     fireEvent.click(await screen.findByRole("button", { name: /Дубли/ }));
   };
 
@@ -265,5 +266,25 @@ describe("CSV import window", () => {
     fireEvent.click(screen.getByRole("button", { name: "Выдать книжку" }));
 
     await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ userId: ACCOUNT_ID, number: "V-00414", lastName: "Петрова", birthYear: 2004 })));
+  });
+
+  it("lists the people who sent a scan of their paper booklet and enters the booklet for them", async () => {
+    vi.spyOn(bookletAdminApi, "scanQueue").mockResolvedValue({ total: 1, items: [bookletAccount({ suggestedLabel: null, legacyWpId: null, scans: [
+      { id: "s1", url: "/api/images/s1/preview", thumbnailUrl: "/api/images/s1/preview?thumbnail=true", uploadedAt: "2026-11-23T08:00:00Z" },
+    ] })] });
+    const create = vi.spyOn(bookletAdminApi, "create").mockResolvedValue(booklet({ label: "V-00777" }));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Сканы/ }));
+
+    expect(await screen.findByText("Скан бумажной книжки (1 стр.)")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Открыть страницу 1" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Внести книжку/ }));
+
+    const dialog = await screen.findByRole("dialog", { name: /Выдать книжку без заявки/ });
+    expect((within(dialog).getByLabelText(/Фамилия/) as HTMLInputElement).value).toBe("Петрова");
+    fireEvent.change(within(dialog).getByLabelText(/Номер книжки/), { target: { value: "V-00777" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Выдать книжку" }));
+
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ userId: ACCOUNT_ID, number: "V-00777", firstName: "Анна" })));
   });
 });

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { bookletAdminApi } from '../../api/booklet';
 import { BookletModal } from '../../components/admin/booklets/BookletModal';
+import { BookletAccountCard } from '../../components/admin/booklets/BookletAccountCard';
 import { CreateBookletModal } from '../../components/admin/booklets/CreateBookletModal';
 import { ImportModal } from '../../components/admin/booklets/ImportModal';
 import { RequestModal } from '../../components/admin/booklets/RequestModal';
@@ -18,10 +20,11 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useDebounced, useLatestRequest, usePaging } from '../../hooks/useListHelpers';
 import { adminErrorMessage } from '../../utils/adminErrors';
-import type { BookletDto, BookletDuplicates, BookletRequestDto, BookletRequestStatus, DuplicateAccount } from '../../types/booklet';
+import type { BookletAccount, BookletDto, BookletDuplicates, BookletRequestDto, BookletRequestStatus, DuplicateAccount } from '../../types/booklet';
 
 const TAKE = 20;
-type Tab = 'requests' | 'booklets' | 'duplicates';
+type Tab = 'requests' | 'scans' | 'booklets' | 'duplicates';
+const TABS: Tab[] = ['requests', 'scans', 'booklets', 'duplicates'];
 type StatusFilter = BookletRequestStatus | '';
 
 const STATUS: Record<BookletRequestStatus, { label: string; tone: Tone }> = {
@@ -34,11 +37,15 @@ const fullName = (p: { lastName: string; firstName: string; middleName: string |
 
 /**
  * Добровольческие книжки: заявки волонтёров, выданные книжки с поиском по номеру и ФИО, выгрузка и загрузка CSV,
- * дубли аккаунтов. Печать PDF и смена данных — в карточке книжки.
+ * дубли аккаунтов, сканы бумажных книжек от пользователей. Печать PDF и смена данных — в карточке книжки.
+ * Вкладку можно открыть ссылкой ?tab= (уведомление о скане ведёт на ?tab=scans).
  */
 export function AdminBookletsPage() {
   const { notify } = useNotification();
-  const [tab, setTab] = useState<Tab>('requests');
+  const [params] = useSearchParams();
+  const asked = params.get('tab') as Tab | null;
+  const [tab, setTab] = useState<Tab>(asked && TABS.includes(asked) ? asked : 'requests');
+  const [scans, setScans] = useState(0);
   const [pending, setPending] = useState(0);
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -61,11 +68,13 @@ export function AdminBookletsPage() {
 
       <Segmented<Tab> label="Раздел" value={tab} onChange={setTab} options={[
         { value: 'requests', label: 'Заявки', icon: 'fa-inbox', count: pending },
+        { value: 'scans', label: 'Сканы', icon: 'fa-camera', count: scans || undefined },
         { value: 'booklets', label: 'Книжки', icon: 'fa-id-card' },
         { value: 'duplicates', label: 'Дубли', icon: 'fa-clone' },
       ]} />
 
       {tab === 'requests' && <RequestsTab reload={reload} onPending={setPending} onChanged={refresh} />}
+      {tab === 'scans' && <ScansTab reload={reload} onTotal={setScans} onChanged={refresh} />}
       {tab === 'booklets' && <BookletsTab reload={reload} onChanged={refresh} />}
       {tab === 'duplicates' && <DuplicatesTab reload={reload} onChanged={refresh} />}
 
@@ -129,6 +138,63 @@ function RequestsTab({ reload, onPending, onChanged }: { reload: number; onPendi
         {!failed && <Pagination skip={skip} take={TAKE} total={total} onChange={setSkip} />}
       </Card>
       {open && <RequestModal requestId={open} onClose={() => setOpen(null)} onDone={() => { setOpen(null); onChanged(); }} />}
+    </div>
+  );
+}
+
+/**
+ * Сканы бумажных книжек, которые прислали пользователи (настройки профиля → «Скан бумажной книжки»), если книжка на
+ * сайте ещё не оформлена. Администратор сверяет скан и вносит книжку с её номером: «Внести книжку» открывает выдачу без
+ * заявки с уже выбранным аккаунтом.
+ */
+function ScansTab({ reload, onTotal, onChanged }: { reload: number; onTotal: (n: number) => void; onChanged: () => void }) {
+  const [skip, setSkip] = usePaging('scans');
+  const [items, setItems] = useState<BookletAccount[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [entering, setEntering] = useState<BookletAccount | null>(null);
+  const begin = useLatestRequest();
+
+  const load = useCallback(async () => {
+    const current = begin();
+    setLoading(true);
+    setFailed(false);
+    try {
+      const page = await bookletAdminApi.scanQueue(skip, TAKE);
+      if (!current()) return;
+      setItems(page.items); setTotal(page.total); onTotal(page.total);
+    } catch { if (current()) { setItems([]); setTotal(0); setFailed(true); } }
+    finally { if (current()) setLoading(false); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skip, reload]);
+  useEffect(() => { void load(); }, [load]);
+
+  return (
+    <div className="space-y-3">
+      <p className="meta">Пользователи, приславшие скан своей бумажной книжки. Сверьте номер и ФИО по скану и внесите книжку — она появится в профиле человека, а он уйдёт из этого списка.</p>
+      {failed ? <ErrorState message="Не удалось загрузить сканы." onRetry={load} />
+        : loading && items.length === 0 ? <ListSkeleton />
+        : items.length === 0 ? <EmptyState icon="fa-camera" title="Новых сканов нет" hint="Когда пользователь загрузит скан бумажной книжки в настройках профиля, он появится здесь и в уведомлениях." />
+        : (
+          <ul className="grid gap-4 xl:grid-cols-2">
+            {items.map(a => (
+              <li key={a.id}>
+                <Card className="space-y-3 p-4">
+                  <BookletAccountCard account={a} title="Кто прислал скан" />
+                  <div className="flex justify-end">
+                    <Button size="sm" onClick={() => setEntering(a)}><i className="fas fa-id-card" aria-hidden />Внести книжку</Button>
+                  </div>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        )}
+      {total > TAKE && <Pagination skip={skip} take={TAKE} total={total} onChange={setSkip} />}
+      {entering && (
+        <CreateBookletModal initialAccount={entering} onClose={() => setEntering(null)}
+          onCreated={() => { setEntering(null); onChanged(); }} />
+      )}
     </div>
   );
 }

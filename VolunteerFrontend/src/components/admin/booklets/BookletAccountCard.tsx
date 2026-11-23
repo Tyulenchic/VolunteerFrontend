@@ -3,6 +3,7 @@ import { bookletAdminApi } from '../../../api/booklet';
 import type { BookletAccount } from '../../../types/booklet';
 import { copyText } from '../../profile/ShareProfileButton';
 import { useNotification } from '../../../context/NotificationContext';
+import { BookletScanGallery } from '../../profile/BookletScans';
 
 const ROLE: Record<string, string> = { Volunteer: 'волонтёр', Organizer: 'организатор', Admin: 'администратор' };
 
@@ -47,6 +48,12 @@ export function BookletAccountCard({ account, title = 'Аккаунт, кото�
       </dl>
       {account.bookletLabel && (
         <p role="alert" className="mt-2 text-xs text-warning-700">У аккаунта уже есть книжка {account.bookletLabel}: на человека приходится одна.</p>
+      )}
+      {!!account.scans?.length && (
+        <div className="mt-3 space-y-2">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-400">Скан бумажной книжки ({account.scans.length} стр.)</h4>
+          <BookletScanGallery scans={account.scans} admin />
+        </div>
       )}
     </section>
   );

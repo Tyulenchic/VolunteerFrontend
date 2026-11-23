@@ -13,6 +13,7 @@ import { useAuthBlobUrl } from '../../components/SecureImage';
 import { DossierExportButtons } from '../../components/DossierExportButtons';
 import { AvatarPanel, type AvatarPanelHandle } from '../../components/profile/AvatarPanel';
 import { BookletCard } from '../../components/profile/BookletCard';
+import { BookletScansPanel } from '../../components/profile/BookletScans';
 import { SessionsPanel } from '../../components/profile/SessionsPanel';
 import { MyOrganizationsPanel } from '../../components/profile/MyOrganizationsPanel';
 import { ProfileView, type ProfileTab } from '../../components/profile/ProfileView';
@@ -501,7 +502,14 @@ export function ProfilePage() {
                       <label htmlFor="pf-book" className={lbl}>Номер личной книжки добровольца</label>
                       <input id="pf-book" value={bookNumber} onChange={e => setBookNumber(e.target.value)} onBlur={() => setBookNumber(b => b.trim().toUpperCase())}
                         className={inp} maxLength={50} placeholder="V-00414" aria-describedby="pf-book-hint" />
-                      <p id="pf-book-hint" className="mt-1 text-meta text-vol-faint">Только свой номер, в виде V-00 и число (V-00414). Его выдаёт администратор после заявки на книжку; чужой номер сохранить нельзя.</p>
+                      <p id="pf-book-hint" className="mt-1 text-meta text-vol-faint">
+                        Только свой номер, в виде V-00 и число (V-00414). Его выдаёт администратор после заявки на книжку; чужой номер сохранить нельзя.
+                        {' '}Книжка уже есть на бумаге?{' '}
+                        <button type="button" className="font-medium text-primary hover:underline"
+                          onClick={() => document.getElementById('profile-booklet-scans')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                          Загрузите её скан
+                        </button> — администратор внесёт книжку с этим номером.
+                      </p>
                     </div>
                     <div>
                       <label htmlFor="pf-bio" className={lbl}>О себе</label>
@@ -544,6 +552,9 @@ export function ProfilePage() {
                     </section>
                   </form>
                 </div>
+
+                {/* Скан бумажной книжки: сохраняется сразу, без кнопки «Сохранить» */}
+                <BookletScansPanel />
 
                 {/* Одна кнопка для личных данных и аватара */}
                 <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center gap-3 border-t border-vol-line bg-vol-surface/95 px-4 py-4 backdrop-blur sm:-mx-7 sm:px-7">

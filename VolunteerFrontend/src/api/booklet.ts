@@ -4,7 +4,7 @@ import { downloadFile } from '../utils/downloadFile';
 import type { ImageCropDto } from '../types/organization';
 import type {
   AccountMergeResult, BookletAccount, BookletDetailsDto, BookletDto, BookletDuplicates, BookletImportReport, BookletPage, BookletPerson, BookletRequestDetailsDto,
-  BookletRequestPage, BookletRequestStatus, BookletState,
+  BookletRequestPage, BookletRequestStatus, BookletScan, BookletState,
 } from '../types/booklet';
 
 const ADMIN = '/api/admin/booklets';
@@ -43,10 +43,28 @@ export const bookletApi = {
     });
     return data;
   },
+
+  /** Добавить страницу скана бумажной книжки (JPG, PNG, WebP). Ответ — все страницы. */
+  addScan: async (file: File): Promise<BookletScan[]> => {
+    const body = new FormData();
+    body.append('file', file);
+    const { data } = await apiClient.post<{ scans: BookletScan[] }>('/api/booklet/scans', body, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120_000,
+    });
+    return data.scans;
+  },
+
+  removeScan: async (id: string): Promise<BookletScan[]> =>
+    (await apiClient.delete<{ scans: BookletScan[] }>(`/api/booklet/scans/${id}`)).data.scans,
 };
 
 /** Книжки для администратора: заявки, выданные книжки, PDF, CSV и дубли. */
 export const bookletAdminApi = {
+  /** Люди, приславшие скан бумажной книжки, которым книжка на сайте ещё не оформлена. */
+  scanQueue: async (skip: number, take: number): Promise<{ items: BookletAccount[]; total: number }> =>
+    (await apiClient.get<{ items: BookletAccount[]; total: number }>(`${ADMIN}/scans`, { params: { skip, take } })).data,
+
   requests: async (status: BookletRequestStatus | '', skip: number, take: number): Promise<BookletRequestPage> =>
     (await apiClient.get<BookletRequestPage>(`${ADMIN}/requests`, { params: { skip, take, ...(status && { status }) } })).data,
 

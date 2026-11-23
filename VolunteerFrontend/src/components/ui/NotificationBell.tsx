@@ -16,6 +16,7 @@ const ORGANIZER_LINKS: Record<string, string> = {
 const ADMIN_LINKS: Record<string, string> = {
   AvatarPendingModeration: '/admin/moderation',
   CoverPendingModeration: '/admin/moderation?tab=covers',
+  BookletScanUploaded: '/admin/booklets?tab=scans',
   UserComplaintReceived: '/admin/moderation?tab=reports',
   FeedbackReceived: '/admin/feedback',
   BookletRequested: '/admin/booklets',
