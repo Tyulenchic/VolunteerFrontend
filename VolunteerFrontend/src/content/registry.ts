@@ -112,8 +112,6 @@ export const CONTENT_GROUPS: ContentGroup[] = [
       { key: 'pages.volunteers.accent', label: 'Волонтёры — выделенное слово заголовка', type: 'text', default: PG.volunteersAccent },
       { key: 'pages.volunteers.tail', label: 'Волонтёры — конец заголовка', type: 'text', default: PG.volunteersTail },
       { key: 'pages.volunteers.lead', label: 'Волонтёры — вступление', type: 'textarea', default: PG.volunteersLead },
-      { key: 'pages.volunteers.stat.actions', label: 'Волонтёры — число акций в счётчике', type: 'text', default: PG.volunteersStatActions, hint: 'Это число вписывается вручную, сайт его не считает: держите его актуальным.' },
-      { key: 'pages.volunteers.stat.years', label: 'Волонтёры — срок движения в счётчике', type: 'text', default: PG.volunteersStatYears, hint: 'Это значение вписывается вручную, сайт его не считает: держите его актуальным.' },
     ],
   },
   {

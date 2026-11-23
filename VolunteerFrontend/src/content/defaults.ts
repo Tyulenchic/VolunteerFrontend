@@ -314,8 +314,6 @@ export const PAGE_TEXT_DEFAULT = {
   volunteersAccent: 'добрым',
   volunteersTail: 'сердцем',
   volunteersLead: 'Каждый волонтёр — это история доброты. Знакомьтесь с теми, кто делает Приднестровье лучше каждый день.',
-  volunteersStatActions: '200+',
-  volunteersStatYears: '5 лет',
 };
 
 export interface TitledText { t: string; d: string }
