@@ -80,6 +80,16 @@ export const AUDIT_ACTIONS: Record<string, { label: string; icon: string; tone: 
   DatabaseTableViewed:       { label: 'Просмотрена таблица базы данных', icon: 'fa-table', tone: 'neutral' },
   DatabaseTableExported:     { label: 'Выгружена таблица базы данных', icon: 'fa-file-export', tone: 'pending' },
   UsersImported:             { label: 'Импортированы пользователи', icon: 'fa-file-import', tone: 'brand' },
+  ParticipationCommentChanged: { label: 'Комментарий к заявке на участие', icon: 'fa-comment-dots', tone: 'neutral' },
+  DatabaseAccessEnded:       { label: 'Доступ к базе данных закрыт', icon: 'fa-lock', tone: 'neutral' },
+  OrganizationPostCreated:   { label: 'Публикация организации создана', icon: 'fa-plus', tone: 'brand' },
+  OrganizationPostUpdated:   { label: 'Публикация организации изменена', icon: 'fa-pen', tone: 'neutral' },
+  OrganizationPostDeleted:   { label: 'Публикация организации удалена', icon: 'fa-trash', tone: 'error' },
+  MembershipApproved:        { label: 'Принята заявка в организацию', icon: 'fa-user-check', tone: 'success' },
+  MembershipRejected:        { label: 'Отклонена заявка в организацию', icon: 'fa-user-xmark', tone: 'error' },
+  UserEmailConfirmedByAdmin: { label: 'Email подтверждён администратором', icon: 'fa-envelope-circle-check', tone: 'success' },
+  UserConfirmationResent:    { label: 'Повторно отправлено письмо подтверждения', icon: 'fa-envelope', tone: 'pending' },
+  EmailQueueRetried:         { label: 'Повторная отправка писем', icon: 'fa-rotate-right', tone: 'pending' },
 };
 
 export const auditAction = (type: string) =>
