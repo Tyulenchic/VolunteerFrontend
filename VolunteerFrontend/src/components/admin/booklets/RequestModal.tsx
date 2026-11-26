@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button';
 import { ErrorState } from '../../ui/PageStates';
 import { ListSkeleton } from '../../ui/Skeleton';
 import { useAuth } from '../../../context/AuthContext';
+import { todayIso } from '../../../utils/todayIso';
 import { BookletAccountCard } from './BookletAccountCard';
 import { BookletNumberField, numberLabel, useBookletNumberCheck } from './BookletNumberField';
 
@@ -24,7 +25,7 @@ export function RequestModal({ requestId, onClose, onDone }: { requestId: string
   const [item, setItem] = useState<BookletRequestDetailsDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [number, setNumber] = useState('');
-  const [issuedAt, setIssuedAt] = useState('');
+  const [issuedAt, setIssuedAt] = useState(todayIso);
   const [note, setNote] = useState('');
   const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState(false);

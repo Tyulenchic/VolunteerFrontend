@@ -5,6 +5,7 @@ import { bookletAdminApi } from "../../api/booklet";
 import { NotificationProvider } from "../../context/NotificationContext";
 import { ConfirmProvider } from "../../components/ui/ConfirmDialog";
 import type { BookletAccount, BookletDto, BookletImportReport, BookletRequestDto, DuplicateAccount } from "../../types/booklet";
+import { todayIso } from "../../utils/todayIso";
 import { AdminBookletsPage } from "./AdminBookletsPage";
 
 const auth = vi.hoisted(() => ({ system: true }));
@@ -74,7 +75,21 @@ describe("AdminBookletsPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Выдать книжку" }));
 
-    await waitFor(() => expect(issue).toHaveBeenCalledWith("r1", "V-00415", null));
+    await waitFor(() => expect(issue).toHaveBeenCalledWith("r1", "V-00415", todayIso()));
+  });
+
+  it("puts today's date into the date of issue of a booklet that has none, and offers to save it", async () => {
+    vi.spyOn(bookletAdminApi, "get").mockResolvedValue({ ...booklet({ issuedAt: null }), sameBooklets: [], freeAccounts: [] });
+    const update = vi.spyOn(bookletAdminApi, "update").mockResolvedValue(booklet());
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Книжки/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Открыть" }));
+
+    const date = (await screen.findByLabelText(/Дата выдачи/)) as HTMLInputElement;
+    expect(date.value).toBe(todayIso());
+    expect(screen.getByText(/Дата выдачи подставлена сегодняшняя/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить данные" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith("b1", expect.objectContaining({ issuedAt: todayIso() })));
   });
 
   it("warns about the same person's booklet and shows a refusal of the server", async () => {
@@ -111,17 +126,15 @@ describe("AdminBookletsPage", () => {
     await waitFor(() => expect(bookletAdminApi.search).toHaveBeenLastCalledWith("  петр ", null, 0, 20));
   });
 
-  it("opens a booklet: print, and the number is editable for a system administrator only", async () => {
+  it("opens a booklet without print and PDF, and the number is editable for a system administrator only", async () => {
     const details = { ...booklet(), sameBooklets: [], freeAccounts: [] };
     vi.spyOn(bookletAdminApi, "get").mockResolvedValue(details);
-    const openPdf = vi.spyOn(bookletAdminApi, "openPdf").mockResolvedValue();
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /Книжки/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Открыть" }));
 
     expect(await screen.findByRole("button", { name: "Изменить номер" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Печать/ }));
-    await waitFor(() => expect(openPdf).toHaveBeenCalledWith("b1"));
+    expect(screen.queryByRole("button", { name: /Печать|PDF/ })).toBeNull();
 
     cleanup();
     auth.system = false;
@@ -310,7 +323,7 @@ describe("CSV import window", () => {
     await waitFor(() => expect(screen.getByText(/Номер V-00415 свободен/)).toBeTruthy());
     await waitFor(() => expect((screen.getByRole("button", { name: "Выдать книжку" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Выдать книжку" }));
-    await waitFor(() => expect(issue).toHaveBeenCalledWith("r1", "V-00415", null));
+    await waitFor(() => expect(issue).toHaveBeenCalledWith("r1", "V-00415", todayIso()));
   });
 
   it("puts the number of the chosen account into the field and says which administrator issues the booklet", async () => {

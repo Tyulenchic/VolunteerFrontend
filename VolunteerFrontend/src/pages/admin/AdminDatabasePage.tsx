@@ -159,7 +159,7 @@ function DatabaseBrowser({ onAccessLost }: { onAccessLost: () => void }) {
   const [page, setPage] = useState<DbTablePage | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [exporting, setExporting] = useState<DossierFormat | null>(null);
+  const [exporting, setExporting] = useState<DossierFormat | 'csv' | 'all' | null>(null);
   const beginRequest = useLatestRequest();
 
   const handleError = useCallback((err: unknown) => {
@@ -204,10 +204,11 @@ function DatabaseBrowser({ onAccessLost }: { onAccessLost: () => void }) {
   const toggleSort = (column: string) =>
     setSort(s => (s?.column !== column ? { column, desc: false } : s.desc ? null : { column, desc: true }));
 
-  const exportAs = async (format: DossierFormat) => {
+  const exportAs = async (format: DossierFormat | 'csv' | 'all') => {
     setExporting(format);
     try {
-      await databaseApi.exportTable(table, format, { search, sort: sort?.column, desc: sort?.desc });
+      if (format === 'all') await databaseApi.exportAllTables();
+      else await databaseApi.exportTable(table, format, { search, sort: sort?.column, desc: sort?.desc });
     } catch (err) {
       if (!handleError(err)) notify(mapApiError(err), 'error');
     } finally {
@@ -245,6 +246,14 @@ function DatabaseBrowser({ onAccessLost }: { onAccessLost: () => void }) {
         <div className="flex flex-wrap items-center gap-3">
           <SearchInput label="Поиск по таблице" placeholder="Поиск по всем открытым полям…" value={searchInput} onChange={setSearchInput} />
           <div className="flex flex-wrap gap-2 ml-auto" role="group" aria-label="Скачать таблицу">
+            <Button variant="secondary" size="sm" loading={exporting === 'csv'} disabled={!!exporting || !page}
+              onClick={() => exportAs('csv')} title="Вся таблица целиком в CSV: открывается в Excel, кириллица читается">
+              <i className="fas fa-file-csv" aria-hidden />CSV
+            </Button>
+            <Button variant="secondary" size="sm" loading={exporting === 'all'} disabled={!!exporting}
+              onClick={() => exportAs('all')} title="Каждая таблица базы — отдельный CSV, всё в одном ZIP">
+              <i className="fas fa-file-zipper" aria-hidden />Все таблицы (ZIP)
+            </Button>
             {DOSSIER_FORMATS.map(f => (
               <Button key={f.key} variant="secondary" size="sm" loading={exporting === f.key} disabled={!!exporting || !page}
                 onClick={() => exportAs(f.key)}>
@@ -305,7 +314,7 @@ function DatabaseBrowser({ onAccessLost }: { onAccessLost: () => void }) {
           )}
           {page && <Pagination skip={skip} take={TAKE} total={page.total} onChange={setSkip} />}
         </Card>
-        {page && <p className="meta">Строк: {page.total.toLocaleString('ru-RU')}. В файл выгружается до 5000 строк с текущими поиском и сортировкой.</p>}
+        {page && <p className="meta">Строк: {page.total.toLocaleString('ru-RU')}. CSV выгружает все строки (до 100 000), Excel, PDF и Word — до 5000; поиск и сортировка учитываются. «Все таблицы (ZIP)» — вся база: по файлу CSV на таблицу.</p>}
       </div>
     </div>
   );

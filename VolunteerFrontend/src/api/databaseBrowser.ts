@@ -85,7 +85,13 @@ export const databaseApi = {
     return JSON.parse(res.data) as DbTablePage;
   },
 
-  exportTable(table: string, format: DossierFormat, q: Pick<DbTableQuery, 'search' | 'sort' | 'desc'>): Promise<void> {
+  /** Все таблицы базы: у каждой свой CSV, всё в одном ZIP. */
+  exportAllTables(): Promise<void> {
+    return downloadFile(`${API_BASE}/export-all`, {}, 'database.zip', accessHeaders());
+  },
+
+  /** csv — вся таблица целиком (до 100 000 строк), остальные форматы — до 5000 строк. */
+  exportTable(table: string, format: DossierFormat | 'csv', q: Pick<DbTableQuery, 'search' | 'sort' | 'desc'>): Promise<void> {
     const params: Record<string, string> = { format };
     if (q.search) params.search = q.search;
     if (q.sort) params.sort = q.sort;

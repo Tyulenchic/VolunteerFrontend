@@ -59,7 +59,7 @@ export const bookletApi = {
     (await apiClient.delete<{ scans: BookletScan[] }>(`/api/booklet/scans/${id}`)).data.scans,
 };
 
-/** Книжки для администратора: заявки, выданные книжки, PDF, CSV и дубли. */
+/** Книжки для администратора: заявки, выданные книжки, CSV и дубли. */
 export const bookletAdminApi = {
   /** Люди, приславшие скан бумажной книжки, которым книжка на сайте ещё не оформлена. */
   scanQueue: async (skip: number, take: number): Promise<{ items: BookletAccount[]; total: number }> =>
@@ -122,22 +122,5 @@ export const bookletAdminApi = {
     body.append('dryRun', String(dryRun));
     const { data } = await apiClient.post<BookletImportReport>(`${ADMIN}/import`, body, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120_000 });
     return data;
-  },
-
-  /** Скачивает PDF титульного листа. */
-  downloadPdf: (id: string, label: string): Promise<void> => downloadFile(`${ADMIN}/${id}/pdf`, {}, `booklet-${label}.pdf`),
-
-  /** Открывает PDF в новой вкладке, чтобы сразу отправить на печать. */
-  async openPdf(id: string): Promise<void> {
-    const tab = window.open('', '_blank');
-    try {
-      const { data } = await apiClient.get<Blob>(`${ADMIN}/${id}/pdf`, { responseType: 'blob', timeout: 120_000 });
-      const url = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }));
-      if (tab) tab.location.href = url;
-      else window.location.assign(url);
-    } catch (e) {
-      tab?.close();
-      throw e;
-    }
   },
 };

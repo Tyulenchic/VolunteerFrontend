@@ -6,6 +6,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { useNotification } from '../../../context/NotificationContext';
 import { Modal } from '../../Modal';
 import { Button } from '../../ui/Button';
+import { todayIso } from '../../../utils/todayIso';
 import { BookletAccountPicker } from './BookletAccountCard';
 import { BookletNumberField, numberLabel, useBookletNumberCheck } from './BookletNumberField';
 
@@ -25,7 +26,7 @@ export function CreateBookletModal({ onClose, onCreated, initialAccount = null }
   const [firstName, setFirstName] = useState(initialAccount?.firstName ?? '');
   const [middleName, setMiddleName] = useState(initialAccount?.middleName ?? '');
   const [birthYear, setBirthYear] = useState(initialAccount?.birthYear ? String(initialAccount.birthYear) : '');
-  const [issuedAt, setIssuedAt] = useState('');
+  const [issuedAt, setIssuedAt] = useState(todayIso);
   const [account, setAccount] = useState<BookletAccount | null>(initialAccount);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

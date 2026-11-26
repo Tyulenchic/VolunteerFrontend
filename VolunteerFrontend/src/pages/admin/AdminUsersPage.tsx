@@ -10,6 +10,7 @@ import { DossierModal } from '../../components/admin/DossierModal';
 import { AccountRecoveryPanel } from '../../components/admin/AccountRecoveryPanel';
 import { EmailSupportPanel } from '../../components/admin/EmailSupportPanel';
 import { AdminAccessPanel } from '../../components/admin/AdminAccessPanel';
+import { UsersImportModal } from '../../components/admin/UsersImportModal';
 import { useAuth } from '../../context/AuthContext';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { ActionMenu } from '../../components/ui/ActionMenu';
@@ -302,6 +303,8 @@ export function AdminUsersPage() {
   const [failed, setFailed] = useState(false);
   const beginRequest = useLatestRequest();
   const [selectedUser, setSelectedUser] = useState<AdminUserDetailDto | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   const load = useCallback(async () => {
     const isCurrent = beginRequest();
@@ -349,13 +352,31 @@ export function AdminUsersPage() {
     }
   };
 
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      await adminApi.exportUsersCsv({
+        search: search || undefined, role: role || undefined, isActive: isActive ?? undefined,
+        emailConfirmed: unconfirmedOnly ? false : undefined, sort: USER_SORTS[sort].sort, order: USER_SORTS[sort].order,
+      });
+    } catch (e) {
+      notify(adminErrorMessage(e, 'Не удалось выгрузить файл.'), 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const statusValue = isActive === null ? 'all' : isActive ? 'active' : 'blocked';
   const filtered = !!(searchInput || role || isActive !== null || unconfirmedOnly);
   const resetFilters = () => { setSearchInput(''); setRole(''); setIsActive(null); setUnconfirmedOnly(false); };
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Пользователи" description="Поиск, роли и блокировка учётных записей." />
+      <PageHeader title="Пользователи" description="Поиск, роли и блокировка учётных записей."
+        actions={<>
+          <Button variant="secondary" size="sm" loading={exporting} onClick={() => void exportCsv()}><i className="fas fa-file-arrow-down" aria-hidden />Выгрузить CSV</Button>
+          {isSystemAdmin && <Button variant="secondary" size="sm" onClick={() => setImporting(true)}><i className="fas fa-file-arrow-up" aria-hidden />Загрузить CSV</Button>}
+        </>} />
 
       <div className="flex flex-wrap items-center gap-3">
         <SearchInput label="Поиск пользователя" placeholder="Имя или email…" value={searchInput} onChange={setSearchInput} />
@@ -425,6 +446,8 @@ export function AdminUsersPage() {
         )}
         <Pagination skip={skip} take={TAKE} total={total} onChange={setSkip} />
       </Card>
+
+      {importing && <UsersImportModal onClose={() => setImporting(false)} onLoaded={load} />}
 
       {selectedUser && (
         <Modal title="Информация о пользователе" isOpen={!!selectedUser} onClose={() => setSelectedUser(null)}>

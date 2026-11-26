@@ -37,7 +37,7 @@ const fullName = (p: { lastName: string; firstName: string; middleName: string |
 
 /**
  * Добровольческие книжки: заявки волонтёров, выданные книжки с поиском по номеру и ФИО, выгрузка и загрузка CSV,
- * дубли аккаунтов, сканы бумажных книжек от пользователей. Печать PDF и смена данных — в карточке книжки.
+ * дубли аккаунтов, сканы бумажных книжек от пользователей. Смена данных — в карточке книжки.
  * Вкладку можно открыть ссылкой ?tab= (уведомление о скане ведёт на ?tab=scans).
  */
 export function AdminBookletsPage() {
@@ -59,7 +59,7 @@ export function AdminBookletsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Добровольческие книжки" description="Заявки волонтёров на бумажную книжку, выданные номера и печать титульного листа."
+      <PageHeader title="Добровольческие книжки" description="Заявки волонтёров на бумажную книжку, выданные номера и данные книжек."
         actions={<>
           <Button variant="secondary" size="sm" onClick={() => void exportCsv()}><i className="fas fa-file-arrow-down" aria-hidden />Выгрузить CSV</Button>
           <Button variant="secondary" size="sm" onClick={() => setImporting(true)}><i className="fas fa-file-arrow-up" aria-hidden />Загрузить CSV</Button>

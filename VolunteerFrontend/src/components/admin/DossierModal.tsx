@@ -139,7 +139,7 @@ export function DossierModal({ userId, onClose }: { userId: string; onClose: () 
 }
 
 /**
- * Добровольческая книжка пользователя и кнопка «Печать» (PDF титульного листа). Показывается администраторам, которым
+ * Добровольческая книжка пользователя (номер и данные). Показывается администраторам, которым
  * открыт раздел «Книжки»; у остальных досье остаётся как было.
  */
 function BookletSection({ userId }: { userId: string }) {
@@ -164,9 +164,6 @@ function BookletSection({ userId }: { userId: string }) {
           <div className="flex flex-wrap items-center gap-3">
             <span className="mono font-semibold text-ink-900">{booklet.label}</span>
             <span className="text-ink-700">{[booklet.lastName, booklet.firstName, booklet.middleName].filter(Boolean).join(' ')}, {booklet.birthYear} г.р.</span>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void bookletAdminApi.openPdf(booklet.id); }}>
-              <i className="fas fa-print" aria-hidden /> Печать книжки
-            </button>
           </div>
         )}
     </Section>
