@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { adminApi } from '../../api/admin';
 import { useNotification } from '../../context/NotificationContext';
 import { adminErrorMessage } from '../../utils/adminErrors';
+import { hasEnded } from '../../utils/eventTime';
 import { ActionMenu, type MenuAction } from '../../components/ui/ActionMenu';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -134,7 +135,7 @@ export function AdminEventsPage() {
     { label: 'Редактировать', icon: 'fa-pen', onSelect: () => edit(ev) },
     { label: 'Статистика', icon: 'fa-chart-simple', onSelect: () => setStatsFor(ev) },
     { label: 'Опубликовать', icon: 'fa-upload', onSelect: () => publish(ev), hidden: ev.status !== 'Draft' },
-    { label: 'Завершить', icon: 'fa-flag-checkered', onSelect: () => complete(ev), hidden: ev.status !== 'Published' },
+    { label: 'Завершить', icon: 'fa-flag-checkered', onSelect: () => complete(ev), hidden: ev.status !== 'Published' || !hasEnded(ev.endsAt) },
     { label: 'В архив', icon: 'fa-box-archive', onSelect: () => archive(ev), hidden: ev.status !== 'Completed' },
     // Rules: only a published event can be cancelled; any event except a published one can be deleted by hand.
     { label: 'Отменить', icon: 'fa-ban', onSelect: () => cancel(ev), hidden: ev.status !== 'Published', danger: true },
@@ -143,7 +144,7 @@ export function AdminEventsPage() {
 
   const quickAction = (ev: AdminEventListDto) =>
     ev.status === 'Draft' ? <Button size="sm" loading={busyId === ev.id} onClick={() => publish(ev)}><i className="fas fa-upload" />Опубликовать</Button>
-    : ev.status === 'Published' && new Date(ev.startsAt).getTime() < Date.now() ? <Button size="sm" variant="secondary" loading={busyId === ev.id} onClick={() => complete(ev)}><i className="fas fa-flag-checkered" />Завершить</Button>
+    : ev.status === 'Published' && hasEnded(ev.endsAt) ? <Button size="sm" variant="secondary" loading={busyId === ev.id} onClick={() => complete(ev)}><i className="fas fa-flag-checkered" />Завершить</Button>
     : null;
 
   const filtered = !!(searchInput || status);

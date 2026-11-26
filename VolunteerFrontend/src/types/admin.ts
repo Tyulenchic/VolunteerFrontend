@@ -96,6 +96,7 @@ export interface AdminEventListDto {
   id: string;
   title: string;
   startsAt: string;
+  endsAt: string;
   location: string;
   totalParticipations: number;
   approvedParticipations: number;
