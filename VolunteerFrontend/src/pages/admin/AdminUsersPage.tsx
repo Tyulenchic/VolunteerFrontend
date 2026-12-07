@@ -220,7 +220,24 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
                  <p className="meta">Организатором пользователя назначают в разделе «Организации»: роль выдаётся вместе с организацией.</p>
              )}
 
-             {user.role !== 'Admin' && isSystemAdmin && (
+             {user.role === 'Admin' && !user.isDeleted && isSystemAdmin && user.id !== me?.id && (
+                 <button
+                     onClick={() =>
+                         do_(
+                             'role-revoke',
+                             () => adminApi.changeUserRole(user.id, 'Volunteer'),
+                             'Права администратора сняты',
+                             { title: 'Снять права администратора?', message: `${name} потеряет доступ к админ-панели и станет волонтёром. Права организатора в организациях тоже будут сняты.`, confirmLabel: 'Снять права', danger: true }
+                         )
+                     }
+                     disabled={actionLoading !== null}
+                     className="btn btn-danger w-full"
+                 >
+                   {actionLoading === 'role-revoke' ? 'Загрузка...' : 'Снять права администратора'}
+                 </button>
+             )}
+
+             {user.role !== 'Admin' && !user.isDeleted && isSystemAdmin && (
                  <button
                      onClick={() =>
                          do_(
