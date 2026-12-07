@@ -413,7 +413,13 @@ export function AdminParticipationsPage() {
     setBulkBusy('approve');
     try {
       const res = await adminApi.bulkApproveParticipations(Array.from(selectedIds));
-      notify(`${res.ApprovedCount} заявок одобрено`);
+      // Сервер пропускает заявки, которые одобрить нельзя: об этом нужно сказать, а не только назвать число одобренных.
+      const skipped = selectedIds.size - res.ApprovedCount;
+      if (skipped > 0) {
+        notify(`Одобрено: ${res.ApprovedCount}, пропущено: ${skipped}. Возможные причины: нет мест, мероприятие не опубликовано или участник заблокирован.`, 'error');
+      } else {
+        notify(`${res.ApprovedCount} заявок одобрено`);
+      }
       setSelectedIds(new Set());
       load();
     } catch (e) {

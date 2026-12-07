@@ -24,6 +24,23 @@ const renderPage = () => {
 beforeEach(() => { cleanup(); });
 afterEach(() => { vi.restoreAllMocks(); });
 
+describe("AdminParticipationsPage: approving several at once", () => {
+  it("says how many the server skipped and why that happens", async () => {
+    const approve = vi.spyOn(adminApi, "bulkApproveParticipations").mockResolvedValue({ ApprovedCount: 0 });
+    renderPage();
+
+    await screen.findByRole("link", { name: "Ирина Петрова" });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать заявку: Ирина Петрова" }));
+    const bar = screen.getByRole("button", { name: "Снять выбор" }).parentElement!;
+    fireEvent.click(within(bar).getByRole("button", { name: /Одобрить/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Одобрить" }));
+
+    expect(await screen.findByText(/Одобрено: 0, пропущено: 1\..*участник заблокирован/)).toBeTruthy();
+    expect(approve).toHaveBeenCalledWith(["p1"]);
+  });
+});
+
 describe("AdminParticipationsPage: volunteer profile", () => {
   it("links the volunteer's name and the profile button to the profile in a new tab", async () => {
     renderPage();
