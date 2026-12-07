@@ -25,6 +25,13 @@ export function AdminDatabasePage() {
   const { user } = useAuth();
   const { notify } = useNotification();
   const [expiresAt, setExpiresAt] = useState<number | null>(() => dbAccess.expiresAt(user?.id));
+  // null — сервер ещё не ответил. true бывает только на демо-стенде, где проверка временно выключена.
+  const [checkDisabled, setCheckDisabled] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    databaseApi.status().then(s => { if (alive) setCheckDisabled(s.checkDisabled); }).catch(() => { if (alive) setCheckDisabled(false); });
+    return () => { alive = false; };
+  }, []);
 
   // Ключ кончился: возвращаемся к вводу пароля. Сервер к этому моменту и так отказывает.
   useEffect(() => {
@@ -56,8 +63,18 @@ export function AdminDatabasePage() {
           </div>
         ) : undefined}
       />
-      {expiresAt && user
+      {checkDisabled && (
+        <p role="status" className="rounded-control border border-line bg-surface-2 px-3 py-2 text-[13px] text-ink-700">
+          <i className="fas fa-triangle-exclamation mr-2 text-brand-500" aria-hidden />
+          Демо-стенд: проверка пароля и кода временно выключена. На рабочем сайте она включена всегда.
+        </p>
+      )}
+      {checkDisabled
+        ? <DatabaseBrowser onAccessLost={() => notify('Сервер отказал в доступе к базе.', 'error')} />
+        : expiresAt && user
         ? <DatabaseBrowser onAccessLost={lockAgain} />
+        : checkDisabled === null
+        ? <ListSkeleton />
         : <AccessGate userId={user?.id ?? ''} onGranted={() => setExpiresAt(dbAccess.expiresAt(user?.id))} />}
     </div>
   );
