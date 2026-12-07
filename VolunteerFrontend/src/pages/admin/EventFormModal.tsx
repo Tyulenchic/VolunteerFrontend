@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal } from '../../components/Modal';
 import { Spinner } from '../../components/Spinner';
 import { PhotoField, savePhotoChanges, stagePhoto, type PhotoSelection } from '../../components/PhotoField';
@@ -32,6 +32,7 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
   const { isAdmin } = useAuth();
   const [loading, setLoading] = useState(false);
   const [loadingDetails, setLoadingDetails] = useState(false);
+  const revision = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [formData, setFormData] = useState({
@@ -111,11 +112,13 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
       setPublishAt('');
       setSavedPublishAt('');
       setLoadingDetails(true);
+      revision.current = null;
 
       // ...и догружаем полную карточку мероприятия (описание, дата окончания, фото и т.д.)
       eventsApi.getById(event.id)
           .then((full) => {
             if (!alive) return;
+            revision.current = full.revision ?? null;
             setFormData({
               title: full.title,
               description: full.description,
@@ -309,7 +312,9 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
       };
 
       if (event) {
-        await adminApi.updateEvent(event.id, payload);
+        const saved = await adminApi.updateEvent(event.id, { ...payload, ...(revision.current && { revision: revision.current }) });
+        // Если дальше не сохранится фото или расписание, повторное «Сохранить» не должно спорить с нашей же правкой.
+        revision.current = (saved as { revision?: string } | undefined)?.revision ?? revision.current;
         // Расписание публикации черновика: меняем только если оно изменилось.
         if (canSchedule && publishAt !== savedPublishAt) {
           if (publishAtIso) await adminApi.scheduleEvent(event.id, publishAtIso);

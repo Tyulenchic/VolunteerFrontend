@@ -8,6 +8,12 @@ import type { BookletAccount, BookletDto, BookletImportReport, BookletRequestDto
 import { todayIso } from "../../utils/todayIso";
 import { AdminBookletsPage } from "./AdminBookletsPage";
 
+// Картинки сканов не должны уходить настоящим запросом на запущенный рядом сервер (он отвечал 404 на выдуманный «s1»).
+vi.mock("../../components/SecureImage", async importOriginal => ({
+  ...await importOriginal<typeof import("../../components/SecureImage")>(),
+  useAuthBlobUrl: (url: string | null) => (url ? `blob:${url}` : null),
+}));
+
 const auth = vi.hoisted(() => ({ system: true }));
 vi.mock("../../context/AuthContext", () => ({
   useAuth: () => ({ isSystemAdmin: auth.system, canUse: () => true, user: { firstName: "Анна", lastName: "Админова", email: "admin@example.org" } }),

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { NotificationProvider } from "../../context/NotificationContext";
 import { adminApi } from "../../api/admin";
 import { organizationsApi } from "../../api/organizations";
+import { eventsApi } from "../../api/events";
 import { apiClient } from "../../api/client";
 import { resetEventCategories } from "../../utils/eventCategories";
 import { EventFormModal } from "./EventFormModal";
@@ -161,5 +162,23 @@ describe("EventFormModal: tags", () => {
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalled());
     expect(create.mock.calls[0][0]).toMatchObject({ tags: ["волонтёры"] });
+  });
+});
+
+describe("EventFormModal: правка другим человеком", () => {
+  it("отправляет отпечаток записи, с которой начали редактировать", async () => {
+    vi.spyOn(eventsApi, "getById").mockResolvedValue({
+      id: "e1", revision: "abc123", title: "Уборка", description: "Описание", location: "Парк",
+      startsAt: "2030-06-02T10:00:00Z", endsAt: "2030-06-02T14:00:00Z", category: "Ecological", tags: [],
+    } as never);
+    const update = vi.spyOn(adminApi, "updateEvent").mockResolvedValue({ revision: "def456" } as never);
+    const event = { id: "e1", title: "Уборка", location: "Парк", startsAt: "2030-06-02T10:00:00Z", status: "Draft" } as never;
+    render(<NotificationProvider><EventFormModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} event={event} /></NotificationProvider>);
+
+    await waitFor(() => expect((document.querySelector("input[name=location]") as HTMLInputElement).value).toBe("Парк"));
+    await waitFor(() => expect((document.querySelector("textarea[name=description]") as HTMLTextAreaElement).value).toBe("Описание"));
+    fireEvent.submit(document.querySelector("form")!);
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith("e1", expect.objectContaining({ revision: "abc123" })));
   });
 });
