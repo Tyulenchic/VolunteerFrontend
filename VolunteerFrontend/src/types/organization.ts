@@ -218,7 +218,8 @@ export interface OrganizerParticipation {
   organizationName: string | null;
   userId: string;
   userName: string;
-  userEmail: string;
+  /** null — заявка отклонена, и организатору контакты не показываются. */
+  userEmail: string | null;
   userPhone: string | null;
   status: OrganizerParticipationStatus;
   adminComment: string | null;
