@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { newsApi, type NewsResponseDto } from '../../api/news';
 import { Spinner } from '../../components/Spinner';
+import { PublicError } from '../../components/PublicStates';
 import PhoneNewsImage from '../../assets/PhoneNews.webp';
 import { IMAGE_POSITIONS } from '../../constants/imagePositions';
 import { CroppedImage } from '../../components/ImageCropper';
@@ -34,6 +35,9 @@ export function NewsPage() {
   const heroLead = useSiteText('pages.news.lead', PG.newsLead);
   const [items, setItems] = useState<NewsResponseDto[]>([]);
   const [loading, setLoading] = useState(true);
+  // Отдельно от «ничего не найдено»: при ошибке сервера показываем «Повторить», а не пустой список.
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [cat, setCat] = useState('all');
   const [search, setSearch] = useState('');
   const [searchRaw, setSearchRaw] = useState('');
@@ -44,12 +48,15 @@ export function NewsPage() {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
+    let alive = true;
     setLoading(true);
+    setFailed(false);
     newsApi.getActual(0, 100)
-      .then(res => setItems(res.items))
-      .catch(() => setItems([]))
-      .finally(() => setLoading(false));
-  }, []);
+      .then(res => { if (alive) setItems(res.items); })
+      .catch(() => { if (alive) { setItems([]); setFailed(true); } })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [attempt]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -143,11 +150,13 @@ export function NewsPage() {
       <section className="py-16 sm:py-20">
         <div className="wrap">
           <div className="mb-6 flex items-center justify-between gap-3">
-            <p className="text-sm font-medium text-gray-600" aria-live="polite">{loading ? '' : `Найдено: ${filtered.length}`}</p>
+            <p className="text-sm font-medium text-gray-600" aria-live="polite">{loading || failed ? '' : `Найдено: ${filtered.length}`}</p>
             <ViewSwitcher value={view} options={VIEWS} onChange={setView} />
           </div>
           {loading ? (
             <div className="flex justify-center py-20"><Spinner /></div>
+          ) : failed ? (
+            <PublicError message="Не удалось загрузить новости. Проверьте подключение и попробуйте ещё раз." onRetry={() => setAttempt(a => a + 1)} />
           ) : paged.length === 0 ? (
             <div className="text-center py-20">
               <div className="inline-flex items-center justify-center w-20 h-20 bg-gray-200 rounded-full mb-4">
