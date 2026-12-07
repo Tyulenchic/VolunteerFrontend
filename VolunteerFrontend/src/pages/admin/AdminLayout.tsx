@@ -148,7 +148,7 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
           >
             <div className={`flex items-center gap-3 h-14 px-4 shrink-0 border-b border-line ${collapsed ? 'lg:justify-center lg:px-0' : ''}`}>
               <Link to={home} className="flex items-center gap-3 min-w-0 text-ink-900 no-underline" aria-label={organizer ? 'Волонтеры Приднестровья — кабинет организатора' : 'Волонтеры Приднестровья — панель управления'}>
-                <img src={logoMark} alt="" aria-hidden="true" className="h-8 w-8 shrink-0 rounded-md object-contain" />
+                <img src={logoMark} alt="" aria-hidden="true" className="h-9 w-9 shrink-0 rounded-full object-contain" />
                 <span className={`min-w-0 leading-tight ${labelCls}`}>
                   <span className="block font-heading font-bold text-[13.5px] truncate">Волонтеры ПМР</span>
                   <span className="block text-[11px] text-ink-400">{organizer ? 'Кабинет организатора' : 'Администрирование'}</span>
