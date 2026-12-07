@@ -39,6 +39,8 @@ export interface UserResponseDto {
   coverUrl?: string | null;
   /** Статус своей обложки: Pending — ждёт модератора, остальные пока видят стандартную. null — обложки нет. */
   coverStatus?: 'Pending' | 'Approved' | null;
+  /** Область обложки, выбранная владельцем (доли 0…1 от оригинала); null — без кадра. */
+  coverCrop?: import('./organization').ImageCropDto | null;
   /** Своя обложка по адресу с токеном (видна владельцу и до одобрения). */
   coverPreviewUrl?: string | null;
 }
@@ -65,6 +67,8 @@ export interface PublicUserDto {
   isClosed?: boolean;                 // профиль закрыт владельцем (админ/организатор): видны только имя и фото
   /** Обложка (шапка) профиля; null — стандартная обложка сайта. */
   coverUrl?: string | null;
+  /** Область обложки, выбранная владельцем; null — без кадра. */
+  coverCrop?: import('./organization').ImageCropDto | null;
 }
 
 /**

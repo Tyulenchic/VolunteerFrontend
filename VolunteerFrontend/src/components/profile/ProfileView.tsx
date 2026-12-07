@@ -97,7 +97,8 @@ export function ProfileView({
     <div className="vol-profile">
       {/* ── Обложка ── */}
       <div className="vol-profile-cover-photo relative h-[150px] overflow-hidden rounded-[22px] sm:h-[200px] lg:h-[236px]">
-        <img src={cover ?? defaultCover} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
+        {/* Показывается область, выбранная владельцем; без неё — картинка по центру. Своя рамка у каждого размера экрана. */}
+        <CroppedImage src={cover ?? defaultCover} crop={cover ? user.coverCrop : null} fill className="!rounded-none" />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent" aria-hidden />
         {coverAction && <div className="absolute right-3 top-3 sm:right-4 sm:top-4">{coverAction}</div>}
       </div>

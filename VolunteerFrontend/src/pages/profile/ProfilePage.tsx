@@ -19,12 +19,14 @@ import { MyOrganizationsPanel } from '../../components/profile/MyOrganizationsPa
 import { ProfileView, type ProfileTab } from '../../components/profile/ProfileView';
 import { ShareProfileButton } from '../../components/profile/ShareProfileButton';
 import { ProfileMenu } from '../../components/profile/ProfileMenu';
-import { CoverEditButton, COVER_MAX_BYTES, COVER_TYPES } from '../../components/profile/CoverEditButton';
+import { CoverEditButton } from '../../components/profile/CoverEditButton';
+import { PhotoEditorModal } from '../../components/PhotoField';
 import { checkPhone, phoneError, PHONE_HINT, PHONE_PLACEHOLDER } from '../../utils/phone';
 import { CancelParticipationDialog } from '../../components/CancelParticipationDialog';
 import type { ProfileEventDto, PublicUserDto } from '../../types/user';
 import type { ParticipationResponseDto } from '../../types/event';
 import type { ProfileField } from '../../types/user';
+import type { ImageCropDto } from '../../types/organization';
 
 const VISIBILITY_OPTIONS: Array<{ key: ProfileField; label: string }> = [
   { key: 'FullName',    label: 'ФИО' },
@@ -100,6 +102,10 @@ export function ProfilePage() {
   // приходит по адресу с токеном (как аватар), остальные видят стандартную обложку сайта.
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
   const [coverBusy, setCoverBusy] = useState(false);
+  // Открытый редактор обложки: pick — новый файл и область, crop — только область у загруженной обложки.
+  const [coverEditor, setCoverEditor] = useState<'pick' | 'crop' | null>(null);
+  // Выбранная область показывается сразу, не дожидаясь ответа сервера и обновления профиля.
+  const [coverCropNow, setCoverCropNow] = useState<ImageCropDto | null>(null);
   useEffect(() => () => { if (coverPreview) URL.revokeObjectURL(coverPreview); }, [coverPreview]);
   const ownCover = useAuthBlobUrl(user && user.coverStatus === 'Pending' ? user.coverPreviewUrl ?? null : null, user?.coverStatus);
 
@@ -190,16 +196,16 @@ export function ProfilePage() {
     avatarUrl: user.avatarUrl, avatarThumbnailUrl: user.avatarThumbnailUrl, avatarCrop: user.avatarCrop,
     phoneNumber: user.phoneNumber, events: attended,
     organizations: (user.organizations ?? []).map(m => m.organization),
-    isClosed: false, coverUrl: user.coverUrl ?? null,
+    isClosed: false, coverUrl: user.coverUrl ?? null, coverCrop: coverCropNow ?? user.coverCrop ?? null,
   };
 
-  const pickCover = async (file: File) => {
-    if (!COVER_TYPES.includes(file.type)) { notify('Обложка: подойдёт JPG, PNG или WebP', 'error'); return; }
-    if (file.size > COVER_MAX_BYTES) { notify('Обложка: файл больше 10 МБ', 'error'); return; }
+  /** Новый файл с выбранной областью: уходит на проверку модератору, как и раньше. */
+  const uploadCover = async (file: File, crop: ImageCropDto) => {
     setCoverPreview(URL.createObjectURL(file));
+    setCoverCropNow(crop);
     setCoverBusy(true);
     try {
-      const saved = await usersApi.uploadCover(file);
+      const saved = await usersApi.uploadCover(file, crop);
       await refreshUser();
       if (saved.coverStatus === 'Pending') {
         // Выбранный файл остаётся на экране: это и есть то, что ушло на проверку.
@@ -212,8 +218,21 @@ export function ProfilePage() {
       setCoverPreview(null);
       capture(err);
     } finally {
+      setCoverCropNow(null);
       setCoverBusy(false);
     }
+  };
+
+  /** Только область у уже загруженной обложки: повторной проверки не нужно. */
+  const changeCoverCrop = async (crop: ImageCropDto) => {
+    setCoverCropNow(crop);
+    setCoverBusy(true);
+    try {
+      await usersApi.setCoverCrop(crop);
+      await refreshUser();
+      notify('Область обложки сохранена');
+    } catch (err) { capture(err); }
+    finally { setCoverCropNow(null); setCoverBusy(false); }
   };
 
   const removeCover = async () => {
@@ -221,6 +240,7 @@ export function ProfilePage() {
     try {
       await usersApi.deleteCover();
       setCoverPreview(null);
+      setCoverCropNow(null);
       await refreshUser();
       notify('Обложка убрана', 'info');
     } catch (err) { capture(err); }
@@ -396,7 +416,7 @@ export function ProfilePage() {
               isOwner
               avatarSrcOverride={ownAvatar}
               coverPreview={coverPreview ?? ownCover}
-              coverAction={<CoverEditButton hasCustom={!!(coverPreview || user.coverUrl || user.coverStatus)} busy={coverBusy} onPick={pickCover} onRemove={removeCover} />}
+              coverAction={<CoverEditButton hasCustom={!!(coverPreview || user.coverUrl || user.coverStatus)} busy={coverBusy} onPick={() => setCoverEditor('pick')} onCrop={() => setCoverEditor('crop')} onRemove={removeCover} />}
               avatarAction={
                 <button type="button" className="vol-photo-btn is-round" aria-label="Изменить фото профиля" title="Изменить фото профиля"
                   onClick={() => { setTab('settings'); window.setTimeout(() => document.getElementById('profile-avatar-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 350); }}>
@@ -658,6 +678,16 @@ export function ProfilePage() {
       </div>
       <CancelParticipationDialog isOpen={cancelling !== null} eventTitle={cancelling?.eventTitle ?? ''} approved={cancelling?.status === 'Approved'}
         busy={cancelling !== null && withdrawingId === cancelling.id} onConfirm={handleCancel} onClose={() => setCancelling(null)} />
+      {coverEditor && (
+        <PhotoEditorModal purpose="profileCover" mode={coverEditor}
+          currentSrc={coverPreview ?? ownCover ?? user.coverUrl ?? null} currentCrop={user.coverCrop ?? null}
+          onClose={() => setCoverEditor(null)}
+          onApply={result => {
+            setCoverEditor(null);
+            if (result.file) void uploadCover(result.file, result.crop);
+            else void changeCoverCrop(result.crop);
+          }} />
+      )}
     </div>
   );
 }
