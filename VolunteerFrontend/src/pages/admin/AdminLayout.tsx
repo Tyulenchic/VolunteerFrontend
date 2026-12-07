@@ -135,7 +135,12 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
   const section = Object.keys(titles).filter(p => pathname === p || pathname.startsWith(p + '/')).sort((a, b) => b.length - a.length)[0];
   const current = titles[section ?? home] ?? titles[home];
   // Закрытый раздел по прямой ссылке: уводим на первый открытый (или в профиль, если открытого нет).
-  const closed = !organizer && !!user && !NAV.flatMap(g => g.items).some(i => (pathname === i.to || pathname.startsWith(i.to + '/')) && visible(i)) && NAV.flatMap(g => g.items).some(i => pathname === i.to || pathname.startsWith(i.to + '/'));
+  // Страница решается по самому точному пункту меню: «/admin» (Дашборд) — начало любого адреса админки,
+  // поэтому открытый Дашборд не должен открывать, например, /admin/database.
+  const page = NAV.flatMap(g => g.items)
+    .filter(i => pathname === i.to || pathname.startsWith(i.to + '/'))
+    .sort((a, b) => b.to.length - a.to.length)[0];
+  const closed = !organizer && !!user && page !== undefined && !visible(page);
   if (closed) return <Navigate to={nav[0]?.items[0]?.to ?? '/profile'} replace />;
   // On desktop the rail can be collapsed; in the mobile drawer it is always expanded.
   const rail = collapsed ? 'lg:w-[68px]' : 'lg:w-[248px]';

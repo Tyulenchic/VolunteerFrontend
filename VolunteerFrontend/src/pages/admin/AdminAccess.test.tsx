@@ -90,6 +90,18 @@ describe("AdminLayout menu", () => {
     expect(screen.getByTestId("where").textContent).toBe("/admin/news");
   });
 
+  it("an open dashboard does not open the closed pages under /admin", () => {
+    auth.sections = ["dashboard", "news"];
+    renderLayout("/admin/database");
+    expect(screen.getByTestId("where").textContent).toBe("/admin");
+  });
+
+  it("an open dashboard stays open itself", () => {
+    auth.sections = ["dashboard", "news"];
+    renderLayout("/admin");
+    expect(screen.getByTestId("where").textContent).toBe("/admin");
+  });
+
   it("a page that is open stays open", () => {
     auth.sections = ["news"];
     renderLayout("/admin/news");
