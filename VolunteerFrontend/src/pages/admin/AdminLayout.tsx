@@ -11,7 +11,11 @@ import { navBadges, useAdminNavCounters, type NavBadge } from '../../utils/admin
 import type { AdminSectionKey } from '../../utils/adminSections';
 
 /** `section` — раздел, который нужно открыть администратору контента; 'system' — только системному администратору. */
-interface NavItem { to: string; icon: string; label: string; section?: AdminSectionKey | 'system'; }
+interface NavItem {
+  to: string; icon: string; label: string; section?: AdminSectionKey | 'system';
+  /** Страница открыта, но в меню системного администратора её нет: у него она — кнопка на странице «Пользователи». */
+  hiddenForSystemAdmin?: boolean;
+}
 interface NavGroup { title: string; items: NavItem[]; }
 
 const NAV: NavGroup[] = [
@@ -25,6 +29,12 @@ const NAV: NavGroup[] = [
     { to: '/admin/users',          icon: 'fa-users',          label: 'Пользователи', section: 'users' },
     { to: '/admin/organizations',  icon: 'fa-building-columns', label: 'Организации', section: 'organizations' },
     { to: '/admin/feedback',       icon: 'fa-envelope',       label: 'Обращения', section: 'feedback' },
+  ]},
+  { title: 'Координация', items: [
+    { to: '/admin/coordination',  icon: 'fa-list-check',         label: 'Задачи и команды', section: 'events' },
+    { to: '/admin/help-requests', icon: 'fa-hand-holding-heart', label: 'Заявки на помощь', section: 'events' },
+    { to: '/admin/volunteers',    icon: 'fa-address-book',       label: 'База волонтёров', section: 'users', hiddenForSystemAdmin: true },
+    { to: '/admin/reports',       icon: 'fa-chart-column',       label: 'Отчёты', section: 'events' },
   ]},
   { title: 'Контент', items: [
     { to: '/admin/news',   icon: 'fa-newspaper', label: 'Новости', section: 'news' },
@@ -49,6 +59,12 @@ const ORGANIZER_NAV: NavGroup[] = [
   { title: 'Волонтёры', items: [
     { to: '/organizer/applications',   icon: 'fa-user-plus',      label: 'Заявки в организацию' },
     { to: '/organizer/participations', icon: 'fa-clipboard-list', label: 'Заявки на мероприятия' },
+    { to: '/organizer/volunteers',     icon: 'fa-address-book',   label: 'База волонтёров' },
+  ]},
+  { title: 'Координация', items: [
+    { to: '/organizer/coordination',  icon: 'fa-list-check',         label: 'Задачи и команды' },
+    { to: '/organizer/help-requests', icon: 'fa-hand-holding-heart', label: 'Заявки на помощь' },
+    { to: '/organizer/reports',       icon: 'fa-chart-column',       label: 'Отчёты' },
   ]},
   { title: 'Организация', items: [
     { to: '/organizer/events',        icon: 'fa-calendar-days',   label: 'Мероприятия' },
@@ -69,7 +85,8 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
   const { user, logout, isSystemAdmin, canUse } = useAuth();
   // Администратору контента остаются только открытые ему разделы; пустые группы не показываем.
   const visible = (item: NavItem) => organizer || item.section === undefined || (item.section === 'system' ? isSystemAdmin : canUse(item.section));
-  const nav = organizer ? ORGANIZER_NAV : NAV.map(g => ({ ...g, items: g.items.filter(visible) })).filter(g => g.items.length > 0);
+  const available = organizer ? ORGANIZER_NAV : NAV.map(g => ({ ...g, items: g.items.filter(visible) })).filter(g => g.items.length > 0);
+  const nav = organizer ? available : available.map(g => ({ ...g, items: g.items.filter(i => !(i.hiddenForSystemAdmin && isSystemAdmin)) })).filter(g => g.items.length > 0);
   const home = organizer ? '/organizer' : '/admin';
   const { notify } = useNotification();
   const navigate = useNavigate();
@@ -112,7 +129,8 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
     ? `${user.firstName}${user.lastName ? ' ' + user.lastName : ''}`
     : user?.email?.split('@')[0] ?? '';
 
-  const titles = titlesOf(nav);
+  // Заголовок берём из всех открытых страниц, в том числе из тех, что скрыты в меню.
+  const titles = titlesOf(available);
   // вложенные страницы (/organizer/organizations/:id) наследуют заголовок ближайшего раздела
   const section = Object.keys(titles).filter(p => pathname === p || pathname.startsWith(p + '/')).sort((a, b) => b.length - a.length)[0];
   const current = titles[section ?? home] ?? titles[home];

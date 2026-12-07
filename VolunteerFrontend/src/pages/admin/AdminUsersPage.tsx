@@ -382,6 +382,11 @@ export function AdminUsersPage() {
         <SearchInput label="Поиск пользователя" placeholder="Имя или email…" value={searchInput} onChange={setSearchInput} />
         <Segmented label="Роль" value={role} onChange={setRole}
           options={[{ value: '', label: 'Все' }, { value: 'Volunteer', label: 'Волонтёры' }, { value: 'Organizer', label: 'Организаторы' }, { value: 'Admin', label: 'Админы' }]} />
+        {isSystemAdmin && (
+          <Link to="/admin/volunteers" className="btn btn-secondary no-underline">
+            <i className="fas fa-address-book" aria-hidden /> База волонтёров
+          </Link>
+        )}
         <Segmented label="Статус" value={statusValue} onChange={v => setIsActive(v === 'all' ? null : v === 'active')}
           options={[{ value: 'all', label: 'Любой' }, { value: 'active', label: 'Не заблокированные' }, { value: 'blocked', label: 'Заблокированные' }]} />
         <label className="inline-flex items-center gap-2 text-sm text-ink-700">

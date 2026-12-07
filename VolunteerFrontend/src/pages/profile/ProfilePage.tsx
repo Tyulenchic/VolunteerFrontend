@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useApiError } from '../../hooks/useApiError';
@@ -381,6 +381,10 @@ export function ProfilePage() {
         ))}
       </div>
       <BookletCard />
+      <div className="flex flex-wrap gap-2">
+        <Link to="/my-tasks" className="btn btn-secondary no-underline"><i className="fas fa-list-check" aria-hidden /> Мои задачи и часы</Link>
+        <Link to="/help" className="btn btn-secondary no-underline"><i className="fas fa-hand-holding-heart" aria-hidden /> Мои заявки на помощь</Link>
+      </div>
       {user.updatedAt && <p className="vol-meta">Последнее обновление: {new Date(user.updatedAt).toLocaleString('ru-RU')}</p>}
     </div>
   );

@@ -21,6 +21,7 @@ const MORE = [
   { to: '/organizations', label: 'Организации' },
   { to: '/organizations-feed', label: 'Лента организаций' },
   { to: '/videos', label: 'Видео' },
+  { to: '/help', label: 'Нужна помощь?' },
   { to: '/faq', label: 'FAQ' },
 ] as const;
 
@@ -86,7 +87,7 @@ export function SiteHeader() {
       <div className="wrap flex min-h-[3.75rem] items-center gap-3 lg:gap-4">
         <Link to="/" className="press-flat flex min-w-0 items-center gap-2.5 no-underline text-vol-fg">
           <VolLogo size={38} />
-          <span className="font-display truncate text-body-sm font-bold tracking-tight max-[359px]:whitespace-normal max-[359px]:text-meta max-[359px]:leading-[1.15] lg:max-xl:sr-only">Волонтёры Приднестровья</span>
+          <span className="font-display truncate text-body-sm font-bold tracking-tight max-sm:whitespace-normal max-sm:text-meta max-sm:leading-[1.15] lg:max-xl:sr-only">Волонтёры Приднестровья</span>
         </Link>
 
         <nav className="ml-2 hidden items-center lg:flex xl:ml-6" aria-label="Основная навигация">
@@ -110,6 +111,7 @@ export function SiteHeader() {
                   <Link key={t.to} to={t.to} className="block rounded-control px-3 py-2 text-meta text-vol-muted no-underline hover:bg-vol-accent-soft hover:text-vol-fg">{t.label}</Link>
                 ))}
                 {/* на 1024–1279px строка навигации тесная: служебные разделы роли доступны отсюда, от 1280px — в строке */}
+                {user && <Link to="/my-tasks" className="block rounded-control px-3 py-2 text-meta text-vol-muted no-underline hover:bg-vol-accent-soft hover:text-vol-fg">Мои задачи</Link>}
                 {isAdmin && <Link to="/admin" className="block rounded-control px-3 py-2 text-meta text-vol-muted no-underline hover:bg-vol-accent-soft hover:text-vol-fg xl:hidden">Управление</Link>}
                 {isOrganizer && <Link to="/organizer" className="block rounded-control px-3 py-2 text-meta text-vol-muted no-underline hover:bg-vol-accent-soft hover:text-vol-fg xl:hidden">Кабинет организатора</Link>}
               </div>
@@ -220,6 +222,11 @@ function MobileMenu({ closing, pathname, displayName, onClose, onContacts, onLog
               return <li key={it.to}><Link to={it.to} aria-current={active ? 'page' : undefined} className={item(active)}>{it.label}</Link></li>;
             })}
           </ul>
+          {user && (
+            <ul className="mt-0.5 flex flex-col gap-0.5">
+              <li><Link to="/my-tasks" className={item(pathname === '/my-tasks')}>Мои задачи</Link></li>
+            </ul>
+          )}
           {(isAdmin || isOrganizer) && (
             <>
               <p className="vol-meta mt-4 px-3 pb-1">Работа</p>

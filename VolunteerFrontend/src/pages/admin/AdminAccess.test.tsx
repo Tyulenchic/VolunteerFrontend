@@ -61,11 +61,27 @@ describe("AdminLayout menu", () => {
     auth.sections = ["news", "events"];
     renderLayout("/admin/news");
     const labels = navLabels();
-    expect(labels).toEqual(["Мероприятия", "Новости"]);
+    // раздел «events» открывает и координацию мероприятий; база волонтёров — только с разделом «users»
+    expect(labels).toEqual(["Мероприятия", "Задачи и команды", "Заявки на помощь", "Отчёты", "Новости"]);
     expect(screen.queryByText("Состояние системы")).toBeNull();
     expect(screen.queryByText("Платформа")).toBeTruthy();
     expect(screen.queryByText("Обзор")).toBeNull();
     expect(screen.queryByText("Система")).toBeNull();
+  });
+
+  it("the volunteer base is not in the menu of a system administrator, who opens it from the users page", () => {
+    renderLayout("/admin/volunteers");
+    expect(navLabels()).not.toContain("База волонтёров");
+    expect(navLabels()).toContain("Пользователи");
+    // страница остаётся открытой, а не уводит в другой раздел
+    expect(screen.getByTestId("where").textContent).toBe("/admin/volunteers");
+  });
+
+  it("an administrator of content with the users section keeps the volunteer base in the menu", () => {
+    auth.sections = ["users"];
+    renderLayout("/admin/volunteers");
+    expect(navLabels()).toContain("База волонтёров");
+    expect(screen.getByTestId("where").textContent).toBe("/admin/volunteers");
   });
 
   it("a closed page that is opened by a direct link leads to the first open section", () => {

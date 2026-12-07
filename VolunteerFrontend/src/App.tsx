@@ -66,6 +66,13 @@ const AdminAuditLogPage = lazy(() => import('./pages/admin/AdminAuditLogPage').t
 const MyFeedPage = lazy(() => import('./pages/feed/MyFeedPage').then(m => ({ default: m.MyFeedPage })));
 const AdminVideoLinksPage = lazy(() => import('./pages/admin/AdminVideoLinksPage').then(m => ({ default: m.AdminVideoLinksPage })));
 
+const MyTasksPage = lazy(() => import('./pages/my/MyTasksPage').then(m => ({ default: m.MyTasksPage })));
+const HelpPage = lazy(() => import('./pages/help/HelpPage').then(m => ({ default: m.HelpPage })));
+const CoordinationPage = lazy(() => import('./pages/coordination/CoordinationPage').then(m => ({ default: m.CoordinationPage })));
+const HelpRequestsDeskPage = lazy(() => import('./pages/coordination/HelpRequestsDeskPage').then(m => ({ default: m.HelpRequestsDeskPage })));
+const VolunteerBasePage = lazy(() => import('./pages/coordination/VolunteerBasePage').then(m => ({ default: m.VolunteerBasePage })));
+const ReportsPage = lazy(() => import('./pages/coordination/ReportsPage').then(m => ({ default: m.ReportsPage })));
+
 function PageFallback() {
   return <div className="min-h-[60vh] flex items-center justify-center"><Spinner /></div>;
 }
@@ -137,12 +144,14 @@ export default function App() {
             <Route path="/faq"           element={<WL><FaqPage /></WL>} />
             <Route path="/rules"         element={<WL><SiteRulesPage /></WL>} />
             <Route path="/privacy"       element={<WL><PrivacyPolicyPage /></WL>} />
+            <Route path="/help"          element={<WL><HelpPage /></WL>} />
               <Route path="/organizations/:id" element={<WL><OrganizationDetailPage /></WL>} />
 
             {/* ── Volunteer-protected ─────────────────────────── */}
             <Route element={<ProtectedRoute />}>
               <Route path="/profile" element={<WL><ProfileRedirect /></WL>} />
                 <Route path="/feed" element={<WL><MyFeedPage /></WL>} />
+                <Route path="/my-tasks" element={<WL><MyTasksPage /></WL>} />
                 <Route path="/notifications" element={<WL><NotificationsPage /></WL>} />
             </Route>
 
@@ -153,6 +162,10 @@ export default function App() {
               <Route path="/organizer/participations" element={<WOL><OrganizerParticipationsPage /></WOL>} />
               <Route path="/organizer/events"         element={<WOL><OrganizerEventsPage /></WOL>} />
               <Route path="/organizer/posts"          element={<WOL><OrganizerPostsPage /></WOL>} />
+              <Route path="/organizer/coordination"  element={<WOL><CoordinationPage /></WOL>} />
+              <Route path="/organizer/help-requests" element={<WOL><HelpRequestsDeskPage /></WOL>} />
+              <Route path="/organizer/volunteers"    element={<WOL><VolunteerBasePage /></WOL>} />
+              <Route path="/organizer/reports"       element={<WOL><ReportsPage /></WOL>} />
               <Route path="/organizer/videos"         element={<WOL><OrganizerVideosPage /></WOL>} />
               <Route path="/organizer/organizations" element={<WOL><OrganizerOrganizationsPage /></WOL>} />
               <Route path="/organizer/organizations/:id" element={<WOL><OrganizerOrganizationPage /></WOL>} />
@@ -176,6 +189,10 @@ export default function App() {
               <Route path="/admin/system"          element={<WAL><AdminSystemPage /></WAL>} />
               <Route path="/admin/requests"        element={<WAL><AdminRequestLogPage /></WAL>} />
               <Route path="/admin/booklets"        element={<WAL><AdminBookletsPage /></WAL>} />
+              <Route path="/admin/coordination"    element={<WAL><CoordinationPage /></WAL>} />
+              <Route path="/admin/help-requests"   element={<WAL><HelpRequestsDeskPage /></WAL>} />
+              <Route path="/admin/volunteers"      element={<WAL><VolunteerBasePage /></WAL>} />
+              <Route path="/admin/reports"         element={<WAL><ReportsPage /></WAL>} />
             </Route>
 
             {/* ── 404 ─────────────────────────────────────────── */}

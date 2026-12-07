@@ -90,6 +90,22 @@ export const AUDIT_ACTIONS: Record<string, { label: string; icon: string; tone: 
   UserEmailConfirmedByAdmin: { label: 'Email подтверждён администратором', icon: 'fa-envelope-circle-check', tone: 'success' },
   UserConfirmationResent:    { label: 'Повторно отправлено письмо подтверждения', icon: 'fa-envelope', tone: 'pending' },
   EmailQueueRetried:         { label: 'Повторная отправка писем', icon: 'fa-rotate-right', tone: 'pending' },
+  TeamCreated:               { label: 'Создана команда', icon: 'fa-people-group', tone: 'success' },
+  TeamUpdated:               { label: 'Изменена команда', icon: 'fa-pen', tone: 'brand' },
+  TeamDeleted:               { label: 'Удалена команда', icon: 'fa-trash', tone: 'error' },
+  TeamMemberAdded:           { label: 'Участник добавлен в команду', icon: 'fa-user-plus', tone: 'brand' },
+  TeamMemberRemoved:         { label: 'Участник убран из команды', icon: 'fa-user-minus', tone: 'neutral' },
+  TaskCreated:               { label: 'Создана задача', icon: 'fa-list-check', tone: 'success' },
+  TaskUpdated:               { label: 'Изменена задача', icon: 'fa-pen', tone: 'brand' },
+  TaskDeleted:               { label: 'Удалена задача', icon: 'fa-trash', tone: 'error' },
+  TaskAssigneesChanged:      { label: 'Изменены исполнители задачи', icon: 'fa-users', tone: 'brand' },
+  TaskReviewed:              { label: 'Проверена работа по задаче', icon: 'fa-clipboard-check', tone: 'success' },
+  ResourceNeedCreated:       { label: 'Добавлена потребность в ресурсе', icon: 'fa-box-open', tone: 'success' },
+  ResourceNeedUpdated:       { label: 'Изменена потребность в ресурсе', icon: 'fa-pen', tone: 'brand' },
+  ResourceNeedDeleted:       { label: 'Удалена потребность в ресурсе', icon: 'fa-trash', tone: 'error' },
+  HelpRequestProcessed:      { label: 'Обработана заявка на помощь', icon: 'fa-hand-holding-heart', tone: 'brand' },
+  CoordinationExported:      { label: 'Выгрузка отчёта или базы волонтёров', icon: 'fa-download', tone: 'pending' },
+  SiteRepaired:              { label: 'Запущена починка сайта', icon: 'fa-wrench', tone: 'pending' },
 };
 
 export const auditAction = (type: string) =>

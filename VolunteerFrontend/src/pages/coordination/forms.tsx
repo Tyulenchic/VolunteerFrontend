@@ -1,0 +1,165 @@
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { Modal } from '../../components/Modal';
+import { Button } from '../../components/ui/Button';
+import { Field } from '../../components/ui/Input';
+import type { NeedInput, TaskInput, TeamInput } from '../../api/coordination';
+import type { Board, Need, Task, Team } from '../../types/coordination';
+import { DIRECTIONS, fromLocalInput, toLocalInput } from '../../utils/coordination';
+
+const control = 'w-full px-3 py-2 text-sm';
+
+/** Общая оболочка окна с формой: кнопки внизу, повторное нажатие во время сохранения невозможно. */
+export function FormModal({ title, submitLabel, onClose, onSubmit, children, disabled }: {
+  title: string; submitLabel: string; onClose: () => void; onSubmit: () => Promise<void>; children: ReactNode; disabled?: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try { await onSubmit(); } finally { setBusy(false); }
+  };
+  return (
+    <Modal isOpen onClose={onClose} title={title}>
+      <form onSubmit={submit} className="space-y-4">
+        {children}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Отмена</Button>
+          <Button type="submit" loading={busy} disabled={disabled}>{submitLabel}</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function PersonSelect({ label, value, onChange, people }: { label: string; value: string; onChange: (v: string) => void; people: Board['people'] }) {
+  return (
+    <Field label={label}>
+      <select className={control} value={value} onChange={e => onChange(e.target.value)}>
+        <option value="">Не назначен</option>
+        {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+    </Field>
+  );
+}
+
+function DirectionInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <Field label="Направление деятельности">
+      <input className={control} value={value} onChange={e => onChange(e.target.value)} maxLength={100} list="coordination-directions" />
+      <datalist id="coordination-directions">{DIRECTIONS.map(d => <option key={d} value={d} />)}</datalist>
+    </Field>
+  );
+}
+
+function ParticipantChecklist({ label, participants, selected, onChange }: {
+  label: string; participants: Board['participants']; selected: string[]; onChange: (ids: string[]) => void;
+}) {
+  const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
+  return (
+    <fieldset>
+      <legend className="block text-[13px] font-medium text-ink-700 mb-1.5">{label}</legend>
+      {participants.length === 0 ? (
+        <p className="meta">Пока нет одобренных участников: сначала примите заявки на мероприятие.</p>
+      ) : (
+        <ul className="max-h-40 overflow-y-auto space-y-1.5 rounded-lg border border-line p-3">
+          {participants.map(p => (
+            <li key={p.userId}>
+              <label className="flex items-center gap-2 text-sm text-ink-700">
+                <input type="checkbox" checked={selected.includes(p.userId)} onChange={() => toggle(p.userId)} />
+                {p.name}
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+    </fieldset>
+  );
+}
+
+export function TeamForm({ board, team, onClose, onSave }: {
+  board: Board; team: Team | null; onClose: () => void; onSave: (input: TeamInput) => Promise<void>;
+}) {
+  const [name, setName] = useState(team?.name ?? '');
+  const [direction, setDirection] = useState(team?.direction ?? '');
+  const [description, setDescription] = useState(team?.description ?? '');
+  const [leaderId, setLeaderId] = useState(team?.leaderId ?? '');
+  const [members, setMembers] = useState<string[]>([]);
+  return (
+    <FormModal title={team ? 'Изменить команду' : 'Новая команда'} submitLabel="Сохранить" onClose={onClose} disabled={!name.trim()}
+      onSubmit={() => onSave({
+        name: name.trim(), direction: direction.trim() || null, description: description.trim() || null, leaderId: leaderId || null,
+        ...(team ? {} : { memberIds: members }),
+      })}>
+      <Field label="Название команды"><input className={control} value={name} onChange={e => setName(e.target.value)} maxLength={100} required /></Field>
+      <DirectionInput value={direction} onChange={setDirection} />
+      <Field label="Описание"><textarea className={control} rows={2} value={description} onChange={e => setDescription(e.target.value)} maxLength={500} /></Field>
+      <PersonSelect label="Ответственный" value={leaderId} onChange={setLeaderId} people={board.people} />
+      {!team && <ParticipantChecklist label="Участники команды" participants={board.participants} selected={members} onChange={setMembers} />}
+    </FormModal>
+  );
+}
+
+export function TaskForm({ board, task, onClose, onSave }: {
+  board: Board; task: Task | null; onClose: () => void; onSave: (input: TaskInput) => Promise<void>;
+}) {
+  const [title, setTitle] = useState(task?.title ?? '');
+  const [description, setDescription] = useState(task?.description ?? '');
+  const [direction, setDirection] = useState(task?.direction ?? '');
+  const [teamId, setTeamId] = useState(task?.teamId ?? '');
+  const [responsibleId, setResponsibleId] = useState(task?.responsibleId ?? '');
+  const [dueAt, setDueAt] = useState(toLocalInput(task?.dueAt ?? null));
+  const [assignees, setAssignees] = useState<string[]>([]);
+  return (
+    <FormModal title={task ? 'Изменить задачу' : 'Новая задача'} submitLabel="Сохранить" onClose={onClose} disabled={!title.trim()}
+      onSubmit={() => onSave({
+        title: title.trim(), description: description.trim() || null, direction: direction.trim() || null,
+        teamId: teamId || null, responsibleId: responsibleId || null, dueAt: fromLocalInput(dueAt),
+        ...(task ? {} : { assigneeIds: assignees }),
+      })}>
+      <Field label="Название задачи"><input className={control} value={title} onChange={e => setTitle(e.target.value)} maxLength={200} required /></Field>
+      <Field label="Что нужно сделать"><textarea className={control} rows={3} value={description} onChange={e => setDescription(e.target.value)} maxLength={2000} /></Field>
+      <DirectionInput value={direction} onChange={setDirection} />
+      <div className="grid sm:grid-cols-2 gap-4">
+        <Field label="Команда">
+          <select className={control} value={teamId} onChange={e => setTeamId(e.target.value)}>
+            <option value="">Без команды</option>
+            {board.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Срок выполнения"><input type="datetime-local" className={control} value={dueAt} onChange={e => setDueAt(e.target.value)} /></Field>
+      </div>
+      <PersonSelect label="Ответственный" value={responsibleId} onChange={setResponsibleId} people={board.people} />
+      {!task && <ParticipantChecklist label="Исполнители" participants={board.participants} selected={assignees} onChange={setAssignees} />}
+    </FormModal>
+  );
+}
+
+export function NeedForm({ board, need, onClose, onSave }: {
+  board: Board; need: Need | null; onClose: () => void; onSave: (input: NeedInput) => Promise<void>;
+}) {
+  const [name, setName] = useState(need?.name ?? '');
+  const [unit, setUnit] = useState(need?.unit ?? 'шт');
+  const [needed, setNeeded] = useState(String(need?.quantityNeeded ?? ''));
+  const [received, setReceived] = useState(String(need?.quantityReceived ?? 0));
+  const [note, setNote] = useState(need?.note ?? '');
+  const [responsibleId, setResponsibleId] = useState(need?.responsibleId ?? '');
+  const whole = (v: string, min: number) => /^\d+$/.test(v) && Number(v) >= min && Number(v) <= 1_000_000;
+  const valid = name.trim() !== '' && unit.trim() !== '' && whole(needed, 1) && whole(received, 0);
+  return (
+    <FormModal title={need ? 'Изменить потребность' : 'Новая потребность'} submitLabel="Сохранить" onClose={onClose} disabled={!valid}
+      onSubmit={() => onSave({
+        name: name.trim(), unit: unit.trim(), quantityNeeded: Number(needed), quantityReceived: Number(received),
+        note: note.trim() || null, responsibleId: responsibleId || null,
+      })}>
+      <Field label="Что нужно"><input className={control} value={name} onChange={e => setName(e.target.value)} maxLength={150} required /></Field>
+      <div className="grid grid-cols-3 gap-3">
+        <Field label="Требуется"><input type="number" min={1} className={control} value={needed} onChange={e => setNeeded(e.target.value)} required /></Field>
+        <Field label="Получено"><input type="number" min={0} className={control} value={received} onChange={e => setReceived(e.target.value)} /></Field>
+        <Field label="Единица"><input className={control} value={unit} onChange={e => setUnit(e.target.value)} maxLength={30} required /></Field>
+      </div>
+      <Field label="Примечание"><textarea className={control} rows={2} value={note} onChange={e => setNote(e.target.value)} maxLength={500} /></Field>
+      <PersonSelect label="Ответственный" value={responsibleId} onChange={setResponsibleId} people={board.people} />
+    </FormModal>
+  );
+}
