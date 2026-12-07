@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 vi.mock('../../api/news', () => ({ newsApi: { getActual: vi.fn() } }));
@@ -19,6 +19,7 @@ const item = {
 // Ошибка сервера не должна выглядеть как «новостей нет»: показываем ошибку и «Повторить».
 describe('новости: ошибка загрузки', () => {
   beforeEach(() => getActual.mockReset());
+  afterEach(cleanup);
 
   it('страница «Новости» показывает ошибку и после «Повторить» загружает список', async () => {
     getActual.mockRejectedValueOnce(new Error('500')).mockResolvedValueOnce({ items: [item], total: 1 });

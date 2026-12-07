@@ -16,7 +16,8 @@ import { useNotification } from '../../context/NotificationContext';
 import { eventsApi } from '../../api/events';
 import type { ParticipationResponseDto } from '../../types/event';
 import { CancelParticipationDialog } from '../../components/CancelParticipationDialog';
-import { mapApiError } from '../../utils/apiError';
+import { mapApiError, isNotFoundError } from '../../utils/apiError';
+import { PublicError } from '../../components/PublicStates';
 import { loginState } from '../../utils/redirect';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -109,6 +110,9 @@ export function EventDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [event, setEvent] = useState<EventResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
+  // «Не найдено» — только при ответе 404; сбой связи или сервера показываем с кнопкой «Повторить».
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [applyOpen, setApplyOpen] = useState(false);
   const { user } = useAuth();
   const { notify } = useNotification();
@@ -144,17 +148,29 @@ export function EventDetailPage() {
 
   useEffect(() => {
     if (!id) return;
+    let alive = true;
     setLoading(true);
+    setLoadFailed(false);
     publicEventsApi.getById(id)
-        .then(setEvent)
-        .catch(() => setEvent(null))
-        .finally(() => setLoading(false));
-  }, [id]);
+        .then(ev => { if (alive) setEvent(ev); })
+        .catch(e => { if (alive) { setEvent(null); setLoadFailed(!isNotFoundError(e)); } })
+        .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [id, attempt]);
 
   if (loading) {
     return (
         <div className="flex items-center justify-center min-h-[60vh]">
           <Spinner />
+        </div>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+        <div className="wrap min-h-[60vh] py-12 text-center">
+          <PublicError message="Не удалось загрузить мероприятие. Проверьте подключение и попробуйте ещё раз." onRetry={() => setAttempt(a => a + 1)} />
+          <Link to="/events" className="text-primary hover:underline inline-block">← Все мероприятия</Link>
         </div>
     );
   }

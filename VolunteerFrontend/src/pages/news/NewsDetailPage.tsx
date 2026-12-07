@@ -6,6 +6,8 @@ import { EventImage } from '../../components/EventImage';
 import { Breadcrumbs } from '../../components/afisha/Breadcrumbs';
 import { NotFoundState } from '../../components/afisha/NotFoundState';
 import { Heading } from '../../components/ui/Heading';
+import { PublicError } from '../../components/PublicStates';
+import { isNotFoundError } from '../../utils/apiError';
 
 const fmtDate = (s: string) =>
   new Date(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -30,23 +32,36 @@ export function NewsDetailPage() {
   
   const [news, setNews] = useState<NewsResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // 'notfound' — сервер ответил 404; 'error' — сбой связи или сервера, тогда предлагаем повторить.
+  const [error, setError] = useState<'notfound' | 'error' | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!id) return;
+    let alive = true;
     setLoading(true);
     setError(null);
 
     newsApi.getById(id)
-      .then(setNews)
-      .catch(() => { setError('Новость не найдена'); })
-      .finally(() => setLoading(false));
-  }, [id]);
+      .then(n => { if (alive) setNews(n); })
+      .catch(e => { if (alive) { setNews(null); setError(isNotFoundError(e) ? 'notfound' : 'error'); } })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [id, attempt]);
 
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <Spinner />
+      </div>
+    );
+  }
+
+  if (error === 'error') {
+    return (
+      <div className="wrap min-h-[60vh] py-12 text-center">
+        <PublicError message="Не удалось загрузить новость. Проверьте подключение и попробуйте ещё раз." onRetry={() => setAttempt(a => a + 1)} />
+        <Link to="/news" className="text-primary hover:underline inline-block">← Все новости</Link>
       </div>
     );
   }
