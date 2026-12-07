@@ -8,6 +8,8 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { ErrorState } from '../../components/ui/PageStates';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { StatusBadge, type Tone } from '../../components/ui/StatusBadge';
+import { LogViewer } from '../../components/admin/LogViewer';
+import { EmergencyHelp, RepairCard, SiteOverview } from '../../components/admin/SystemCards';
 
 const REFRESH_MS = 60_000;
 
@@ -89,9 +91,9 @@ export function AdminSystemPage() {
   if (!status) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Состояние системы" description="Почта, фоновые задачи, сервер и журнал ошибок." actions={actions} />
+        <PageHeader title="Состояние системы" description="Что на сайте, всё ли работает и что делать, если нет." actions={actions} />
         {failed
-          ? <Card><ErrorState message="Не удалось получить состояние системы" onRetry={load} /></Card>
+          ? <><Card><ErrorState message="Не удалось получить состояние системы" onRetry={load} /></Card><EmergencyHelp url={null} /></>
           : <div className="grid gap-6 lg:grid-cols-2">{[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-48 !rounded-card" />)}</div>}
       </div>
     );
@@ -102,7 +104,7 @@ export function AdminSystemPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Состояние системы" description={`Почта, фоновые задачи, сервер и журнал ошибок. Проверено: ${dateTime(status.checkedAt)}`} actions={actions} />
+      <PageHeader title="Состояние системы" description={`Что на сайте, всё ли работает и что делать, если нет. Проверено: ${dateTime(status.checkedAt)}`} actions={actions} />
 
       {status.advice.length === 0 ? (
         <div className="p-4 bg-success-50 text-success-700 border border-success-200 rounded-xl text-sm">
@@ -114,6 +116,10 @@ export function AdminSystemPage() {
           <ul className="list-disc pl-5 space-y-1">{status.advice.map(item => <li key={item}>{item}</li>)}</ul>
         </div>
       )}
+
+      <RepairCard emergencyUrl={status.developer.emergencyUrl} onDone={load} />
+
+      <SiteOverview site={status.site} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
@@ -147,6 +153,45 @@ export function AdminSystemPage() {
             </ul>
           )}
         </Card>
+
+      </div>
+
+      <section aria-labelledby="developer-title" className="space-y-6 pt-4 border-t border-line">
+        <div>
+          <h2 id="developer-title" className="section-title">Для разработчика: логи API и ошибки</h2>
+          <p className="page-sub">Технические подробности. Если сайт ведёт не разработчик, этот раздел можно не читать: пришлите ему снимок страницы.</p>
+        </div>
+
+        <LogViewer errorsToday={status.log.errorsToday} slowToday={status.log.slowRequestsToday} />
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader title="Программа" />
+            <div className="divide-y divide-line">
+              <Row label="Режим" tone={status.developer.debug ? 'warning' : undefined}>{status.developer.environment}{status.developer.debug ? ', отладка включена' : ''}</Row>
+              <Row label="Symfony">{status.developer.symfony}</Row>
+              <Row label="Время сервера">{status.developer.serverTime}</Row>
+              <Row label="Расширения PHP" tone={status.developer.missingExtensions.length ? 'error' : 'success'}>
+                {status.developer.missingExtensions.length ? `нет: ${status.developer.missingExtensions.join(', ')}` : 'все на месте'}
+              </Row>
+              <Row label="Структура базы" tone={status.developer.missingSchema.length ? 'error' : 'success'}>
+                {status.developer.missingSchema.length ? `не хватает: ${status.developer.missingSchema.join(', ')}` : 'соответствует программе'}
+              </Row>
+            </div>
+          </Card>
+
+          <Card>
+            <CardHeader title="Запросы к API за сутки" />
+            <div className="divide-y divide-line">
+              <Row label="Всего">{status.developer.requests24h.total}</Row>
+              <Row label="Ошибки сервера (5xx)" tone={status.developer.requests24h.serverErrors ? 'error' : 'success'}>{status.developer.requests24h.serverErrors}</Row>
+              <Row label="Отказы (4xx)">{status.developer.requests24h.clientErrors}</Row>
+              <Row label="Среднее время ответа">{status.developer.requests24h.averageMs} мс</Row>
+              <Row label="Самый долгий ответ">{status.developer.requests24h.maxMs} мс</Row>
+              {status.developer.logFiles.map(file => <Row key={file.name} label={file.name}>{file.sizeKb} КБ</Row>)}
+            </div>
+            <p className="meta px-5 py-3">Полный журнал — файлы в backend/var/log. Каждый запрос по отдельности — в «Журнале запросов».</p>
+          </Card>
 
         <Card>
           <CardHeader title="Сервер" />
@@ -188,24 +233,8 @@ export function AdminSystemPage() {
           </p>
         </Card>
 
-        <Card>
-          <CardHeader title="Журнал ошибок за сегодня" />
-          <div className="divide-y divide-line">
-            <Row label="Ошибок" tone={status.log.errorsToday > 0 ? 'error' : 'success'}>{status.log.errorsToday}</Row>
-          </div>
-          {status.log.recentErrors.length > 0 && (
-            <ul className="divide-y divide-line border-t border-line">
-              {status.log.recentErrors.map((entry, i) => (
-                <li key={i} className="px-5 py-2.5 text-sm">
-                  <p className="text-ink-900 break-words">{entry.message}</p>
-                  <p className="meta">{dateTime(entry.at)} · {entry.level}{entry.traceId && ` · код ${entry.traceId}`}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="meta px-5 py-3">Полный журнал — файлы в backend/var/log. Код из сообщения об ошибке у пользователя ищите в журнале за тот же день.</p>
-        </Card>
-      </div>
+        </div>
+      </section>
     </div>
   );
 }
