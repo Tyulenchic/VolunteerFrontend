@@ -29,6 +29,19 @@ const EVENT_STATUS: Record<string, string> = {
   Draft: 'черновик', Published: 'опубликовано', Completed: 'завершено', Cancelled: 'отменено', Archived: 'в архиве',
 };
 
+/**
+ * Что открыть, если мероприятие не выбрано в адресе: ближайшее опубликованное, которое ещё не закончилось;
+ * если таких нет — самое свежее из опубликованных; если опубликованных нет вовсе — первое в списке.
+ */
+export function defaultEventId(events: CoordinationEvent[], now: number = Date.now()): string | null {
+  const published = events.filter(e => e.status === 'Published');
+  const upcoming = published
+    .filter(e => Date.parse(e.endsAt) >= now)
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  const latest = [...published].sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
+  return (upcoming[0] ?? latest[0] ?? events[0])?.id ?? null;
+}
+
 /** Организация мероприятия: команды, задачи с исполнителями и часами, потребности в ресурсах. */
 export function CoordinationPage() {
   const { notify } = useNotification();
@@ -45,7 +58,7 @@ export function CoordinationPage() {
   }, []);
   useEffect(loadEvents, [loadEvents]);
 
-  const selected = eventId ?? events?.[0]?.id ?? null;
+  const selected = eventId ?? (events ? defaultEventId(events) : null);
 
   return (
     <div className="space-y-5">
