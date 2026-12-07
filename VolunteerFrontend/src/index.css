@@ -17,6 +17,12 @@ html { --fs: 16px; --k: 1; font-size: calc(var(--fs) * var(--k)); }
    :where — нулевая специфичность: любые grid-cols-* (в том числе sm:/lg:) по-прежнему главнее. */
 @layer base {
   :where(.grid) { grid-template-columns: minmax(0, 1fr); }
+  /* Поля публичных страниц (вход, регистрация, формы) светлые всегда: без этого браузер с принудительной тёмной
+     темой или тёмной системной схемой рисует их чёрными на белой карточке. В админке свои правила ниже. */
+  :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=submit]):not([type=button]), textarea, select) {
+    background-color: #fff; color: #111827; color-scheme: light;
+  }
+  :where(input, textarea)::placeholder { color: #9ca3af; }
 }
 
 /* Page container: one rem-based width (76rem, same as the shared header) on every page and screen.
