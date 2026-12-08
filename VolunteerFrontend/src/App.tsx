@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { loadEventCategories } from './utils/eventCategories';
+import { ScrollManager } from './components/ScrollManager';
 import { HashRouter, Navigate, Routes, Route } from 'react-router-dom';
-import { useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { FeedbackProvider } from './context/FeedbackContext';
@@ -92,24 +92,13 @@ function NotFound() {
   return <NotFoundState title="Страница не найдена" hint="Такой страницы нет: возможно, ссылка устарела или в адресе опечатка." to="/" action="На главную" />;
 }
 
-// Компонент для прокрутки в верх при смене маршрута
-function ScrollToTop() {
-  const { pathname } = useLocation();
-
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'instant' }); // без плавной прокрутки html: новая страница сразу открывается сверху
-  }, [pathname]);
-
-  return null;
-}
-
 export default function App() {
   // Названия категорий, добавленных администратором, нужны на афише, в ленте и карточках — загружаем один раз.
   useEffect(() => { void loadEventCategories(); }, []);
 
   return (
       <HashRouter>
-      <ScrollToTop />
+      <ScrollManager />
       <NotificationProvider>
         <FeedbackProvider>
         <AuthProvider>

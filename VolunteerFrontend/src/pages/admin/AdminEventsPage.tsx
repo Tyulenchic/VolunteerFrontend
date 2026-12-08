@@ -11,7 +11,8 @@ import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { Occupancy, capacityFromFreeSlots } from '../../components/ui/Occupancy';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { SearchInput } from '../../components/ui/Input';
-import { BulkBar, ListFooter, SelectBox, Spacer, allows, selectedOf, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
+import { BulkBar, ListFooter, SelectBox, Spacer, plural, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
+import { EVENT_STATUSES, eligibleCount, eventAllows, type EventAction, type StatusCounts } from '../../utils/eventTransitions';
 import { EmptyState, ErrorState } from '../../components/ui/PageStates';
 import { useDebounced } from '../../hooks/useListHelpers';
 import { useAdminList } from '../../hooks/useAdminList';
@@ -38,6 +39,19 @@ const STATUS_FILTERS = [
   { value: 'Archived', label: 'Архив' },
 ];
 
+const STATUS_PLURAL: Record<string, string> = { Draft: 'Черновики', Published: 'Опубликованные', Completed: 'Завершённые', Cancelled: 'Отменённые', Archived: 'Архивные' };
+
+/** Массовые действия над мероприятиями: подписи, подтверждение и последствия. Кому что подходит — по матрице статусов. */
+const BULK: { action: EventAction; label: string; icon: string; group?: 'status'; danger?: boolean; verb: string; noun: [string, string, string]; title: string; confirmLabel: string; doneLabel: string; consequences: string }[] = [
+  { action: 'publish', group: 'status', label: 'Опубликовать', icon: 'fa-upload', verb: 'опубликовать', noun: ['черновик', 'черновика', 'черновиков'], title: 'Опубликовать мероприятия?', confirmLabel: 'Опубликовать', doneLabel: 'Опубликовано', consequences: 'Они станут видны всем, волонтёры смогут подавать заявки. Уже закончившиеся опубликовать нельзя — они будут пропущены.' },
+  { action: 'complete', group: 'status', label: 'Завершить', icon: 'fa-flag-checkered', verb: 'завершить', noun: ['опубликованное мероприятие', 'опубликованных мероприятия', 'опубликованных мероприятий'], title: 'Завершить мероприятия?', confirmLabel: 'Завершить', doneLabel: 'Завершено', consequences: 'Заявки закроются, вернуть в опубликованные будет нельзя. Завершить можно только прошедшие: ещё не закончившиеся будут пропущены.' },
+  { action: 'cancel', group: 'status', label: 'Отменить', icon: 'fa-ban', danger: true, verb: 'отменить', noun: ['опубликованное мероприятие', 'опубликованных мероприятия', 'опубликованных мероприятий'], title: 'Отменить мероприятия?', confirmLabel: 'Отменить мероприятия', doneLabel: 'Отменено', consequences: 'Участники увидят новый статус и получат уведомления.' },
+  { action: 'unpublish', group: 'status', label: 'Вернуть в черновики', icon: 'fa-file-pen', verb: 'вернуть в черновики', noun: ['опубликованное мероприятие', 'опубликованных мероприятия', 'опубликованных мероприятий'], title: 'Вернуть в черновики?', confirmLabel: 'Вернуть в черновики', doneLabel: 'Возвращено в черновики', consequences: 'Они скроются с сайта и перестанут принимать заявки. Поданные заявки, участники и фото сохранятся.' },
+  { action: 'archive', label: 'В архив', icon: 'fa-box-archive', verb: 'отправить в архив', noun: ['завершённое или отменённое мероприятие', 'завершённых или отменённых мероприятия', 'завершённых или отменённых мероприятий'], title: 'Отправить в архив?', confirmLabel: 'В архив', doneLabel: 'В архиве', consequences: 'Они исчезнут из публичного показа. Ничего не удаляется: участники, фото и все данные сохранятся, восстановить можно здесь же.' },
+  { action: 'restore', label: 'Восстановить', icon: 'fa-box-open', verb: 'восстановить', noun: ['мероприятие из архива', 'мероприятия из архива', 'мероприятий из архива'], title: 'Восстановить из архива?', confirmLabel: 'Восстановить', doneLabel: 'Восстановлено', consequences: 'Каждое вернётся в статус, который был до архива (завершено или отменено).' },
+  { action: 'delete', label: 'Удалить', icon: 'fa-trash', danger: true, verb: 'удалить', noun: ['мероприятие', 'мероприятия', 'мероприятий'], title: 'Удалить мероприятия?', confirmLabel: 'Удалить', doneLabel: 'Удалено', consequences: 'Записи будут удалены без возможности восстановления, вместе с историей участия. Опубликованные удалить нельзя — их сначала отменяют или завершают.' },
+];
+
 const readView = (): View => { try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid'; } catch { return 'grid'; } };
 
 export function AdminEventsPage() {
@@ -49,9 +63,14 @@ export function AdminEventsPage() {
   const search = useDebounced(searchInput);
   const status = params.get('status') ?? '';
   const filterKey = `${search}|${status}`;
+  // Сколько мероприятий каждого статуса во всём текущем фильтре (приходит со списком): состав «всех результатов».
+  const [filterCounts, setFilterCounts] = useState<StatusCounts>({});
   const list = useAdminList<AdminEventListDto>({
     listKey: 'events', filterKey, getId: e => e.id,
-    fetchPage: (skip, take) => adminApi.getEvents(skip, take, search || undefined, status || undefined).then(r => ({ items: r.Items || [], total: r.Total || 0 })),
+    fetchPage: (skip, take) => adminApi.getEvents(skip, take, search || undefined, status || undefined).then(r => {
+      setFilterCounts(r.StatusCounts ?? {});
+      return { items: r.Items || [], total: r.Total || 0 };
+    }),
   });
   const { items: events, loading, failed, reload: load } = list;
   const selection = useSelection(filterKey, list.total);
@@ -99,8 +118,22 @@ export function AdminEventsPage() {
       catch (e) { console.error(e); notify(adminErrorMessage(e, 'Не удалось отменить мероприятие'), 'error'); }
     });
   };
+  const unpublish = async (ev: AdminEventListDto) => {
+    if (busyId || !(await confirm({ title: 'Вернуть в черновики?', message: `«${ev.title}» скроется с сайта и перестанет принимать заявки. Поданные заявки, участники и фото сохранятся; опубликовать снова можно в любой момент.`, confirmLabel: 'Вернуть в черновики', danger: false }))) return;
+    await guarded(ev, async () => {
+      try { await adminApi.unpublishEvent(ev.id); setLocalStatus(ev.id, 'Draft'); notify('Мероприятие возвращено в черновики'); }
+      catch (e) { console.error(e); notify(adminErrorMessage(e, 'Не удалось вернуть в черновики'), 'error'); }
+    });
+  };
+  const restore = async (ev: AdminEventListDto) => {
+    if (busyId || !(await confirm({ title: 'Восстановить из архива?', message: `«${ev.title}» вернётся в статус, который был до архива (завершено или отменено), со всеми участниками и фото.`, confirmLabel: 'Восстановить', danger: false }))) return;
+    await guarded(ev, async () => {
+      try { await adminApi.restoreEvent(ev.id); notify('Мероприятие восстановлено из архива'); load(); }
+      catch (e) { console.error(e); notify(adminErrorMessage(e, 'Не удалось восстановить мероприятие'), 'error'); }
+    });
+  };
   const archive = async (ev: AdminEventListDto) => {
-    if (busyId || !(await confirm({ title: 'Отправить в архив?', message: `«${ev.title}» исчезнет из публичного показа. Запись сохранится и останется видна здесь.`, confirmLabel: 'В архив' }))) return;
+    if (busyId || !(await confirm({ title: 'Отправить в архив?', message: `«${ev.title}» исчезнет из публичного показа. Ничего не удаляется: участники, фото и все данные сохранятся, восстановить можно здесь же.`, confirmLabel: 'В архив' }))) return;
     await guarded(ev, async () => {
       try { await adminApi.archiveEvent(ev.id); setLocalStatus(ev.id, 'Archived'); notify('Мероприятие отправлено в архив'); }
       catch (e) { console.error(e); notify(adminErrorMessage(e, 'Не удалось отправить в архив'), 'error'); }
@@ -117,12 +150,14 @@ export function AdminEventsPage() {
   const menuFor = (ev: AdminEventListDto): MenuAction[] => [
     { label: 'Редактировать', icon: 'fa-pen', onSelect: () => edit(ev) },
     { label: 'Статистика', icon: 'fa-chart-simple', onSelect: () => setStatsFor(ev) },
-    { label: 'Опубликовать', icon: 'fa-upload', onSelect: () => publish(ev), hidden: ev.status !== 'Draft' },
-    { label: 'Завершить', icon: 'fa-flag-checkered', onSelect: () => complete(ev), hidden: ev.status !== 'Published' || !hasEnded(ev.endsAt) },
-    { label: 'В архив', icon: 'fa-box-archive', onSelect: () => archive(ev), hidden: ev.status !== 'Completed' },
-    // Rules: only a published event can be cancelled; any event except a published one can be deleted by hand.
-    { label: 'Отменить', icon: 'fa-ban', onSelect: () => cancel(ev), hidden: ev.status !== 'Published', danger: true },
-    { label: 'Удалить', icon: 'fa-trash', onSelect: () => remove(ev), hidden: ev.status === 'Published', danger: true },
+    // Только переходы из матрицы статусов (utils/eventTransitions, та же на сервере).
+    { label: 'Опубликовать', icon: 'fa-upload', onSelect: () => publish(ev), hidden: !eventAllows(ev.status, 'publish') },
+    { label: 'Завершить', icon: 'fa-flag-checkered', onSelect: () => complete(ev), hidden: !eventAllows(ev.status, 'complete') || !hasEnded(ev.endsAt) },
+    { label: 'Вернуть в черновики', icon: 'fa-file-pen', onSelect: () => unpublish(ev), hidden: !eventAllows(ev.status, 'unpublish') },
+    { label: 'В архив', icon: 'fa-box-archive', onSelect: () => archive(ev), hidden: !eventAllows(ev.status, 'archive') },
+    { label: 'Восстановить', icon: 'fa-box-open', onSelect: () => restore(ev), hidden: !eventAllows(ev.status, 'restore') },
+    { label: 'Отменить', icon: 'fa-ban', onSelect: () => cancel(ev), hidden: !eventAllows(ev.status, 'cancel'), danger: true },
+    { label: 'Удалить', icon: 'fa-trash', onSelect: () => remove(ev), hidden: !eventAllows(ev.status, 'delete'), danger: true },
   ];
 
   const quickAction = (ev: AdminEventListDto) =>
@@ -134,17 +169,43 @@ export function AdminEventsPage() {
   const empty = !loading && !failed && events.length === 0;
   const pageIds = events.map(e => e.id);
 
-  // Массовые действия: видны только те, что подходят хотя бы одной выбранной записи. Сервер всё равно применяет
-  // каждое по тем же правилам, что и одиночное, и пропускает неподходящие.
-  const sel = selectedOf(selection, list, e => e.id);
-  const bulkActions: BulkAction[] = [
-    { key: 'publish', group: 'status', label: 'Опубликовать', icon: 'fa-upload', hidden: !allows(sel, e => e.status === 'Draft'), onRun: () => bulk.run({ action: 'publish', title: 'Опубликовать мероприятия?', message: 'Черновики станут видны всем; остальные будут пропущены.', confirmLabel: 'Опубликовать', doneLabel: 'Опубликовано' }) },
-    { key: 'complete', group: 'status', label: 'Завершить', icon: 'fa-flag-checkered', hidden: !allows(sel, e => e.status === 'Published' && hasEnded(e.endsAt)), onRun: () => bulk.run({ action: 'complete', title: 'Завершить мероприятия?', message: 'Опубликованные и уже прошедшие будут отмечены завершёнными, заявки закроются.', confirmLabel: 'Завершить', doneLabel: 'Завершено' }) },
-    { key: 'cancel', group: 'status', label: 'Отменить', icon: 'fa-ban', danger: true, hidden: !allows(sel, e => e.status === 'Published'), onRun: () => bulk.run({ action: 'cancel', title: 'Отменить мероприятия?', message: 'Опубликованные мероприятия будут отменены, участники увидят новый статус.', confirmLabel: 'Отменить мероприятия', danger: true, doneLabel: 'Отменено' }) },
-    { key: 'archive', label: 'В архив', icon: 'fa-box-archive', hidden: !allows(sel, e => e.status === 'Completed'), onRun: () => bulk.run({ action: 'archive', title: 'Отправить в архив?', message: 'Завершённые мероприятия исчезнут из публичного показа, записи сохранятся.', confirmLabel: 'В архив', doneLabel: 'В архиве' }) },
-    { key: 'delete', label: 'Удалить', icon: 'fa-trash', danger: true, hidden: !allows(sel, e => e.status !== 'Published'), onRun: () => bulk.run({ action: 'delete', title: 'Удалить мероприятия?', message: 'Записи будут удалены без возможности восстановления. Опубликованные удалить нельзя — они будут пропущены.', confirmLabel: 'Удалить', danger: true, doneLabel: 'Удалено' }) },
-  ];
-  const bar = <BulkBar selection={selection} pageIds={pageIds} list={list} actions={bulkActions} busy={bulk.busy} />;
+  // Состав выделения по статусам. Отмеченные вручную записи всегда загружены — их статусы известны; для «всех
+  // результатов» берутся числа по фильтру с сервера минус снятые вручную.
+  const composition: StatusCounts = {};
+  if (selection.allMatching) {
+    Object.assign(composition, filterCounts);
+    for (const id of selection.excluded) {
+      const st = list.known.get(id)?.status;
+      if (st && composition[st]) composition[st] = composition[st]! - 1;
+    }
+  } else {
+    for (const id of selection.ids) {
+      const st = list.known.get(id)?.status;
+      if (st) composition[st] = (composition[st] ?? 0) + 1;
+    }
+  }
+
+  // Массовые действия строятся по фактическому составу выделения: у каждого — сколько записей оно затронет; не
+  // подходящих ни одной записи нет вовсе. Отправляются только подходящие, сервер перепроверяет актуальный статус.
+  const bulkActions: BulkAction[] = BULK.map(b => {
+    const k = eligibleCount(composition, b.action);
+    return {
+      key: b.action, group: b.group, label: `${b.label} — ${k}`, icon: b.icon, danger: b.danger, hidden: k === 0,
+      onRun: () => bulk.run({
+        action: b.action, title: b.title, confirmLabel: b.confirmLabel, danger: b.danger, doneLabel: b.doneLabel,
+        eligible: k, intro: `Вы собираетесь ${b.verb} ${k} ${plural(k, b.noun)}.`, message: b.consequences,
+        pick: id => { const st = list.known.get(id)?.status; return st ? eventAllows(st, b.action) : true; },
+      }),
+    };
+  });
+  const summary = selection.count > 0 && (
+    <span className="flex flex-wrap items-center gap-1.5 text-[12px] text-ink-500" aria-label="Состав выделения">
+      {EVENT_STATUSES.filter(st => (composition[st] ?? 0) > 0).map(st => (
+        <span key={st} className="rounded-full border border-line px-2 py-0.5 tabular-nums">{STATUS_PLURAL[st]}: {composition[st]}</span>
+      ))}
+    </span>
+  );
+  const bar = <BulkBar selection={selection} pageIds={pageIds} list={list} actions={bulkActions} busy={bulk.busy} summary={summary} />;
   const itemProps = (ev: AdminEventListDto) => ({
     ev, menu: menuFor(ev), quick: quickAction(ev), onOpen: () => edit(ev),
     selecting: selection.isSelectionMode, selected: selection.isSelected(ev.id), onToggle: () => selection.toggle(ev.id), lazy: list.all,

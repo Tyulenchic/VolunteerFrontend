@@ -37,6 +37,8 @@ export const AUDIT_ACTIONS: Record<string, { label: string; icon: string; tone: 
   EventCompleted:            { label: 'Мероприятие завершено', icon: 'fa-flag-checkered', tone: 'completed' },
   EventDeleted:              { label: 'Мероприятие удалено', icon: 'fa-trash', tone: 'error' },
   EventArchived:             { label: 'Мероприятие в архиве', icon: 'fa-box-archive', tone: 'neutral' },
+  EventRestored:             { label: 'Мероприятие восстановлено из архива', icon: 'fa-box-open', tone: 'neutral' },
+  EventUnpublished:          { label: 'Мероприятие возвращено в черновики', icon: 'fa-file-pen', tone: 'neutral' },
   EventPublicationScheduled: { label: 'Публикация мероприятия запланирована', icon: 'fa-clock', tone: 'pending' },
   EventPublicationUnscheduled: { label: 'Публикация мероприятия отменена', icon: 'fa-clock', tone: 'neutral' },
   EventCategoryCreated:      { label: 'Категория мероприятий добавлена', icon: 'fa-tag', tone: 'brand' },

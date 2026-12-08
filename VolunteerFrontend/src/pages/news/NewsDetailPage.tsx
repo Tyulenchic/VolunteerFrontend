@@ -8,6 +8,7 @@ import { NotFoundState } from '../../components/afisha/NotFoundState';
 import { Heading } from '../../components/ui/Heading';
 import { PublicError } from '../../components/PublicStates';
 import { isNotFoundError } from '../../utils/apiError';
+import { useBackToList } from '../../utils/listReturn';
 
 const fmtDate = (s: string) =>
   new Date(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -29,6 +30,8 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 export function NewsDetailPage() {
   const { id } = useParams<{ id: string }>();
+  // «Все новости» и «Новости» в крошках возвращают к тому списку (страница, поиск, категория), из которого открыли новость.
+  const back = useBackToList('/news');
   
   const [news, setNews] = useState<NewsResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
@@ -61,7 +64,7 @@ export function NewsDetailPage() {
     return (
       <div className="wrap min-h-[60vh] py-12 text-center">
         <PublicError message="Не удалось загрузить новость. Проверьте подключение и попробуйте ещё раз." onRetry={() => setAttempt(a => a + 1)} />
-        <Link to="/news" className="text-primary hover:underline inline-block">← Все новости</Link>
+        <Link to={back.to} onClick={back.onClick} className="text-primary hover:underline inline-block">← Все новости</Link>
       </div>
     );
   }
@@ -77,7 +80,7 @@ export function NewsDetailPage() {
 
   return (
     <>
-      <Breadcrumbs items={[{ to: '/', label: 'Главная' }, { to: '/news', label: 'Новости' }]} current={news.title} />
+      <Breadcrumbs items={[{ to: '/', label: 'Главная' }, { to: back.to, label: 'Новости', onClick: back.onClick }]} current={news.title} />
 
       <article className="wrap pb-section pt-4 sm:pt-6">
         <div className="mx-auto max-w-3xl">
@@ -101,7 +104,7 @@ export function NewsDetailPage() {
           </div>
 
           <footer className="mt-block flex flex-col items-start justify-between gap-4 border-t border-vol-line pt-6 sm:flex-row sm:items-center">
-            <Link to="/news" className="press-flat inline-flex min-h-11 items-center gap-2 font-semibold text-vol-accent no-underline hover:text-primary-dark">
+            <Link to={back.to} onClick={back.onClick} className="press-flat inline-flex min-h-11 items-center gap-2 font-semibold text-vol-accent no-underline hover:text-primary-dark">
               <i className="fas fa-arrow-left" aria-hidden />Все новости
             </Link>
             <div className="flex items-center gap-2">

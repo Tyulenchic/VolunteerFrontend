@@ -88,7 +88,7 @@ const NOUN: [string, string, string] = ['запись', 'записи', 'зап�
  * Режим выбора (только по «Выбрать»): галочка страницы, счётчик, «Выбрать все», «Снять выделение», действия,
  * подходящие выбранным, и «Отменить» (или Esc) — выделение сбрасывается, список возвращается в обычный вид.
  */
-export function BulkBar({ selection, pageIds, list, actions, busy, extra }: {
+export function BulkBar({ selection, pageIds, list, actions, busy, extra, summary }: {
   selection: Selection;
   /** Записи страницы, которые можно выбрать. */
   pageIds: string[];
@@ -98,6 +98,8 @@ export function BulkBar({ selection, pageIds, list, actions, busy, extra }: {
   busy?: string | null;
   /** Что-то справа от числа записей в обычном режиме (необязательно). */
   extra?: ReactNode;
+  /** Состав выделения (например, по статусам) — в режиме выбора, рядом со счётчиком. */
+  summary?: ReactNode;
 }) {
   const { count, allMatching, isSelectionMode: mode } = selection;
   const page = selection.pageState(pageIds);
@@ -170,6 +172,7 @@ export function BulkBar({ selection, pageIds, list, actions, busy, extra }: {
           Снять выделение
         </button>
       )}
+      {summary}
       {allMatching && total > list.items.length && <span className="meta hidden sm:inline">включая не загруженные</span>}
       <div className="flex flex-wrap items-center gap-1.5 ml-auto">
         {busy && <span className="meta mr-1" aria-live="polite"><span className="spinner !w-3 !h-3 mr-1.5 align-[-2px]" aria-hidden />{busy}</span>}

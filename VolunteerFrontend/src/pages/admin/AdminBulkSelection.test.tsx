@@ -30,7 +30,10 @@ beforeEach(() => {
   localStorage.clear();
   resetAdminPrefsCache();
   auth.id = "admin-1";
-  getEvents = vi.spyOn(adminApi, "getEvents").mockImplementation(async (skip = 0, take = 20) => ({ Items: ALL.slice(skip, skip + take), Total: ALL.length }) as never);
+  getEvents = vi.spyOn(adminApi, "getEvents").mockImplementation(async (skip = 0, take = 20) => ({
+    Items: ALL.slice(skip, skip + take), Total: ALL.length,
+    StatusCounts: ALL.reduce<Record<string, number>>((m, e) => ({ ...m, [e.status]: (m[e.status] ?? 0) + 1 }), {}),
+  }) as never);
 });
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -134,30 +137,60 @@ describe("Selection mode in an admin list (events)", () => {
     expect((rowBox("Событие 1") as HTMLInputElement).checked).toBe(false);
   });
 
-  it("shows only the actions allowed for the statuses of the selected events", async () => {
-    ALL[0] = { ...event(1), status: "Published", endsAt: "2020-01-01T00:00:00Z" };
+  it("mixed selection: shows the composition by status and only the allowed actions, each with its count", async () => {
+    // 1–2 черновики, 3–5 опубликованы (5 уже прошло), 6 завершено, 7 отменено, 8 в архиве
+    const set = (i: number, status: AdminEventListDto["status"], endsAt?: string) => { ALL[i - 1] = { ...event(i), status, ...(endsAt ? { endsAt } : {}) }; };
+    set(3, "Published"); set(4, "Published"); set(5, "Published", "2020-01-01T00:00:00Z"); set(6, "Completed"); set(7, "Cancelled"); set(8, "Archived");
     try {
       renderPage();
       await screen.findByText("Событие 1");
       enter();
-      fireEvent.click(rowBox("Событие 2")!); // Draft
-      fireEvent.click(within(modeBar()).getByRole("button", { name: /Статус/ }));
-      expect(await screen.findByRole("menuitem", { name: "Опубликовать" })).toBeTruthy();
-      expect(screen.queryByRole("menuitem", { name: "Завершить" })).toBeNull();
-      expect(screen.queryByRole("menuitem", { name: "Отменить" })).toBeNull();
-      expect(within(modeBar()).queryByRole("button", { name: /В архив/ })).toBeNull();
-      expect(within(modeBar()).getByRole("button", { name: /Удалить/ })).toBeTruthy();
-      fireEvent.keyDown(document.activeElement ?? document, { key: "Escape" });
+      for (let i = 1; i <= 8; i++) fireEvent.click(rowBox(`Событие ${i}`)!);
+      expect(within(modeBar()).getByText("8 выбрано")).toBeTruthy();
+      const composition = within(modeBar()).getByLabelText("Состав выделения");
+      for (const t of ["Черновики: 2", "Опубликованные: 3", "Завершённые: 1", "Отменённые: 1", "Архивные: 1"]) expect(within(composition).getByText(t)).toBeTruthy();
 
-      fireEvent.click(rowBox("Событие 2")!);
-      fireEvent.click(rowBox("Событие 1")!); // Published, ended
-      await waitFor(() => expect(within(modeBar()).queryByRole("button", { name: /Удалить/ })).toBeNull());
       fireEvent.click(within(modeBar()).getByRole("button", { name: /Статус/ }));
-      expect(await screen.findByRole("menuitem", { name: "Завершить" })).toBeTruthy();
-      expect(screen.getByRole("menuitem", { name: "Отменить" })).toBeTruthy();
-      expect(screen.queryByRole("menuitem", { name: "Опубликовать" })).toBeNull();
+      expect(await screen.findByRole("menuitem", { name: "Опубликовать — 2" })).toBeTruthy();
+      expect(screen.getByRole("menuitem", { name: "Завершить — 3" })).toBeTruthy();
+      expect(screen.getByRole("menuitem", { name: "Отменить — 3" })).toBeTruthy();
+      expect(screen.getByRole("menuitem", { name: "Вернуть в черновики — 3" })).toBeTruthy();
+      fireEvent.keyDown(document.activeElement ?? document, { key: "Escape" });
+      expect(within(modeBar()).getByRole("button", { name: /В архив — 2/ })).toBeTruthy();
+      expect(within(modeBar()).getByRole("button", { name: /Восстановить — 1/ })).toBeTruthy();
+      expect(within(modeBar()).getByRole("button", { name: /Удалить — 5/ })).toBeTruthy();
+
+      // Only completed and cancelled: nothing to publish, complete or restore.
+      fireEvent.click(within(modeBar()).getByRole("button", { name: "Снять выделение" }));
+      fireEvent.click(rowBox("Событие 6")!);
+      fireEvent.click(rowBox("Событие 7")!);
+      await waitFor(() => expect(within(modeBar()).queryByRole("button", { name: /Статус/ })).toBeNull());
+      expect(within(modeBar()).queryByRole("button", { name: /Восстановить/ })).toBeNull();
+      expect(within(modeBar()).getByRole("button", { name: /В архив — 2/ })).toBeTruthy();
     } finally {
-      ALL[0] = event(1);
+      for (let i = 0; i < 8; i++) ALL[i] = event(i + 1);
+    }
+  });
+
+  it("applies an action only to the records it fits and says how many stay unchanged", async () => {
+    const post = vi.spyOn(apiClient, "post").mockResolvedValue({ data: { done: 2, skipped: 0, reasons: [] } } as never);
+    ALL[2] = { ...event(3), status: "Published", endsAt: "2020-01-01T00:00:00Z" };
+    ALL[3] = { ...event(4), status: "Published", endsAt: "2020-01-01T00:00:00Z" };
+    try {
+      renderPage();
+      await screen.findByText("Событие 1");
+      enter();
+      for (const i of [1, 2, 3, 4]) fireEvent.click(rowBox(`Событие ${i}`)!);
+      fireEvent.click(within(modeBar()).getByRole("button", { name: /Статус/ }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Завершить — 2" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByText(/Вы собираетесь завершить 2 опубликованных мероприятия\. Остальные 2 выбранные записи останутся без изменений\./)).toBeTruthy();
+      expect(post).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Завершить" }));
+      expect(await screen.findByText("Завершено: 2. Остальные 2 не подходили и не изменены.")).toBeTruthy();
+      expect(post).toHaveBeenCalledWith("/api/admin/bulk/events", { action: "complete", ids: ["e3", "e4"] });
+    } finally {
+      ALL[2] = event(3); ALL[3] = event(4);
     }
   });
 
@@ -168,7 +201,7 @@ describe("Selection mode in an admin list (events)", () => {
     enter();
     fireEvent.click(rowBox("Событие 1")!);
     fireEvent.click(rowBox("Событие 4")!);
-    fireEvent.click(within(modeBar()).getByRole("button", { name: /Удалить/ }));
+    fireEvent.click(within(modeBar()).getByRole("button", { name: /Удалить — 2/ }));
 
     const dialog = await screen.findByRole("dialog");
     expect(post).not.toHaveBeenCalled();
@@ -196,9 +229,9 @@ describe("Selection mode in an admin list (events)", () => {
     expect(within(modeBar()).getByText("Выбраны все: 129")).toBeTruthy();
 
     fireEvent.click(within(modeBar()).getByRole("button", { name: /Статус/ }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Опубликовать" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Опубликовать — 129" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText(/Все результаты текущего фильтра: 129/)).toBeTruthy();
+    expect(within(dialog).getByText(/Вы собираетесь опубликовать 129 черновиков/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Опубликовать" }));
 
     await screen.findByText("Опубликовано: 129");

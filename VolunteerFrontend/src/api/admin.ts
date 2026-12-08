@@ -177,11 +177,12 @@ export const adminApi = {
   // ==================== EVENTS ====================
 
   async getEvents(skip = 0, take = 20, search?: string, status?: string, sort?: string, order?: 'asc' | 'desc') {
-    const res = await apiClient.get<{ items: AdminEventListDto[]; total: number }>(
+    const res = await apiClient.get<{ items: AdminEventListDto[]; total: number; statusCounts?: Partial<Record<AdminEventListDto['status'], number>> }>(
         `${API_BASE}/events`,
         { params: { skip, take, search, status, sort, order } }
     );
-    return { Items: res.data.items, Total: res.data.total };
+    // statusCounts — сколько мероприятий каждого статуса во всём фильтре (для выделения «всех результатов»).
+    return { Items: res.data.items, Total: res.data.total, StatusCounts: res.data.statusCounts ?? {} };
   },
 
   async createEvent(data: any) {
@@ -288,6 +289,16 @@ export const adminApi = {
   /** Завершённое мероприятие — в архив: запись остаётся, посетителям не показывается. */
   async archiveEvent(eventId: string) {
     await apiClient.post(`/api/events/${eventId}/archive`);
+  },
+
+  /** Опубликованное — обратно в черновики: скрывается с сайта, заявки и участники сохраняются. */
+  async unpublishEvent(eventId: string) {
+    await apiClient.post(`/api/events/${eventId}/unpublish`);
+  },
+
+  /** Из архива — в статус, который был до архива (завершено или отменено). */
+  async restoreEvent(eventId: string) {
+    await apiClient.post(`/api/events/${eventId}/restore`);
   },
 
   // ==================== PARTICIPATIONS ====================
