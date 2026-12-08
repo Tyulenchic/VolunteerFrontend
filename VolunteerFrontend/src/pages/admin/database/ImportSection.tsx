@@ -33,7 +33,7 @@ function Lines({ title, items, tone }: { title: string; items: ImportLine[]; ton
   );
 }
 
-function download(name: string, data: unknown) {
+export function downloadJson(name: string, data: unknown) {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   link.download = name;
@@ -167,7 +167,7 @@ export function ImportSection({ onAccessLost }: { onAccessLost: () => void }) {
           <p role="status" className="font-semibold text-success-700"><i className="fas fa-circle-check mr-2" aria-hidden />Импорт выполнен: создано {result.created}, обновлено {result.updated}.</p>
           {result.backup.users.length > 0 && (
             <div className="flex flex-wrap items-center gap-3">
-              <Button variant="secondary" onClick={() => download(`users-before-import-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`, result.backup)}>
+              <Button variant="secondary" onClick={() => downloadJson(`users-before-import-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`, result.backup)}>
                 <i className="fas fa-clock-rotate-left" aria-hidden />Скачать копию до импорта
               </Button>
               <span className="meta">{result.backup.note}</span>

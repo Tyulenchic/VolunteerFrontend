@@ -15,6 +15,7 @@ import { DOSSIER_FORMATS, type DossierFormat } from '../../utils/downloadFile';
 import { mapApiError } from '../../utils/apiError';
 import { ExportSection } from './database/ExportSection';
 import { ImportSection } from './database/ImportSection';
+import { WordPressMigrationSection } from './database/WordPressMigrationSection';
 import { IntegritySection } from './database/IntegritySection';
 
 const TAKE = 50;
@@ -168,11 +169,12 @@ function AccessGate({ userId, onGranted }: { userId: string; onGranted: () => vo
 
 // ─── Управление БД ───────────────────────────────────────────────────────────
 
-type Tab = 'tables' | 'import' | 'export' | 'integrity';
+type Tab = 'tables' | 'import' | 'wordpress' | 'export' | 'integrity';
 
 const TABS: { value: Tab; label: string; icon: string }[] = [
   { value: 'tables', label: 'Таблицы', icon: 'fa-table' },
   { value: 'import', label: 'Импорт данных', icon: 'fa-file-arrow-up' },
+  { value: 'wordpress', label: 'Миграция WordPress', icon: 'fa-people-arrows' },
   { value: 'export', label: 'Экспорт данных', icon: 'fa-file-arrow-down' },
   { value: 'integrity', label: 'Проверка целостности', icon: 'fa-shield-halved' },
 ];
@@ -185,6 +187,7 @@ function DatabaseWorkspace({ onAccessLost }: { onAccessLost: () => void }) {
       <Segmented label="Управление БД" value={tab} onChange={setTab} options={TABS} />
       {tab === 'tables' && <DatabaseBrowser onAccessLost={onAccessLost} />}
       {tab === 'import' && <ImportSection onAccessLost={onAccessLost} />}
+      {tab === 'wordpress' && <WordPressMigrationSection onAccessLost={onAccessLost} />}
       {tab === 'export' && <ExportSection onAccessLost={onAccessLost} />}
       {tab === 'integrity' && <IntegritySection onAccessLost={onAccessLost} />}
     </div>

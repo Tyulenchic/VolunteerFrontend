@@ -61,6 +61,29 @@ export interface UsersImportResult extends UsersImportReport {
   /** Значения до импорта: загрузка этого JSON в режиме «Обновить» возвращает их. */
   backup: { format: string; version: number; note: string; users: Record<string, unknown>[] };
 }
+export type WpAction = 'create' | 'link' | 'skip' | 'review';
+export type WpRowStatus = 'new' | 'matched' | 'conflict' | 'skipped';
+export interface WpRow {
+  line: number; wpId: number; email: string; login: string | null; name: string; hash: string; roles: string[];
+  status: WpRowStatus; reason: string | null; match: { by: 'wpId' | 'email'; email: string; userNumber: number | null } | null;
+  actions: WpAction[]; default: WpAction; chosen: WpAction; notes: string[];
+}
+export interface WordPressReport {
+  dryRun: boolean; format: string; checkToken: string; fatal: string | null;
+  total: number; toCreate: number; matched: number; conflicts: number; needsDecision: number;
+  hashSupported: number; hashUnsupported: number; decided: Record<WpAction, number>;
+  hashKinds: { kind: string; label: string; count: number; supported: boolean }[];
+  roles: { role: string; label: string; count: number; becomes: string; review: boolean }[];
+  columns: { used: string[]; secret: string[]; unknown: string[] };
+  rows: WpRow[]; rowsTotal: number; errors: ImportLine[];
+  fixSummary: { kind: string; label: string; count: number; lines: number[] }[]; fixesTotal: number;
+  notes: string[]; actionLabels: Record<WpAction, string>;
+}
+export interface WordPressResult extends WordPressReport {
+  created: number; linked: number; weakHashesLeft: number;
+  backup: { format: string; version: number; note: string; users: Record<string, string | number | null>[] };
+}
+
 export interface IntegrityCheck { key: string; title: string; severity: 'error' | 'warning' | 'ok'; count: number; examples: string[]; hint: string }
 
 /**
@@ -165,6 +188,32 @@ export const databaseApi = {
     body.append('acceptErrors', String(acceptErrors));
     body.append('consentConfirmed', String(consentConfirmed));
     const res = await apiClient.post<UsersImportResult>(`${API_BASE}/users/import`, body, { headers: { ...accessHeaders(), 'Content-Type': 'multipart/form-data' }, timeout: 180_000 });
+    return res.data;
+  },
+
+  /** Миграция WordPress: проверка выгрузки старого сайта без записи. */
+  async checkWordPress(file: File): Promise<WordPressReport> {
+    const body = new FormData();
+    body.append('file', file);
+    const res = await apiClient.post<WordPressReport>(`${API_BASE}/wordpress/check`, body, { headers: { ...accessHeaders(), 'Content-Type': 'multipart/form-data' }, timeout: 180_000 });
+    return res.data;
+  },
+
+  /** Миграция WordPress: запись проверенного файла одной транзакцией, с решениями по строкам. */
+  async runWordPress(file: File, checkToken: string, decisions: Record<number, WpAction>, acceptErrors: boolean, consentConfirmed: boolean): Promise<WordPressResult> {
+    const body = new FormData();
+    body.append('file', file);
+    body.append('checkToken', checkToken);
+    body.append('decisions', JSON.stringify(decisions));
+    body.append('acceptErrors', String(acceptErrors));
+    body.append('consentConfirmed', String(consentConfirmed));
+    const res = await apiClient.post<WordPressResult>(`${API_BASE}/wordpress/import`, body, { headers: { ...accessHeaders(), 'Content-Type': 'multipart/form-data' }, timeout: 180_000 });
+    return res.data;
+  },
+
+  /** Оборачивает следующую порцию старых хешей в bcrypt; вызывается, пока remaining не станет 0. */
+  async protectWordPressHashes(): Promise<{ protected: number; remaining: number }> {
+    const res = await apiClient.post<{ protected: number; remaining: number }>(`${API_BASE}/wordpress/protect-hashes`, null, { headers: accessHeaders(), timeout: 60_000 });
     return res.data;
   },
 
