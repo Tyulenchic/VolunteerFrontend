@@ -82,16 +82,16 @@ export const adminApi = {
     return { Items: res.data.items, Total: res.data.total };
   },
 
-  /** CSV со всеми пользователями по тем же фильтрам, что и список (не только страница на экране). */
+  /** Файл Excel со всеми пользователями по тем же фильтрам, что и список (не только страница на экране). */
   exportUsersCsv(filters: { search?: string; role?: string; isActive?: boolean; emailConfirmed?: boolean; sort?: string; order?: 'asc' | 'desc' }): Promise<void> {
-    const params: Record<string, string> = {};
+    const params: Record<string, string> = { format: 'xlsx' };
     if (filters.search) params.search = filters.search;
     if (filters.role) params.role = filters.role;
     if (filters.isActive !== undefined) params.isActive = String(filters.isActive);
     if (filters.emailConfirmed !== undefined) params.emailConfirmed = String(filters.emailConfirmed);
     if (filters.sort) params.sort = filters.sort;
     if (filters.order) params.order = filters.order;
-    return downloadFile(`${API_BASE}/users/export`, params, 'users.csv');
+    return downloadFile(`${API_BASE}/users/export`, params, 'users.xlsx');
   },
 
   /** Проверка файла без записи (dryRun) или загрузка в профили существующих аккаунтов; только системный администратор. */

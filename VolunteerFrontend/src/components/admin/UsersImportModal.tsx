@@ -27,7 +27,7 @@ const Changes = ({ title, items, total }: { title: string; items: UsersImportCha
 );
 
 /**
- * Загрузка профилей пользователей из CSV (только системный администратор). Файл «Выгрузить CSV» меняют в Excel и
+ * Загрузка профилей пользователей из Excel или CSV (только системный администратор). Файл «Выгрузить Excel» меняют в Excel и
  * загружают обратно: аккаунт находится по почте (или по ID), поменяются фамилия, имя, отчество, год рождения, город и
  * телефон. Новые аккаунты не создаются, пароли и роли не трогаются, пустая ячейка оставляет значение как есть.
  * Сначала «Проверить»: показывается, что изменится, ничего не записывается; «Загрузить» записывает то же самое.
@@ -63,15 +63,15 @@ export function UsersImportModal({ onClose, onLoaded }: { onClose: () => void; o
   };
 
   return (
-    <Modal isOpen onClose={() => (busy ? undefined : onClose())} title="Загрузка пользователей из CSV" maxWidth="max-w-3xl">
+    <Modal isOpen onClose={() => (busy ? undefined : onClose())} title="Загрузка пользователей из файла" maxWidth="max-w-3xl">
       <div className="space-y-4 text-sm">
         <p className="text-ink-500">
-          Подходит файл из «Выгрузить CSV» (после правки в Excel) и таблица с английскими названиями. Аккаунт ищется по столбцу «Почта», а если его нет — по «ID».
+          Подходит файл из «Выгрузить Excel» (после правки в Excel), таблица CSV и таблица с английскими названиями. Аккаунт ищется по столбцу «Почта», а если его нет — по «ID».
           Меняются: Фамилия, Имя, Отчество, Год рождения, Город, Телефон. Пустая ячейка ничего не стирает. Новых пользователей загрузка не создаёт: человек регистрируется сам.
           Роль, статус и даты в файле только для чтения и игнорируются.
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <input ref={input} type="file" accept=".csv,text/csv,text/plain" onChange={pick} aria-label="Файл CSV" className="text-sm" />
+          <input ref={input} type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain" onChange={pick} aria-label="Файл Excel или CSV" className="text-sm" />
           <Button variant="secondary" loading={busy} disabled={!file} onClick={() => void run(true)}>Проверить</Button>
           <Button loading={busy} disabled={!file || !report || !report.dryRun || report.updated === 0} onClick={() => void run(false)}>Загрузить</Button>
         </div>

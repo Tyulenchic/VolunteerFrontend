@@ -391,8 +391,8 @@ export function AdminUsersPage() {
     <div className="space-y-5">
       <PageHeader title="Пользователи" description="Поиск, роли и блокировка учётных записей."
         actions={<>
-          <Button variant="secondary" size="sm" loading={exporting} onClick={() => void exportCsv()}><i className="fas fa-file-arrow-down" aria-hidden />Выгрузить CSV</Button>
-          {isSystemAdmin && <Button variant="secondary" size="sm" onClick={() => setImporting(true)}><i className="fas fa-file-arrow-up" aria-hidden />Загрузить CSV</Button>}
+          <Button variant="secondary" size="sm" loading={exporting} onClick={() => void exportCsv()}><i className="fas fa-file-arrow-down" aria-hidden />Выгрузить Excel</Button>
+          {isSystemAdmin && <Button variant="secondary" size="sm" onClick={() => setImporting(true)}><i className="fas fa-file-arrow-up" aria-hidden />Загрузить файл</Button>}
         </>} />
 
       <div className="flex flex-wrap items-center gap-3">
