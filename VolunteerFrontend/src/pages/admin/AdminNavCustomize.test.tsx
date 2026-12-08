@@ -42,7 +42,8 @@ const renderLayout = (path = "/admin") => render(
 );
 const aside = () => screen.getByLabelText("Навигация администратора");
 const menu = () => aside().querySelector("nav") as HTMLElement;
-const menuLabels = () => within(menu()).queryAllByRole("link", { hidden: true }).map(a => a.textContent?.trim());
+const menuLabels = () => within(menu()).queryAllByRole("link", { hidden: true }).filter(a => !a.closest("[data-hidden-block]")).map(a => a.textContent?.trim());
+const hiddenBlockLabels = () => Array.from(menu().querySelectorAll("[data-hidden-block] a")).map(a => a.textContent?.trim());
 const hide = (label: string) => fireEvent.click(within(aside()).getByRole("button", { name: `Скрыть из меню: ${label}` }));
 
 describe("Hiding menu sections", () => {
@@ -50,11 +51,12 @@ describe("Hiding menu sections", () => {
     renderLayout("/admin/news");
     hide("Новости");
     expect(menuLabels()).not.toContain("Новости");
+    expect(hiddenBlockLabels()).toEqual(["Новости"]);
     expect(screen.getByTestId("where").textContent).toBe("/admin/news");
     // the breadcrumb of the open page still knows the section
     expect(within(screen.getByRole("navigation", { name: "Хлебные крошки" })).getByText("Новости")).toBeTruthy();
 
-    fireEvent.click(within(aside()).getByRole("button", { name: /Скрытые разделы/ }));
+    fireEvent.click(within(aside()).getByRole("button", { name: "Найти и вернуть скрытые разделы" }));
     const panel = screen.getByRole("dialog", { name: "Скрытые разделы" });
     expect(within(panel).getByText("Новости")).toBeTruthy();
     fireEvent.click(within(panel).getByRole("link", { name: /Новости/ }));
@@ -66,7 +68,7 @@ describe("Hiding menu sections", () => {
     hide("Новости");
     hide("Аналитика");
     hide("Книжки");
-    fireEvent.click(within(aside()).getByRole("button", { name: /Скрытые разделы/ }));
+    fireEvent.click(within(aside()).getByRole("button", { name: "Найти и вернуть скрытые разделы" }));
     const panel = screen.getByRole("dialog", { name: "Скрытые разделы" });
 
     fireEvent.change(within(panel).getByLabelText("Поиск по скрытым разделам"), { target: { value: "книж" } });
@@ -77,7 +79,7 @@ describe("Hiding menu sections", () => {
     fireEvent.change(within(panel).getByLabelText("Поиск по скрытым разделам"), { target: { value: "" } });
     fireEvent.click(within(panel).getByRole("button", { name: "Вернуть все" }));
     expect(menuLabels()).toEqual(expect.arrayContaining(["Новости", "Аналитика", "Книжки"]));
-    expect(within(aside()).queryByRole("button", { name: /Скрытые разделы/ })).toBeNull();
+    expect(within(aside()).queryByRole("button", { name: "Найти и вернуть скрытые разделы" })).toBeNull();
   });
 
   it("the hidden sections survive a reload and are kept for each administrator separately", () => {
@@ -98,7 +100,7 @@ describe("Hiding menu sections", () => {
     auth.sections = ["news"];
     renderLayout();
     hide("Новости");
-    fireEvent.click(within(aside()).getByRole("button", { name: /Скрытые разделы/ }));
+    fireEvent.click(within(aside()).getByRole("button", { name: "Найти и вернуть скрытые разделы" }));
     const panel = screen.getByRole("dialog", { name: "Скрытые разделы" });
     expect(within(panel).getAllByRole("link").map(l => l.textContent)).toEqual([expect.stringContaining("Новости")]);
   });

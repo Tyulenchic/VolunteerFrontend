@@ -94,11 +94,8 @@ export function BulkBar({ selection, pageIds, list, actions, busy, extra }: {
 
       {active ? (
         <>
-          <button type="button" onClick={selection.clear} className="icon-btn !w-7 !h-7" aria-label="Отменить выделение" title="Отменить выделение (Esc)">
-            <i className="fas fa-xmark" />
-          </button>
-          <span className="text-[13.5px] font-semibold text-ink-900 tabular-nums" aria-live="polite">
-            {allMatching ? `Выбраны все: ${count}` : `Выбрано: ${count}`}
+          <span className="bulk-count tabular-nums" aria-live="polite">
+            {allMatching ? `Выбраны все: ${count}` : `${count} выбрано`}
           </span>
           {canSelectAll && (
             <button type="button" onClick={selection.selectAllMatching} className="text-[13px] font-medium text-brand-700 hover:underline">
@@ -117,13 +114,20 @@ export function BulkBar({ selection, pageIds, list, actions, busy, extra }: {
                 {a.icon && <i className={`fas ${a.icon} text-[11px]`} aria-hidden />}{a.label}
               </Button>
             ))}
+            <button type="button" onClick={selection.clear} aria-label="Отменить выделение" title="Отменить выделение (Esc)"
+              className="ml-1 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-control text-[13px] font-semibold text-ink-700 hover:text-ink-900 hover:bg-white/5">
+              <i className="fas fa-xmark" aria-hidden />Отменить
+            </button>
           </div>
         </>
       ) : (
         <>
           <span className="text-[13px] text-ink-500 tabular-nums">{total} {plural(total, NOUN)}</span>
           {extra}
-          <div className="ml-auto"><PageSizeSwitch value={list.pageSize} onChange={list.setPageSize} /></div>
+          <div className="ml-auto flex items-center gap-2">
+            <span className="hidden sm:inline text-[12px] text-ink-400">Записей на странице</span>
+            <PageSizeSwitch value={list.pageSize} onChange={list.setPageSize} />
+          </div>
         </>
       )}
     </div>

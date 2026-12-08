@@ -33,7 +33,7 @@ describe("AdminParticipationsPage: approving several at once", () => {
     await screen.findByRole("link", { name: "Ирина Петрова" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать заявку: Ирина Петрова" }));
     const bar = screen.getByRole("toolbar", { name: "Действия с выбранными" });
-    expect(within(bar).getByText("Выбрано: 1")).toBeTruthy();
+    expect(within(bar).getByText("1 выбрано")).toBeTruthy();
     fireEvent.click(within(bar).getByRole("button", { name: /Статус/ }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Одобрить" }));
     const dialog = await screen.findByRole("dialog");

@@ -49,7 +49,7 @@ describe("Bulk selection in an admin list (events)", () => {
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать: Событие 1" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать: Событие 2" }));
-    expect(within(bar()).getByText("Выбрано: 2")).toBeTruthy();
+    expect(within(bar()).getByText("2 выбрано")).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: "Выбрать: Событие 1" }).closest(".is-selected")).toBeTruthy();
 
     fireEvent.click(within(bar()).getByRole("button", { name: "Отменить выделение" }));
@@ -68,14 +68,14 @@ describe("Bulk selection in an admin list (events)", () => {
     renderPage();
     await screen.findByText("Событие 1");
     fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать все на странице" }));
-    expect(within(bar()).getByText("Выбрано: 50")).toBeTruthy();
+    expect(within(bar()).getByText("50 выбрано")).toBeTruthy();
     expect(within(bar()).getByRole("button", { name: "Выбрать все 130" })).toBeTruthy();
 
     nextPage();
     await screen.findByText("Событие 51");
-    expect(within(bar()).getByText("Выбрано: 50"));
+    expect(within(bar()).getByText("50 выбрано"));
     fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать: Событие 51" }));
-    expect(within(bar()).getByText("Выбрано: 51")).toBeTruthy();
+    expect(within(bar()).getByText("51 выбрано")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Назад/ }));
     await screen.findByText("Событие 1");

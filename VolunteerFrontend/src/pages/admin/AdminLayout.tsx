@@ -99,6 +99,7 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
   const [peek, setPeek] = useState(false);
   const [query, setQuery] = useState('');
   const [hiddenOpen, setHiddenOpen] = useState(false);
+  const [hiddenExpanded, setHiddenExpanded] = useState(true);
   const searchRef = useRef<HTMLInputElement>(null);
   const navTools = useHiddenNav(variant);
 
@@ -245,7 +246,7 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
               <div className={`relative ${railCollapsed ? 'lg:hidden' : ''}`}>
                 <i className="fas fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-[11px] text-ink-400 pointer-events-none" aria-hidden />
                 <input ref={searchRef} type="search" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={onSearchKey}
-                  placeholder="Поиск по разделам" aria-label="Поиск по разделам" aria-controls="admin-nav-list"
+                  placeholder="Найти раздел…" aria-label="Поиск по разделам" aria-controls="admin-nav-list"
                   className="nav-search w-full h-9 pl-8 pr-12 text-[13px]" />
                 {!query && <kbd className="hidden lg:block absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-ink-400 border border-line rounded px-1 leading-4 pointer-events-none">Ctrl K</kbd>}
               </div>
@@ -302,15 +303,50 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
                   </div>
                 </div>
               ))}
+              {/* Скрытые разделы — отдельным блоком в конце меню: быстро открыть или вернуть. */}
+              {!searching && hiddenItems.length > 0 && (
+                <div data-hidden-block className={`mt-5 pt-3 border-t border-line ${labelCls}`}>
+                  <div className="flex items-center gap-1 pl-3 pr-1 mb-1">
+                    <button type="button" onClick={() => setHiddenExpanded(v => !v)} aria-expanded={hiddenExpanded}
+                      className="flex flex-1 min-w-0 items-center gap-2 h-8 text-left text-[13px] font-semibold text-ink-900">
+                      Скрытые разделы
+                      <span className="min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-semibold leading-5 text-center bg-white/10 text-ink-500 tabular-nums">{hiddenItems.length}</span>
+                      <i className={`fas fa-chevron-down text-[9px] text-ink-400 transition-transform ${hiddenExpanded ? '' : '-rotate-90'}`} aria-hidden />
+                    </button>
+                    <button type="button" onClick={() => setHiddenOpen(true)} className="icon-btn !w-7 !h-7" aria-haspopup="dialog"
+                      aria-label="Найти и вернуть скрытые разделы" title="Найти и вернуть скрытые разделы">
+                      <i className="fas fa-sliders text-[11px]" />
+                    </button>
+                  </div>
+                  {hiddenExpanded && (
+                    <div className="space-y-0.5">
+                      {hiddenItems.map(item => (
+                        <div key={item.to} className="relative group/item">
+                          <NavLink to={item.to} end={item.to === home} className={linkCls}>
+                            <i className={`fas ${item.icon} w-4 text-center text-[13px] opacity-70`} />
+                            <span className="flex-1 truncate">{item.label}</span>
+                            <i className="fas fa-chevron-right text-[10px] text-ink-400" aria-hidden />
+                          </NavLink>
+                          <button type="button" onClick={() => navTools.restore(item.to)} className="nav-item-tool is-reveal"
+                            aria-label={`Вернуть в меню: ${item.label}`} title="Вернуть в меню">
+                            <i className="fas fa-eye" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               {!searching && shownNav.length === 0 && (
                 <p className={`px-3 py-6 text-[13px] text-ink-500 text-center ${labelCls}`}>Все разделы скрыты. Верните нужные в «Скрытых разделах».</p>
               )}
             </nav>
 
             <div className="p-2.5 border-t border-line space-y-1">
-              {hiddenItems.length > 0 && (
+              {/* В свёрнутом меню блока нет — вместо него значок с числом, открывает панель. */}
+              {hiddenItems.length > 0 && railCollapsed && (
                 <button type="button" onClick={() => setHiddenOpen(true)} title="Скрытые разделы" aria-haspopup="dialog" aria-expanded={hiddenOpen}
-                  className={`relative flex w-full items-center gap-3 h-9 px-3 rounded-control text-[13px] text-ink-500 hover:bg-white/5 hover:text-ink-900 ${railCollapsed ? 'lg:justify-center lg:px-0' : ''}`}>
+                  className="relative hidden lg:flex w-full items-center gap-3 h-9 px-3 rounded-control text-[13px] text-ink-500 hover:bg-white/5 hover:text-ink-900 lg:justify-center lg:px-0">
                   <i className="fas fa-eye-slash w-4 text-center text-[12px]" />
                   <span className={labelCls}>Скрытые разделы</span>
                   <span className={`ml-auto min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-semibold leading-5 text-center bg-white/10 text-ink-500 ${railCollapsed ? 'lg:absolute lg:top-0 lg:right-1 lg:h-4 lg:min-w-[16px] lg:leading-4 lg:text-[10px]' : ''}`}>{hiddenItems.length}</span>
