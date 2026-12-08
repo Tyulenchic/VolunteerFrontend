@@ -21,6 +21,48 @@ export interface DbTablePage {
 export interface DbAccessChallenge { challengeId: string; maskedEmail: string; expiresAt: string }
 export interface DbTableQuery { skip?: number; take?: number; search?: string; sort?: string; desc?: boolean }
 
+export type ImportMode = 'update' | 'create' | 'both';
+export type UserField = 'id' | 'email' | 'lastName' | 'firstName' | 'middleName' | 'birthYear' | 'city' | 'phone' | 'role' | 'status' | 'emailConfirmed' | 'registeredAt' | 'lastLoginAt';
+export interface UsersExportQuery {
+  format: 'csv' | 'xlsx' | 'json';
+  status: 'all' | 'active' | 'blocked';
+  roles: string[];
+  emailConfirmed: 'any' | 'true' | 'false';
+  fields: UserField[];
+}
+export interface ImportLine { line: number; reason: string }
+export interface ImportChange { line: number; field: string; from: string; to: string }
+export interface ImportFix extends ImportChange { kind: string }
+export interface UsersImportReport {
+  dryRun: boolean;
+  mode: ImportMode;
+  format: 'csv' | 'xlsx' | 'json';
+  checkToken: string;
+  /** Файл не разобран целиком: причина. */
+  fatal: string | null;
+  lines: number;
+  toCreate: number;
+  toUpdate: number;
+  unchanged: number;
+  skipped: ImportLine[];
+  conflicts: ImportLine[];
+  errors: ImportLine[];
+  changes: ImportChange[];
+  changesTotal: number;
+  creates: { line: number; email: string; name: string }[];
+  fixes: ImportFix[];
+  fixesTotal: number;
+  fixSummary: { kind: string; label: string; count: number; lines: number[] }[];
+  notes: string[];
+}
+export interface UsersImportResult extends UsersImportReport {
+  created: number;
+  updated: number;
+  /** Значения до импорта: загрузка этого JSON в режиме «Обновить» возвращает их. */
+  backup: { format: string; version: number; note: string; users: Record<string, unknown>[] };
+}
+export interface IntegrityCheck { key: string; title: string; severity: 'error' | 'warning' | 'ok'; count: number; examples: string[]; hint: string }
+
 /**
  * Ключ доступа к базе хранится только в памяти вкладки: не в localStorage/sessionStorage и не в cookie,
  * поэтому не переживает перезагрузку страницы и не виден другим вкладкам. Проверяет его только сервер —
@@ -94,6 +136,41 @@ export const databaseApi = {
   /** Все таблицы базы: у каждой свой CSV, всё в одном ZIP. */
   exportAllTables(): Promise<void> {
     return downloadFile(`${API_BASE}/export-all`, {}, 'database.zip', accessHeaders());
+  },
+
+  /** Выгрузка пользователей для хранения и повторного импорта: без паролей, хешей и токенов; ID и почта всегда в файле. */
+  exportUsers(q: UsersExportQuery): Promise<void> {
+    const params: Record<string, string> = { format: q.format, status: q.status };
+    if (q.roles.length) params.roles = q.roles.join(',');
+    if (q.emailConfirmed !== 'any') params.emailConfirmed = q.emailConfirmed;
+    if (q.fields.length) params.fields = q.fields.join(',');
+    return downloadFile(`${API_BASE}/users/export`, params, `users.${q.format}`, accessHeaders());
+  },
+
+  /** Проверка файла без записи: отчёт и ключ проверки (checkToken) для записи этого же файла. */
+  async checkUsersImport(file: File, mode: ImportMode): Promise<UsersImportReport> {
+    const body = new FormData();
+    body.append('file', file);
+    body.append('mode', mode);
+    const res = await apiClient.post<UsersImportReport>(`${API_BASE}/users/import/check`, body, { headers: { ...accessHeaders(), 'Content-Type': 'multipart/form-data' }, timeout: 180_000 });
+    return res.data;
+  },
+
+  /** Запись проверенного файла одной транзакцией. */
+  async runUsersImport(file: File, mode: ImportMode, checkToken: string, acceptErrors: boolean, consentConfirmed: boolean): Promise<UsersImportResult> {
+    const body = new FormData();
+    body.append('file', file);
+    body.append('mode', mode);
+    body.append('checkToken', checkToken);
+    body.append('acceptErrors', String(acceptErrors));
+    body.append('consentConfirmed', String(consentConfirmed));
+    const res = await apiClient.post<UsersImportResult>(`${API_BASE}/users/import`, body, { headers: { ...accessHeaders(), 'Content-Type': 'multipart/form-data' }, timeout: 180_000 });
+    return res.data;
+  },
+
+  async integrity(): Promise<IntegrityCheck[]> {
+    const res = await apiClient.get<{ checks: IntegrityCheck[] }>(`${API_BASE}/integrity`, { headers: accessHeaders() });
+    return res.data.checks;
   },
 
   /** csv — вся таблица целиком (до 100 000 строк), остальные форматы — до 5000 строк. */

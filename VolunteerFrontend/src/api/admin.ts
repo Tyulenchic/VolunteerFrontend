@@ -22,23 +22,6 @@ import { downloadFile, type DossierFormat } from '../utils/downloadFile';
 
 const API_BASE = '/api/admin';
 
-export interface UsersImportLine { line: number; reason: string }
-export interface UsersImportChange { line: number; field: string; from: string; to: string }
-export interface UsersImportReport {
-  dryRun: boolean;
-  lines: number;
-  updated: number;
-  unchanged: number;
-  skipped: UsersImportLine[];
-  conflicts: UsersImportLine[];
-  errors: UsersImportLine[];
-  /** Исправления формата (регистр букв, телефон, год из даты). */
-  fixes: UsersImportChange[];
-  /** Что изменится в профилях: первые 300; всего — changesTotal. */
-  changes: UsersImportChange[];
-  changesTotal: number;
-  notes: string[];
-}
 
 export interface ParticipationActionDto {
   comment?: string | null;
@@ -80,27 +63,6 @@ export const adminApi = {
         { params: { skip, take, search, role, isActive, emailConfirmed, sort, order } }
     );
     return { Items: res.data.items, Total: res.data.total };
-  },
-
-  /** Файл Excel со всеми пользователями по тем же фильтрам, что и список (не только страница на экране). */
-  exportUsersCsv(filters: { search?: string; role?: string; isActive?: boolean; emailConfirmed?: boolean; sort?: string; order?: 'asc' | 'desc' }): Promise<void> {
-    const params: Record<string, string> = { format: 'xlsx' };
-    if (filters.search) params.search = filters.search;
-    if (filters.role) params.role = filters.role;
-    if (filters.isActive !== undefined) params.isActive = String(filters.isActive);
-    if (filters.emailConfirmed !== undefined) params.emailConfirmed = String(filters.emailConfirmed);
-    if (filters.sort) params.sort = filters.sort;
-    if (filters.order) params.order = filters.order;
-    return downloadFile(`${API_BASE}/users/export`, params, 'users.xlsx');
-  },
-
-  /** Проверка файла без записи (dryRun) или загрузка в профили существующих аккаунтов; только системный администратор. */
-  async importUsersCsv(file: File, dryRun: boolean): Promise<UsersImportReport> {
-    const body = new FormData();
-    body.append('file', file);
-    body.append('dryRun', String(dryRun));
-    const { data } = await apiClient.post<UsersImportReport>(`${API_BASE}/users/import`, body, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120_000 });
-    return data;
   },
 
   async getUserDetail(userId: string) {

@@ -8,10 +8,14 @@ import { Card } from '../../components/ui/Card';
 import { Field, SearchInput, Select } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Pagination } from '../../components/ui/Pagination';
+import { Segmented } from '../../components/ui/Segmented';
 import { EmptyState, ErrorState } from '../../components/ui/PageStates';
 import { ListSkeleton } from '../../components/ui/Skeleton';
 import { DOSSIER_FORMATS, type DossierFormat } from '../../utils/downloadFile';
 import { mapApiError } from '../../utils/apiError';
+import { ExportSection } from './database/ExportSection';
+import { ImportSection } from './database/ImportSection';
+import { IntegritySection } from './database/IntegritySection';
 
 const TAKE = 50;
 
@@ -55,7 +59,7 @@ export function AdminDatabasePage() {
     <div className="space-y-5">
       <PageHeader
         title="База данных"
-        description="Таблицы подключённой базы только для чтения. Секретные поля (пароли, токены, тексты писем со ссылками) скрыты."
+        description="Все операции с данными: просмотр таблиц, импорт и экспорт пользователей, проверка целостности. Секретные поля (пароли, токены, тексты писем со ссылками) скрыты."
         actions={expiresAt ? (
           <div className="flex items-center gap-3">
             <span className="meta"><i className="fas fa-lock-open mr-1.5" aria-hidden />Доступ до {fmtTime(expiresAt)}</span>
@@ -70,9 +74,9 @@ export function AdminDatabasePage() {
         </p>
       )}
       {checkDisabled
-        ? <DatabaseBrowser onAccessLost={() => notify('Сервер отказал в доступе к базе.', 'error')} />
+        ? <DatabaseWorkspace onAccessLost={() => notify('Сервер отказал в доступе к базе.', 'error')} />
         : expiresAt && user
-        ? <DatabaseBrowser onAccessLost={lockAgain} />
+        ? <DatabaseWorkspace onAccessLost={lockAgain} />
         : checkDisabled === null
         ? <ListSkeleton />
         : <AccessGate userId={user?.id ?? ''} onGranted={() => setExpiresAt(dbAccess.expiresAt(user?.id))} />}
@@ -159,6 +163,31 @@ function AccessGate({ userId, onGranted }: { userId: string; onGranted: () => vo
         </form>
       )}
     </Card>
+  );
+}
+
+// ─── Управление БД ───────────────────────────────────────────────────────────
+
+type Tab = 'tables' | 'import' | 'export' | 'integrity';
+
+const TABS: { value: Tab; label: string; icon: string }[] = [
+  { value: 'tables', label: 'Таблицы', icon: 'fa-table' },
+  { value: 'import', label: 'Импорт данных', icon: 'fa-file-arrow-up' },
+  { value: 'export', label: 'Экспорт данных', icon: 'fa-file-arrow-down' },
+  { value: 'integrity', label: 'Проверка целостности', icon: 'fa-shield-halved' },
+];
+
+/** Разделы «Управления БД». Все они открываются только с тем же ключом доступа (пароль + код из письма). */
+function DatabaseWorkspace({ onAccessLost }: { onAccessLost: () => void }) {
+  const [tab, setTab] = useState<Tab>('tables');
+  return (
+    <div className="space-y-4">
+      <Segmented label="Управление БД" value={tab} onChange={setTab} options={TABS} />
+      {tab === 'tables' && <DatabaseBrowser onAccessLost={onAccessLost} />}
+      {tab === 'import' && <ImportSection onAccessLost={onAccessLost} />}
+      {tab === 'export' && <ExportSection onAccessLost={onAccessLost} />}
+      {tab === 'integrity' && <IntegritySection onAccessLost={onAccessLost} />}
+    </div>
   );
 }
 
