@@ -63,4 +63,29 @@ describe("useSelection", () => {
     expect(result.current.count).toBe(0);
     expect(result.current.isSelected("a")).toBe(false);
   });
+
+  it("selection mode is its own state: off by default, «Отменить» clears and switches it off", () => {
+    const { result } = setup();
+    expect(result.current.isSelectionMode).toBe(false);
+    act(() => result.current.enterSelectionMode());
+    expect(result.current.isSelectionMode).toBe(true);
+    expect(result.current.count).toBe(0);
+    act(() => result.current.toggle("a"));
+    act(() => result.current.clear());
+    expect(result.current.isSelectionMode).toBe(true); // «Снять выделение» keeps the mode
+    act(() => result.current.toggle("b"));
+    act(() => result.current.exitSelectionMode());
+    expect(result.current.isSelectionMode).toBe(false);
+    expect(result.current.count).toBe(0);
+    expect(result.current.isSelected("b")).toBe(false);
+  });
+
+  it("a filter change empties the selection but leaves the mode on", () => {
+    const { result, rerender } = setup();
+    act(() => result.current.enterSelectionMode());
+    act(() => result.current.togglePage(page1));
+    rerender({ f: "status=Draft", t: 5 });
+    expect(result.current.count).toBe(0);
+    expect(result.current.isSelectionMode).toBe(true);
+  });
 });

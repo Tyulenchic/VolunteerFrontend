@@ -11,7 +11,7 @@ import { Card } from '../../components/ui/Card';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { SearchInput } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
-import { BulkBar, ListFooter, SelectBox, Spacer, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
+import { BulkBar, ListFooter, RowSelect, Spacer, allows, selectedOf, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
 import { EmptyState, ErrorState } from '../../components/ui/PageStates';
 import { ListSkeleton } from '../../components/ui/Skeleton';
 import { StatusBadge } from '../../components/ui/StatusBadge';
@@ -46,9 +46,10 @@ export function AdminOrganizationsPage() {
   const [organizersOf, setOrganizersOf] = useState<OrganizationListItem | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  const sel = selectedOf(selection, list, o => o.id);
   const bulkActions: BulkAction[] = [
-    { key: 'activate', group: 'status', label: 'Восстановить из архива', icon: 'fa-box-open', onRun: () => bulk.run({ action: 'activate', title: 'Восстановить организации?', message: 'Страницы снова станут видны посетителям.', confirmLabel: 'Восстановить', doneLabel: 'Восстановлено' }) },
-    { key: 'archive', label: 'В архив', icon: 'fa-box-archive', danger: true, onRun: () => bulk.run({ action: 'archive', title: 'Архивировать организации?', message: 'Страницы исчезнут для посетителей, новые заявки и мероприятия станут недоступны. Данные сохранятся, восстановить можно здесь же.', confirmLabel: 'Архивировать', danger: true, doneLabel: 'В архиве' }) },
+    { key: 'activate', group: 'status', label: 'Восстановить из архива', icon: 'fa-box-open', hidden: !allows(sel, o => !o.isActive), onRun: () => bulk.run({ action: 'activate', title: 'Восстановить организации?', message: 'Страницы снова станут видны посетителям.', confirmLabel: 'Восстановить', doneLabel: 'Восстановлено' }) },
+    { key: 'archive', label: 'В архив', icon: 'fa-box-archive', danger: true, hidden: !allows(sel, o => o.isActive), onRun: () => bulk.run({ action: 'archive', title: 'Архивировать организации?', message: 'Страницы исчезнут для посетителей, новые заявки и мероприятия станут недоступны. Данные сохранятся, восстановить можно здесь же.', confirmLabel: 'Архивировать', danger: true, doneLabel: 'В архиве' }) },
   ];
 
   const edit = async (o: OrganizationListItem) => {
@@ -84,7 +85,7 @@ export function AdminOrganizationsPage() {
               <Spacer height={windowed.padTop} />
               {items.slice(windowed.start, windowed.end).map(o => (
                 <li key={o.id} className={`flex flex-wrap items-center gap-4 px-5 py-4 ${selectedRowCls(selection.isSelected(o.id))}`}>
-                  <SelectBox checked={selection.isSelected(o.id)} onChange={() => selection.toggle(o.id)} label={`Выбрать: ${o.shortName || o.name}`} />
+                  <RowSelect selection={selection} id={o.id} label={o.shortName || o.name} />
                   <div className="w-12 h-12 shrink-0 rounded-xl overflow-hidden border border-line bg-surface-3 flex items-center justify-center">
                     {o.logoThumbnailUrl ? <CroppedImage src={o.logoThumbnailUrl} crop={o.logoCrop} aspect={1} className="w-full !rounded-none" /> : <i className="fas fa-hands-helping text-ink-400" aria-hidden />}
                   </div>

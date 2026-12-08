@@ -10,6 +10,12 @@ import { useCallback, useMemo, useState } from 'react';
  *   а отмеченные записи могли бы уйти из вида — действовать над невидимыми выбранными записями опасно.
  */
 export interface Selection {
+  /** Режим выбора включён кнопкой «Выбрать». Хранится отдельно от выбранных id. */
+  isSelectionMode: boolean;
+  /** Включить режим выбора (галочки и панель действий). */
+  enterSelectionMode: () => void;
+  /** Выйти из режима: выбранное сбрасывается, галочки и панель скрываются. */
+  exitSelectionMode: () => void;
   /** Сколько записей выбрано (для режима «все результаты» — с учётом total и исключений). */
   count: number;
   /** Выбраны все результаты фильтра. */
@@ -33,6 +39,8 @@ const fresh = (key: string): State => ({ key, ids: new Set(), all: false, exclud
 
 export function useSelection(filterKey: string, total: number): Selection {
   const [raw, setRaw] = useState<State>(() => fresh(filterKey));
+  // Режим выбора — отдельное состояние: смена фильтра очищает выбранное, но не выключает режим.
+  const [isSelectionMode, setSelectionMode] = useState(false);
   // Производное состояние вместо эффекта: смена фильтра сразу даёт пустое выделение, без лишнего кадра.
   const state = raw.key === filterKey ? raw : fresh(filterKey);
   const update = useCallback((fn: (s: State) => State) => setRaw(prev => fn(prev.key === filterKey ? prev : fresh(filterKey))), [filterKey]);
@@ -71,14 +79,17 @@ export function useSelection(filterKey: string, total: number): Selection {
 
   const selectAllMatching = useCallback(() => update(s => ({ ...s, ids: new Set(), all: true, excluded: new Set() })), [update]);
   const clear = useCallback(() => setRaw(fresh(filterKey)), [filterKey]);
+  const enterSelectionMode = useCallback(() => setSelectionMode(true), []);
+  const exitSelectionMode = useCallback(() => { setRaw(fresh(filterKey)); setSelectionMode(false); }, [filterKey]);
 
   const count = state.all ? Math.max(0, total - state.excluded.size) : state.ids.size;
   return useMemo(() => ({
+    isSelectionMode, enterSelectionMode, exitSelectionMode,
     count,
     allMatching: state.all,
     active: count > 0,
     isSelected, toggle, pageState, togglePage, selectAllMatching, clear,
     ids: state.all ? [] : [...state.ids],
     excluded: [...state.excluded],
-  }), [count, state, isSelected, toggle, pageState, togglePage, selectAllMatching, clear]);
+  }), [isSelectionMode, enterSelectionMode, exitSelectionMode, count, state, isSelected, toggle, pageState, togglePage, selectAllMatching, clear]);
 }

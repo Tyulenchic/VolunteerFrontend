@@ -22,7 +22,7 @@ const NOUN: [string, string, string] = ['запись', 'записи', 'зап�
 
 /**
  * Запуск массового действия: подтверждение с числом записей, сбор id (для «всех результатов» — с сервера, без
- * снятых вручную), отправка порциями, итог с пропущенными и их причиной, сброс выделения и обновление списка.
+ * снятых вручную), отправка порциями, итог с пропущенными и их причиной, выход из режима выбора и обновление списка.
  */
 export function useBulkAction(list: BulkList, selection: Selection, source: { fetchAllIds: () => Promise<string[]>; reload: () => void }) {
   const confirm = useConfirm();
@@ -49,7 +49,7 @@ export function useBulkAction(list: BulkList, selection: Selection, source: { fe
         const why = res.reasons[0] ? ` Например: ${plainReason(res.reasons[0].reason)}` : '';
         notify(`Готово: ${res.done}, пропущено: ${res.skipped} — к ним это действие не подходит.${why}`, res.done > 0 ? 'info' : 'error');
       }
-      selection.clear();
+      selection.exitSelectionMode();
     } catch (e) {
       console.error('Bulk action failed:', e);
       notify(e instanceof Error && !('isAxiosError' in e) ? e.message : adminErrorMessage(e, 'Не удалось выполнить действие'), 'error');

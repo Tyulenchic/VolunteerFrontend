@@ -31,8 +31,10 @@ describe("AdminParticipationsPage: approving several at once", () => {
     renderPage();
 
     await screen.findByRole("link", { name: "Ирина Петрова" });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать заявку: Ирина Петрова" }));
-    const bar = screen.getByRole("toolbar", { name: "Действия с выбранными" });
+    expect(screen.queryByRole("checkbox", { name: "Выбрать: заявка Ирина Петрова" })).toBeNull();
+    fireEvent.click(within(screen.getByRole("toolbar", { name: "Список" })).getByRole("button", { name: /Выбрать/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать: заявка Ирина Петрова" }));
+    const bar = screen.getByRole("toolbar", { name: "Режим выбора" });
     expect(within(bar).getByText("1 выбрано")).toBeTruthy();
     fireEvent.click(within(bar).getByRole("button", { name: /Статус/ }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Одобрить" }));
@@ -65,5 +67,20 @@ describe("AdminParticipationsPage: volunteer profile", () => {
     const profile = within(dialog).getByRole("link", { name: /Открыть профиль волонтёра/ });
     expect(profile.getAttribute("href")).toBe(`/users/${USER}`);
     expect(profile.getAttribute("target")).toBe("_blank");
+  });
+
+  it("does not let a withdrawn application be selected: there is nothing to do with it", async () => {
+    vi.spyOn(adminApi, "getParticipations").mockResolvedValue({ Items: [
+      application, { ...application, id: "p2", userName: "Олег Сидоров", status: "Withdrawn" },
+    ], Total: 2 } as never);
+    render(<NotificationProvider><ConfirmProvider><MemoryRouter><AdminParticipationsPage /></MemoryRouter></ConfirmProvider></NotificationProvider>);
+    await screen.findByRole("link", { name: "Олег Сидоров" });
+    fireEvent.click(within(screen.getByRole("toolbar", { name: "Список" })).getByRole("button", { name: /Выбрать/ }));
+    const locked = screen.getByRole("checkbox", { name: "Нельзя выбрать: заявка Олег Сидоров" }) as HTMLInputElement;
+    expect(locked.disabled).toBe(true);
+    const bar = screen.getByRole("toolbar", { name: "Режим выбора" });
+    fireEvent.click(within(bar).getByRole("button", { name: "Выбрать все" }));
+    expect(within(bar).getByText("1 выбрано")).toBeTruthy();
+    expect(locked.checked).toBe(false);
   });
 });

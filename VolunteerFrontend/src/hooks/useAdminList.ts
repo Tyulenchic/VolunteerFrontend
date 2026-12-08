@@ -113,6 +113,14 @@ export function useAdminList<T>({ listKey, filterKey, fetchPage, getId }: Option
     }
   }, [hasMore, loadingMore, loading, items.length, begin, getId, listKey]);
 
+  // Все записи, что уже приходили с сервера (по id): чтобы понимать статусы выбранных и на других страницах.
+  const [known, setKnown] = useState<Map<string, T>>(() => new Map());
+  const [seenItems, setSeenItems] = useState(items);
+  if (seenItems !== items) {
+    setSeenItems(items);
+    setKnown(prev => { const m = new Map(prev); items.forEach(i => m.set(getId(i), i)); return m; });
+  }
+
   const reload = useCallback(() => { keepLoaded.current = true; setToken(t => t + 1); }, []);
   const setPageSize = useCallback((v: PageSize) => setPageSizePref(v), [setPageSizePref]);
 
@@ -133,7 +141,7 @@ export function useAdminList<T>({ listKey, filterKey, fetchPage, getId }: Option
     return [...new Set(ids)];
   }, [getId]);
 
-  return { items, setItems, total, loading, loadingMore, failed, reload, skip, setSkip, take, pageSize, setPageSize, all, hasMore, capped, loadMore, fetchAllIds };
+  return { items, setItems, known, total, loading, loadingMore, failed, reload, skip, setSkip, take, pageSize, setPageSize, all, hasMore, capped, loadMore, fetchAllIds };
 }
 
 export type AdminList<T> = ReturnType<typeof useAdminList<T>>;

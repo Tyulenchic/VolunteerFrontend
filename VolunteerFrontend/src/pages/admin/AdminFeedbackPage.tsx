@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { PageHeader } from '../../components/ui/PageHeader';
-import { BulkBar, ListFooter, SelectBox, Spacer, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
+import { BulkBar, ListFooter, RowSelect, Spacer, allows, selectedOf, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
 import { EmptyState, ErrorState } from '../../components/ui/PageStates';
 import { Segmented } from '../../components/ui/Segmented';
 import { ListSkeleton } from '../../components/ui/Skeleton';
@@ -35,8 +35,9 @@ export function AdminFeedbackPage() {
   const openId = params.get('open');
 
   const [filter, setFilter] = useState<Filter>(openId ? 'all' : 'unread');
+  const filterKey = `${filter}|${openId ?? ''}`;
   const list = useAdminList<FeedbackItem>({
-    listKey: 'feedback', filterKey: `${filter}|${openId ?? ''}`, getId: f => f.id,
+    listKey: 'feedback', filterKey, getId: f => f.id,
     fetchPage: async (skip, take) => {
       const page = await feedbackApi.list(skip, take, filter === 'unread' ? false : undefined);
       let rows = page.items;
@@ -49,7 +50,7 @@ export function AdminFeedbackPage() {
   });
   const { items, loading, failed, reload } = list;
   const load = async () => reload();
-  const selection = useSelection(filter, list.total);
+  const selection = useSelection(filterKey, list.total);
   const bulk = useBulkAction('feedback', selection, list);
   const [windowRef, windowed] = useWindowedRows<HTMLUListElement>(items.length, { enabled: list.all, estimate: 96 });
   const [expanded, setExpanded] = useState<string | null>(openId);
@@ -105,8 +106,9 @@ export function AdminFeedbackPage() {
     finally { setBusy(null); }
   };
 
+  const sel = selectedOf(selection, list, f => f.id);
   const bulkActions: BulkAction[] = [
-    { key: 'read', label: 'Прочитано', icon: 'fa-check-double', onRun: () => void bulk.run({ action: 'read', title: 'Отметить прочитанными?', message: 'Выбранные обращения будут отмечены прочитанными.', confirmLabel: 'Отметить', doneLabel: 'Отмечено прочитанными' }).then(announceFeedbackRead) },
+    { key: 'read', label: 'Прочитано', icon: 'fa-check-double', hidden: !allows(sel, f => !f.isRead), onRun: () => void bulk.run({ action: 'read', title: 'Отметить прочитанными?', message: 'Выбранные обращения будут отмечены прочитанными.', confirmLabel: 'Отметить', doneLabel: 'Отмечено прочитанными' }).then(announceFeedbackRead) },
     { key: 'delete', label: 'Удалить', icon: 'fa-trash', danger: true, onRun: () => void bulk.run({ action: 'delete', title: 'Удалить обращения?', message: 'Обращения будут удалены без возможности восстановления.', confirmLabel: 'Удалить', danger: true, doneLabel: 'Удалено' }).then(announceFeedbackRead) },
   ];
 
@@ -131,7 +133,7 @@ export function AdminFeedbackPage() {
                 const selected = selection.isSelected(item.id);
                 return (
                   <li key={item.id} id={`feedback-${item.id}`} className={`flex items-start gap-3 px-5 py-4 ${open ? 'bg-surface-3/40' : ''} ${selectedRowCls(selected)}`}>
-                    <SelectBox checked={selected} onChange={() => selection.toggle(item.id)} label={`Выбрать обращение: ${item.name}`} className="mt-1.5" />
+                    <RowSelect selection={selection} id={item.id} label={`обращение ${item.name}`} className="mt-1.5" />
                     <div className="min-w-0 flex-1">
                     <button type="button" onClick={() => toggle(item)} className="w-full text-left flex items-start gap-3" aria-expanded={open}>
                       <span className={`mt-1.5 w-2.5 h-2.5 rounded-full shrink-0 ${item.isRead ? 'bg-transparent' : 'bg-[#3B82F6] shadow-[0_0_0_3px_rgba(59,130,246,.25)]'}`} aria-hidden />

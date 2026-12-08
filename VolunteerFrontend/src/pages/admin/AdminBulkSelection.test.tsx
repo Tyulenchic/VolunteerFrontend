@@ -41,53 +41,134 @@ const bar = () => screen.getByRole("toolbar");
 const sizes = () => screen.getByRole("group", { name: "Показывать по" });
 const nextPage = () => fireEvent.click(screen.getByRole("button", { name: /Далее/ }));
 
-describe("Bulk selection in an admin list (events)", () => {
-  it("shows the actions panel with the counter only after something is selected, and cancel brings the normal list back", async () => {
+const enter = () => fireEvent.click(within(bar()).getByRole("button", { name: /Выбрать/ }));
+const modeBar = () => screen.getByRole("toolbar", { name: "Режим выбора" });
+const rowBox = (title: string) => screen.queryByRole("checkbox", { name: `Выбрать: ${title}` });
+
+describe("Selection mode in an admin list (events)", () => {
+  it("normal mode has no checkboxes, no counter and no bulk actions, only «Выбрать» and 50 / 100 / Все", async () => {
     renderPage();
     await screen.findByText("Событие 1");
-    expect(screen.queryByRole("toolbar", { name: "Действия с выбранными" })).toBeNull();
-
-    fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать: Событие 1" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать: Событие 2" }));
-    expect(within(bar()).getByText("2 выбрано")).toBeTruthy();
-    expect(screen.getByRole("checkbox", { name: "Выбрать: Событие 1" }).closest(".is-selected")).toBeTruthy();
-
-    fireEvent.click(within(bar()).getByRole("button", { name: "Отменить выделение" }));
-    expect(screen.queryByRole("toolbar", { name: "Действия с выбранными" })).toBeNull();
-    expect(screen.getByRole("checkbox", { name: "Выбрать: Событие 1" }).closest(".is-selected")).toBeNull();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(screen.queryByRole("toolbar", { name: "Режим выбора" })).toBeNull();
+    expect(within(bar()).queryByText(/выбрано/)).toBeNull();
+    expect(within(bar()).queryByRole("button", { name: /Удалить/ })).toBeNull();
+    expect(within(bar()).getByRole("button", { name: /Выбрать/ })).toBeTruthy();
+    expect(sizes()).toBeTruthy();
+    // individual actions stay
+    expect(screen.getAllByRole("button", { name: /Действия: Событие 1/ }).length).toBeGreaterThan(0);
   });
 
-  it("Esc also cancels the selection", async () => {
+  it("«Выбрать» turns the mode on: checkboxes, counter, «Выбрать все»; 50 / 100 / Все is still there", async () => {
     renderPage();
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Выбрать: Событие 3" }));
+    await screen.findByText("Событие 1");
+    enter();
+    expect(modeBar()).toBeTruthy();
+    expect(rowBox("Событие 1")).toBeTruthy();
+    expect(within(modeBar()).getByText("0 выбрано")).toBeTruthy();
+    expect(within(modeBar()).getByRole("button", { name: "Выбрать все" })).toBeTruthy();
+    expect(within(modeBar()).queryByRole("button", { name: /Удалить/ })).toBeNull();
+    expect(sizes()).toBeTruthy();
+
+    fireEvent.click(rowBox("Событие 1")!);
+    fireEvent.click(rowBox("Событие 2")!);
+    expect(within(modeBar()).getByText("2 выбрано")).toBeTruthy();
+    expect(rowBox("Событие 1")!.closest(".is-selected")).toBeTruthy();
+
+    fireEvent.click(within(modeBar()).getByRole("button", { name: "Снять выделение" }));
+    expect(within(modeBar()).getByText("0 выбрано")).toBeTruthy();
+    expect(rowBox("Событие 1")).toBeTruthy(); // still in the mode
+  });
+
+  it("«Отменить» clears the selection, hides the checkboxes and the panel; re-entering starts empty", async () => {
+    renderPage();
+    await screen.findByText("Событие 1");
+    enter();
+    fireEvent.click(rowBox("Событие 1")!);
+    fireEvent.click(within(modeBar()).getByRole("button", { name: "Выйти из режима выбора" }));
+    expect(screen.queryByRole("toolbar", { name: "Режим выбора" })).toBeNull();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+
+    enter();
+    expect(within(modeBar()).getByText("0 выбрано")).toBeTruthy();
+    expect((rowBox("Событие 1") as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("Esc leaves the mode as well", async () => {
+    renderPage();
+    await screen.findByText("Событие 1");
+    enter();
+    fireEvent.click(rowBox("Событие 3")!);
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("toolbar", { name: "Действия с выбранными" })).toBeNull();
+    expect(screen.queryByRole("toolbar", { name: "Режим выбора" })).toBeNull();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   });
 
   it("keeps the selection across pages and tells the page from all results", async () => {
     renderPage();
     await screen.findByText("Событие 1");
-    fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать все на странице" }));
-    expect(within(bar()).getByText("50 выбрано")).toBeTruthy();
-    expect(within(bar()).getByRole("button", { name: "Выбрать все 130" })).toBeTruthy();
+    enter();
+    fireEvent.click(within(modeBar()).getByRole("button", { name: "Выбрать все" }));
+    expect(within(modeBar()).getByText("50 выбрано")).toBeTruthy();
+    expect(within(modeBar()).getByRole("button", { name: "Выбрать все 130" })).toBeTruthy();
 
     nextPage();
     await screen.findByText("Событие 51");
-    expect(within(bar()).getByText("50 выбрано"));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать: Событие 51" }));
-    expect(within(bar()).getByText("51 выбрано")).toBeTruthy();
+    expect(within(modeBar()).getByText("50 выбрано"));
+    fireEvent.click(rowBox("Событие 51")!);
+    expect(within(modeBar()).getByText("51 выбрано")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Назад/ }));
     await screen.findByText("Событие 1");
-    expect((screen.getByRole("checkbox", { name: "Выбрать: Событие 1" }) as HTMLInputElement).checked).toBe(true);
+    expect((rowBox("Событие 1") as HTMLInputElement).checked).toBe(true);
   });
 
-  it("deletes only the selected events after a confirmation", async () => {
+  it("a filter change clears the selection (nothing hidden stays selected) but keeps the mode", async () => {
+    renderPage();
+    await screen.findByText("Событие 1");
+    enter();
+    fireEvent.click(rowBox("Событие 1")!);
+    fireEvent.click(within(screen.getByRole("group", { name: "Статус" })).getByRole("button", { name: "Черновики" }));
+    await waitFor(() => expect(getEvents).toHaveBeenLastCalledWith(0, 50, undefined, "Draft"));
+    expect(within(modeBar()).getByText("0 выбрано")).toBeTruthy();
+    expect((rowBox("Событие 1") as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("shows only the actions allowed for the statuses of the selected events", async () => {
+    ALL[0] = { ...event(1), status: "Published", endsAt: "2020-01-01T00:00:00Z" };
+    try {
+      renderPage();
+      await screen.findByText("Событие 1");
+      enter();
+      fireEvent.click(rowBox("Событие 2")!); // Draft
+      fireEvent.click(within(modeBar()).getByRole("button", { name: /Статус/ }));
+      expect(await screen.findByRole("menuitem", { name: "Опубликовать" })).toBeTruthy();
+      expect(screen.queryByRole("menuitem", { name: "Завершить" })).toBeNull();
+      expect(screen.queryByRole("menuitem", { name: "Отменить" })).toBeNull();
+      expect(within(modeBar()).queryByRole("button", { name: /В архив/ })).toBeNull();
+      expect(within(modeBar()).getByRole("button", { name: /Удалить/ })).toBeTruthy();
+      fireEvent.keyDown(document.activeElement ?? document, { key: "Escape" });
+
+      fireEvent.click(rowBox("Событие 2")!);
+      fireEvent.click(rowBox("Событие 1")!); // Published, ended
+      await waitFor(() => expect(within(modeBar()).queryByRole("button", { name: /Удалить/ })).toBeNull());
+      fireEvent.click(within(modeBar()).getByRole("button", { name: /Статус/ }));
+      expect(await screen.findByRole("menuitem", { name: "Завершить" })).toBeTruthy();
+      expect(screen.getByRole("menuitem", { name: "Отменить" })).toBeTruthy();
+      expect(screen.queryByRole("menuitem", { name: "Опубликовать" })).toBeNull();
+    } finally {
+      ALL[0] = event(1);
+    }
+  });
+
+  it("deletes only the selected events after a confirmation and leaves the mode", async () => {
     const post = vi.spyOn(apiClient, "post").mockResolvedValue({ data: { done: 2, skipped: 0, reasons: [] } } as never);
     renderPage();
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Выбрать: Событие 1" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать: Событие 4" }));
-    fireEvent.click(within(bar()).getByRole("button", { name: /Удалить/ }));
+    await screen.findByText("Событие 1");
+    enter();
+    fireEvent.click(rowBox("Событие 1")!);
+    fireEvent.click(rowBox("Событие 4")!);
+    fireEvent.click(within(modeBar()).getByRole("button", { name: /Удалить/ }));
 
     const dialog = await screen.findByRole("dialog");
     expect(post).not.toHaveBeenCalled();
@@ -95,24 +176,26 @@ describe("Bulk selection in an admin list (events)", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(post).not.toHaveBeenCalled();
 
-    fireEvent.click(within(bar()).getByRole("button", { name: /Удалить/ }));
+    fireEvent.click(within(modeBar()).getByRole("button", { name: /Удалить/ }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Удалить" }));
     expect(await screen.findByText("Удалено: 2")).toBeTruthy();
     expect(post).toHaveBeenCalledTimes(1);
     expect(post).toHaveBeenCalledWith("/api/admin/bulk/events", { action: "delete", ids: ["e1", "e4"] });
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Режим выбора" })).toBeNull());
   });
 
   it("changes the status of all filter results, without the records unticked by hand", async () => {
     const post = vi.spyOn(apiClient, "post").mockResolvedValue({ data: { done: 129, skipped: 0, reasons: [] } } as never);
     renderPage();
     await screen.findByText("Событие 1");
-    fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать все на странице" }));
-    fireEvent.click(within(bar()).getByRole("button", { name: "Выбрать все 130" }));
-    expect(within(bar()).getByText("Выбраны все: 130")).toBeTruthy();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать: Событие 2" }));
-    expect(within(bar()).getByText("Выбраны все: 129")).toBeTruthy();
+    enter();
+    fireEvent.click(within(modeBar()).getByRole("button", { name: "Выбрать все" }));
+    fireEvent.click(within(modeBar()).getByRole("button", { name: "Выбрать все 130" }));
+    expect(within(modeBar()).getByText("Выбраны все: 130")).toBeTruthy();
+    fireEvent.click(rowBox("Событие 2")!);
+    expect(within(modeBar()).getByText("Выбраны все: 129")).toBeTruthy();
 
-    fireEvent.click(within(bar()).getByRole("button", { name: /Статус/ }));
+    fireEvent.click(within(modeBar()).getByRole("button", { name: /Статус/ }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Опубликовать" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/Все результаты текущего фильтра: 129/)).toBeTruthy();

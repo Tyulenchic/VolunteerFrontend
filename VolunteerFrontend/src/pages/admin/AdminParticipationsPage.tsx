@@ -14,7 +14,7 @@ import { useAdminList } from '../../hooks/useAdminList';
 import { useSelection } from '../../hooks/useSelection';
 import { useBulkAction } from '../../hooks/useBulkAction';
 import { useWindowedRows } from '../../hooks/useWindowedRows';
-import { BulkBar, ListFooter, SelectBox, Spacer, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
+import { BulkBar, ListFooter, RowSelect, Spacer, allows, selectedOf, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
 import { Segmented } from '../../components/ui/Segmented';
 import { ListSkeleton } from '../../components/ui/Skeleton';
 import { STATUS_TONE, StatusBadge } from '../../components/ui/StatusBadge';
@@ -350,13 +350,17 @@ export function AdminParticipationsPage() {
   const [actionModal, setActionModal] = useState<{ participation: AdminParticipationDto; action: ParticipationAction } | null>(null);
   const [commentModal, setCommentModal] = useState<AdminParticipationDto | null>(null);
 
-  // Любую заявку можно выбрать; сервер применит переход статуса только к тем, для которых он допустим.
+  // Отозванную заявку выбрать нельзя: с ней ничего сделать нельзя. Остальные — видны только переходы, подходящие
+  // выбранным; сервер всё равно применит переход только к тем заявкам, для которых он допустим.
+  const canSelect = (p: AdminParticipationDto) => p.status !== 'Withdrawn';
+  const sel = selectedOf(selection, list, p => p.id);
+  const has = (...st: string[]) => !allows(sel, p => st.includes(p.status));
   const bulkActions: BulkAction[] = [
-    { key: 'approve', group: 'status', label: 'Одобрить', icon: 'fa-check', onRun: () => bulk.run({ action: 'approve', title: 'Одобрить заявки?', message: 'Ожидающие заявки будут одобрены, волонтёры получат уведомления. Если мест не хватит, лишние будут пропущены.', confirmLabel: 'Одобрить', doneLabel: 'Одобрено' }) },
-    { key: 'reject', group: 'status', label: 'Отклонить', icon: 'fa-xmark', danger: true, onRun: () => bulk.run({ action: 'reject', title: 'Отклонить заявки?', message: 'Ожидающие и одобренные заявки будут отклонены, волонтёры получат уведомления.', confirmLabel: 'Отклонить', danger: true, doneLabel: 'Отклонено' }) },
-    { key: 'confirm-attendance', group: 'status', label: 'Подтвердить присутствие', icon: 'fa-user-check', onRun: () => bulk.run({ action: 'confirm-attendance', title: 'Подтвердить присутствие?', message: 'Одобренные участники будут отмечены как присутствовавшие.', confirmLabel: 'Подтвердить', doneLabel: 'Присутствие подтверждено' }) },
-    { key: 'return-to-pending', group: 'status', label: 'Вернуть на рассмотрение', icon: 'fa-rotate-left', onRun: () => bulk.run({ action: 'return-to-pending', title: 'Вернуть на рассмотрение?', message: 'Одобренные и отклонённые заявки снова будут ждать решения.', confirmLabel: 'Вернуть', doneLabel: 'Возвращено' }) },
-    { key: 'revoke-attendance', group: 'status', label: 'Отменить подтверждение присутствия', icon: 'fa-user-xmark', onRun: () => bulk.run({ action: 'revoke-attendance', title: 'Отменить подтверждение присутствия?', message: 'Отметка «присутствовал» будет снята.', confirmLabel: 'Отменить подтверждение', doneLabel: 'Отменено' }) },
+    { key: 'approve', group: 'status', label: 'Одобрить', icon: 'fa-check', hidden: has('Pending'), onRun: () => bulk.run({ action: 'approve', title: 'Одобрить заявки?', message: 'Ожидающие заявки будут одобрены, волонтёры получат уведомления. Если мест не хватит, лишние будут пропущены.', confirmLabel: 'Одобрить', doneLabel: 'Одобрено' }) },
+    { key: 'reject', group: 'status', label: 'Отклонить', icon: 'fa-xmark', danger: true, hidden: has('Pending', 'Approved'), onRun: () => bulk.run({ action: 'reject', title: 'Отклонить заявки?', message: 'Ожидающие и одобренные заявки будут отклонены, волонтёры получат уведомления.', confirmLabel: 'Отклонить', danger: true, doneLabel: 'Отклонено' }) },
+    { key: 'confirm-attendance', group: 'status', label: 'Подтвердить присутствие', icon: 'fa-user-check', hidden: has('Approved'), onRun: () => bulk.run({ action: 'confirm-attendance', title: 'Подтвердить присутствие?', message: 'Одобренные участники будут отмечены как присутствовавшие.', confirmLabel: 'Подтвердить', doneLabel: 'Присутствие подтверждено' }) },
+    { key: 'return-to-pending', group: 'status', label: 'Вернуть на рассмотрение', icon: 'fa-rotate-left', hidden: has('Approved', 'Rejected'), onRun: () => bulk.run({ action: 'return-to-pending', title: 'Вернуть на рассмотрение?', message: 'Одобренные и отклонённые заявки снова будут ждать решения.', confirmLabel: 'Вернуть', doneLabel: 'Возвращено' }) },
+    { key: 'revoke-attendance', group: 'status', label: 'Отменить подтверждение присутствия', icon: 'fa-user-xmark', hidden: has('AttendanceConfirmed'), onRun: () => bulk.run({ action: 'revoke-attendance', title: 'Отменить подтверждение присутствия?', message: 'Отметка «присутствовал» будет снята.', confirmLabel: 'Отменить подтверждение', doneLabel: 'Отменено' }) },
   ];
 
   return (
@@ -377,7 +381,7 @@ export function AdminParticipationsPage() {
         </div>
 
         <Card className="overflow-clip">
-          {!failed && (participations.length > 0 || selection.active) && <BulkBar selection={selection} pageIds={participations.map(p => p.id)} list={list} actions={bulkActions} busy={bulk.busy} />}
+          {!failed && (participations.length > 0 || selection.isSelectionMode) && <BulkBar selection={selection} pageIds={participations.filter(canSelect).map(p => p.id)} list={list} actions={bulkActions} busy={bulk.busy} />}
           {loading && participations.length === 0 ? (
             <ListSkeleton rows={8} />
           ) : failed ? (
@@ -392,7 +396,7 @@ export function AdminParticipationsPage() {
               <table className="rtable w-full text-sm">
                 <thead>
                   <tr>
-                    <th className="pl-4 pr-1 w-10 text-left"><span className="sr-only">Выбор</span></th>
+                    {selection.isSelectionMode && <th className="pl-4 pr-1 w-10 text-left"><span className="sr-only">Выбор</span></th>}
                     <th className="px-4 text-left">Волонтёр</th>
                     <th className="px-4 text-left">Мероприятие</th>
                     <th className="px-4 text-left hidden md:table-cell">Подана</th>
@@ -401,16 +405,18 @@ export function AdminParticipationsPage() {
                   </tr>
                 </thead>
                 <tbody ref={windowRef} className="divide-y divide-line">
-                  <Spacer as="tr" colSpan={6} height={windowed.padTop} />
+                  <Spacer as="tr" colSpan={selection.isSelectionMode ? 6 : 5} height={windowed.padTop} />
                   {participations.slice(windowed.start, windowed.end).map((p) => {
                     const actions = STATUS_ACTIONS[p.status] || [];
                     const isPending = p.status === 'Pending';
-                    const selected = selection.isSelected(p.id);
+                    const selected = canSelect(p) && selection.isSelected(p.id);
                     return (
                       <tr key={p.id} className={selected ? selectedRowCls(true) : isPending ? 'bg-warning-50/40 shadow-[inset_3px_0_0_0_theme(colors.warning.600)]' : ''}>
-                        <td className="pl-4 pr-1 py-3">
-                          <SelectBox checked={selected} onChange={() => selection.toggle(p.id)} label={`Выбрать заявку: ${p.userName}`} />
-                        </td>
+                        {selection.isSelectionMode && (
+                          <td className="pl-4 pr-1 py-3">
+                            <RowSelect selection={selection} id={p.id} label={`заявка ${p.userName}`} disabled={!canSelect(p)} />
+                          </td>
+                        )}
                         <td className="px-4 py-3 rt-grow">
                           <div className="flex items-center gap-3 min-w-0">
                             <Avatar name={p.userName} thumb={p.userAvatarThumbnailUrl} />
@@ -450,7 +456,7 @@ export function AdminParticipationsPage() {
                       </tr>
                     );
                   })}
-                  <Spacer as="tr" colSpan={6} height={windowed.padBottom} />
+                  <Spacer as="tr" colSpan={selection.isSelectionMode ? 6 : 5} height={windowed.padBottom} />
                 </tbody>
               </table>
             </div>

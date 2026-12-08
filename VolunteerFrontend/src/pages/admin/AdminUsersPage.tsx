@@ -22,7 +22,7 @@ import { useAdminList } from '../../hooks/useAdminList';
 import { useSelection } from '../../hooks/useSelection';
 import { useBulkAction } from '../../hooks/useBulkAction';
 import { useWindowedRows } from '../../hooks/useWindowedRows';
-import { BulkBar, ListFooter, SelectBox, Spacer, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
+import { BulkBar, ListFooter, RowSelect, Spacer, allows, selectedOf, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
 import { Segmented } from '../../components/ui/Segmented';
 import { ListSkeleton } from '../../components/ui/Skeleton';
 import { StatusBadge, type Tone } from '../../components/ui/StatusBadge';
@@ -305,7 +305,7 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
 }
 
 export function AdminUsersPage() {
-  const { isSystemAdmin } = useAuth();
+  const { user: me, isSystemAdmin } = useAuth();
   const confirm = useConfirm();
   const { notify } = useNotification();
   const [searchInput, setSearchInput] = useState('');
@@ -351,9 +351,12 @@ export function AdminUsersPage() {
   const statusValue = isActive === null ? 'all' : isActive ? 'active' : 'blocked';
   const filtered = !!(searchInput || role || isActive !== null || unconfirmedOnly);
   const resetFilters = () => { setSearchInput(''); setRole(''); setIsActive(null); setUnconfirmedOnly(false); };
+  // Свою учётную запись выбрать нельзя; администраторов — только системному администратору (те же правила на сервере).
+  const canSelect = (u: AdminUserListItemDto) => u.id !== me?.id && (isSystemAdmin || u.role !== 'Admin');
+  const sel = selectedOf(selection, list, u => u.id);
   const bulkActions: BulkAction[] = [
-    { key: 'block', group: 'status', label: 'Заблокировать', icon: 'fa-lock', danger: true, onRun: () => bulk.run({ action: 'block', title: 'Заблокировать пользователей?', message: 'Они не смогут войти, их входы завершатся, каждый получит письмо. Ваша учётная запись будет пропущена.', confirmLabel: 'Заблокировать', danger: true, doneLabel: 'Заблокировано' }) },
-    { key: 'unblock', group: 'status', label: 'Разблокировать', icon: 'fa-lock-open', onRun: () => bulk.run({ action: 'unblock', title: 'Разблокировать пользователей?', message: 'Они снова смогут входить на сайт.', confirmLabel: 'Разблокировать', doneLabel: 'Разблокировано' }) },
+    { key: 'block', group: 'status', label: 'Заблокировать', icon: 'fa-lock', danger: true, hidden: !allows(sel, u => u.isActive), onRun: () => bulk.run({ action: 'block', title: 'Заблокировать пользователей?', message: 'Они не смогут войти, их входы завершатся, каждый получит письмо. Ваша учётная запись будет пропущена.', confirmLabel: 'Заблокировать', danger: true, doneLabel: 'Заблокировано' }) },
+    { key: 'unblock', group: 'status', label: 'Разблокировать', icon: 'fa-lock-open', hidden: !allows(sel, u => !u.isActive), onRun: () => bulk.run({ action: 'unblock', title: 'Разблокировать пользователей?', message: 'Они снова смогут входить на сайт.', confirmLabel: 'Разблокировать', doneLabel: 'Разблокировано' }) },
     { key: 'delete', label: 'Удалить', icon: 'fa-trash', danger: true, hidden: !isSystemAdmin, onRun: () => bulk.run({ action: 'delete', title: 'Удалить пользователей?', message: 'Учётные записи будут удалены без возможности восстановления. Ваша учётная запись будет пропущена.', confirmLabel: 'Удалить', danger: true, doneLabel: 'Удалено' }) },
   ];
 
@@ -382,7 +385,7 @@ export function AdminUsersPage() {
       </div>
 
       <Card className="overflow-clip">
-        {!failed && (users.length > 0 || selection.active) && <BulkBar selection={selection} pageIds={users.map(u => u.id)} list={list} actions={bulkActions} busy={bulk.busy} />}
+        {!failed && (users.length > 0 || selection.isSelectionMode) && <BulkBar selection={selection} pageIds={users.filter(canSelect).map(u => u.id)} list={list} actions={bulkActions} busy={bulk.busy} />}
         {loading && users.length === 0 ? (
           <ListSkeleton rows={8} />
         ) : failed ? (
@@ -397,7 +400,7 @@ export function AdminUsersPage() {
             <table className="rtable w-full text-sm">
               <thead>
                 <tr>
-                  <th className="pl-4 pr-0 w-8"><span className="sr-only">Выбор</span></th>
+                  {selection.isSelectionMode && <th className="pl-4 pr-0 w-8"><span className="sr-only">Выбор</span></th>}
                   <th className="px-4 text-left">Пользователь</th>
                   <th className="px-4 text-left">Роль</th>
                   <th className="px-4 text-left">Статус</th>
@@ -407,10 +410,10 @@ export function AdminUsersPage() {
                 </tr>
               </thead>
               <tbody ref={windowRef} className="divide-y divide-line">
-                <Spacer as="tr" colSpan={7} height={windowed.padTop} />
+                <Spacer as="tr" colSpan={selection.isSelectionMode ? 7 : 6} height={windowed.padTop} />
                 {users.slice(windowed.start, windowed.end).map(user => (
-                  <tr key={user.id} className={selectedRowCls(selection.isSelected(user.id))}>
-                    <td className="pl-4 pr-0 py-3"><SelectBox checked={selection.isSelected(user.id)} onChange={() => selection.toggle(user.id)} label={`Выбрать: ${user.fullName || user.email}`} /></td>
+                  <tr key={user.id} className={selectedRowCls(canSelect(user) && selection.isSelected(user.id))}>
+                    {selection.isSelectionMode && <td className="pl-4 pr-0 py-3"><RowSelect selection={selection} id={user.id} label={user.fullName || user.email} disabled={!canSelect(user)} /></td>}
                     <td className="px-4 py-3 rt-grow">
                       <div className="flex items-center gap-3 min-w-0">
                         <Avatar name={user.fullName || user.email} src={user.avatarUrl} size="md" />
@@ -432,7 +435,7 @@ export function AdminUsersPage() {
                     </td>
                   </tr>
                 ))}
-                <Spacer as="tr" colSpan={7} height={windowed.padBottom} />
+                <Spacer as="tr" colSpan={selection.isSelectionMode ? 7 : 6} height={windowed.padBottom} />
               </tbody>
             </table>
           </div>

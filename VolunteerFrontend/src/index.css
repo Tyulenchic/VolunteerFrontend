@@ -184,6 +184,13 @@ body { margin: 0; }
 .select-box:hover { border-color: #60A5FA; }
 .select-box:checked { background: #3B82F6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' d='M4 8.5l2.6 2.5L12 5.5'/%3E%3C/svg%3E") center / 80% no-repeat; border-color: #3B82F6; }
 .select-box:indeterminate { background: #3B82F6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath stroke='white' stroke-width='2.2' stroke-linecap='round' d='M4.5 8h7'/%3E%3C/svg%3E") center / 80% no-repeat; border-color: #3B82F6; }
+.select-box:disabled { cursor: not-allowed; opacity: .35; border-style: dashed; }
+.row-select { animation: selectIn .14s var(--ease) both; }
+@keyframes selectIn { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+.select-mode-btn { display: inline-flex; align-items: center; gap: .4rem; height: 2rem; padding: 0 .8rem; border-radius: 9999px; font-size: .8125rem; font-weight: 600; color: #93C5FD; background: rgba(59, 130, 246, .14); border: 1px solid rgba(59, 130, 246, .45); transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.select-mode-btn:hover { background: rgba(59, 130, 246, .26); color: #fff; }
+.select-mode-btn:focus-visible { outline: 2px solid theme('colors.brand.500'); outline-offset: 2px; }
+.select-mode-btn:disabled { opacity: .45; cursor: not-allowed; }
 .select-box:focus-visible { outline: 2px solid theme('colors.brand.500'); outline-offset: 2px; }
 .bulk-count { display: inline-flex; align-items: center; height: 1.75rem; padding: 0 .7rem; border-radius: 9999px; background: rgba(59, 130, 246, .18); color: #60A5FA; font-size: .8125rem; font-weight: 600; }
 .bulk-bar { background: theme('colors.surface.DEFAULT / 88%'); border-color: theme('colors.line.DEFAULT'); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
@@ -654,4 +661,4 @@ html { scroll-behavior: smooth; }
 @media (hover: none) { .nav-item-tool.is-reveal { opacity: .55; pointer-events: auto; background: transparent; } }
 @keyframes navPanelIn { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
 .hidden-panel { animation: navPanelIn .2s var(--ease) both; }
-@media (prefers-reduced-motion: reduce) { .hidden-panel, .bulk-bar.is-active { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .hidden-panel, .bulk-bar.is-active, .row-select { animation: none; } }

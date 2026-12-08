@@ -11,7 +11,7 @@ import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { Occupancy, capacityFromFreeSlots } from '../../components/ui/Occupancy';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { SearchInput } from '../../components/ui/Input';
-import { BulkBar, ListFooter, SelectBox, Spacer, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
+import { BulkBar, ListFooter, SelectBox, Spacer, allows, selectedOf, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
 import { EmptyState, ErrorState } from '../../components/ui/PageStates';
 import { useDebounced } from '../../hooks/useListHelpers';
 import { useAdminList } from '../../hooks/useAdminList';
@@ -134,18 +134,20 @@ export function AdminEventsPage() {
   const empty = !loading && !failed && events.length === 0;
   const pageIds = events.map(e => e.id);
 
-  // Массовые действия: сервер применяет каждое по тем же правилам, что и одиночное, и пропускает неподходящие.
+  // Массовые действия: видны только те, что подходят хотя бы одной выбранной записи. Сервер всё равно применяет
+  // каждое по тем же правилам, что и одиночное, и пропускает неподходящие.
+  const sel = selectedOf(selection, list, e => e.id);
   const bulkActions: BulkAction[] = [
-    { key: 'publish', group: 'status', label: 'Опубликовать', icon: 'fa-upload', onRun: () => bulk.run({ action: 'publish', title: 'Опубликовать мероприятия?', message: 'Черновики станут видны всем; остальные будут пропущены.', confirmLabel: 'Опубликовать', doneLabel: 'Опубликовано' }) },
-    { key: 'complete', group: 'status', label: 'Завершить', icon: 'fa-flag-checkered', onRun: () => bulk.run({ action: 'complete', title: 'Завершить мероприятия?', message: 'Опубликованные и уже прошедшие будут отмечены завершёнными, заявки закроются.', confirmLabel: 'Завершить', doneLabel: 'Завершено' }) },
-    { key: 'cancel', group: 'status', label: 'Отменить', icon: 'fa-ban', danger: true, onRun: () => bulk.run({ action: 'cancel', title: 'Отменить мероприятия?', message: 'Опубликованные мероприятия будут отменены, участники увидят новый статус.', confirmLabel: 'Отменить мероприятия', danger: true, doneLabel: 'Отменено' }) },
-    { key: 'archive', label: 'В архив', icon: 'fa-box-archive', onRun: () => bulk.run({ action: 'archive', title: 'Отправить в архив?', message: 'Завершённые мероприятия исчезнут из публичного показа, записи сохранятся.', confirmLabel: 'В архив', doneLabel: 'В архиве' }) },
-    { key: 'delete', label: 'Удалить', icon: 'fa-trash', danger: true, onRun: () => bulk.run({ action: 'delete', title: 'Удалить мероприятия?', message: 'Записи будут удалены без возможности восстановления. Опубликованные удалить нельзя — они будут пропущены.', confirmLabel: 'Удалить', danger: true, doneLabel: 'Удалено' }) },
+    { key: 'publish', group: 'status', label: 'Опубликовать', icon: 'fa-upload', hidden: !allows(sel, e => e.status === 'Draft'), onRun: () => bulk.run({ action: 'publish', title: 'Опубликовать мероприятия?', message: 'Черновики станут видны всем; остальные будут пропущены.', confirmLabel: 'Опубликовать', doneLabel: 'Опубликовано' }) },
+    { key: 'complete', group: 'status', label: 'Завершить', icon: 'fa-flag-checkered', hidden: !allows(sel, e => e.status === 'Published' && hasEnded(e.endsAt)), onRun: () => bulk.run({ action: 'complete', title: 'Завершить мероприятия?', message: 'Опубликованные и уже прошедшие будут отмечены завершёнными, заявки закроются.', confirmLabel: 'Завершить', doneLabel: 'Завершено' }) },
+    { key: 'cancel', group: 'status', label: 'Отменить', icon: 'fa-ban', danger: true, hidden: !allows(sel, e => e.status === 'Published'), onRun: () => bulk.run({ action: 'cancel', title: 'Отменить мероприятия?', message: 'Опубликованные мероприятия будут отменены, участники увидят новый статус.', confirmLabel: 'Отменить мероприятия', danger: true, doneLabel: 'Отменено' }) },
+    { key: 'archive', label: 'В архив', icon: 'fa-box-archive', hidden: !allows(sel, e => e.status === 'Completed'), onRun: () => bulk.run({ action: 'archive', title: 'Отправить в архив?', message: 'Завершённые мероприятия исчезнут из публичного показа, записи сохранятся.', confirmLabel: 'В архив', doneLabel: 'В архиве' }) },
+    { key: 'delete', label: 'Удалить', icon: 'fa-trash', danger: true, hidden: !allows(sel, e => e.status !== 'Published'), onRun: () => bulk.run({ action: 'delete', title: 'Удалить мероприятия?', message: 'Записи будут удалены без возможности восстановления. Опубликованные удалить нельзя — они будут пропущены.', confirmLabel: 'Удалить', danger: true, doneLabel: 'Удалено' }) },
   ];
   const bar = <BulkBar selection={selection} pageIds={pageIds} list={list} actions={bulkActions} busy={bulk.busy} />;
   const itemProps = (ev: AdminEventListDto) => ({
     ev, menu: menuFor(ev), quick: quickAction(ev), onOpen: () => edit(ev),
-    selected: selection.isSelected(ev.id), onToggle: () => selection.toggle(ev.id), lazy: list.all,
+    selecting: selection.isSelectionMode, selected: selection.isSelected(ev.id), onToggle: () => selection.toggle(ev.id), lazy: list.all,
   });
 
   return (
@@ -210,7 +212,8 @@ export function AdminEventsPage() {
 
 interface ItemProps {
   ev: AdminEventListDto; menu: MenuAction[]; quick: React.ReactNode; onOpen: () => void;
-  selected: boolean; onToggle: () => void;
+  /** Режим выбора: у записи видна галочка. */
+  selecting: boolean; selected: boolean; onToggle: () => void;
   /** Длинный список («Все»): карточки за пределами экрана браузер не отрисовывает. */
   lazy?: boolean;
 }
@@ -229,11 +232,11 @@ function DateBlock({ iso }: { iso: string }) {
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
-function EventCard({ ev, menu, quick, onOpen, selected, onToggle, lazy }: ItemProps) {
+function EventCard({ ev, menu, quick, onOpen, selecting, selected, onToggle, lazy }: ItemProps) {
   return (
     <article className={`flex flex-col rounded-card border border-line bg-surface shadow-card hover:border-line-strong transition-colors ${lazy ? 'cv-auto' : ''} ${selectedRowCls(selected)}`}>
       <div className="flex items-start gap-3 p-4">
-        <SelectBox checked={selected} onChange={onToggle} label={`Выбрать: ${ev.title}`} className="mt-1" />
+        {selecting && <SelectBox checked={selected} onChange={onToggle} label={`Выбрать: ${ev.title}`} className="row-select mt-1" />}
         <DateBlock iso={ev.startsAt} />
         <div className="min-w-0 flex-1">
           <button type="button" onClick={onOpen} className="text-left" aria-label={`Редактировать: ${ev.title}`}>
@@ -258,10 +261,10 @@ function EventCard({ ev, menu, quick, onOpen, selected, onToggle, lazy }: ItemPr
   );
 }
 
-function EventRow({ ev, menu, quick, onOpen, selected, onToggle }: ItemProps) {
+function EventRow({ ev, menu, quick, onOpen, selecting, selected, onToggle }: ItemProps) {
   return (
     <li className={`flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 hover:bg-surface-2 transition-colors ${selectedRowCls(selected)}`}>
-      <SelectBox checked={selected} onChange={onToggle} label={`Выбрать: ${ev.title}`} />
+      {selecting && <SelectBox checked={selected} onChange={onToggle} label={`Выбрать: ${ev.title}`} className="row-select" />}
       <DateBlock iso={ev.startsAt} />
       <div className="min-w-0 flex-1 basis-56">
         <div className="flex items-center gap-2 flex-wrap">
