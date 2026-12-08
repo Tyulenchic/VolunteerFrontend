@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { adminApi } from "../../api/admin";
+import { apiClient } from "../../api/client";
 import { ConfirmProvider } from "../../components/ui/ConfirmDialog";
 import { NotificationProvider } from "../../context/NotificationContext";
 import type { AdminParticipationDto } from "../../types/admin";
@@ -25,19 +26,22 @@ beforeEach(() => { cleanup(); });
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe("AdminParticipationsPage: approving several at once", () => {
-  it("says how many the server skipped and why that happens", async () => {
-    const approve = vi.spyOn(adminApi, "bulkApproveParticipations").mockResolvedValue({ ApprovedCount: 0 });
+  it("sends only the selected applications and says how many the server skipped and why", async () => {
+    const post = vi.spyOn(apiClient, "post").mockResolvedValue({ data: { done: 0, skipped: 1, reasons: [{ id: "p1", reason: "Свободных мест нет" }] } } as never);
     renderPage();
 
     await screen.findByRole("link", { name: "Ирина Петрова" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Выбрать заявку: Ирина Петрова" }));
-    const bar = screen.getByRole("button", { name: "Снять выбор" }).parentElement!;
-    fireEvent.click(within(bar).getByRole("button", { name: /Одобрить/ }));
+    const bar = screen.getByRole("toolbar", { name: "Действия с выбранными" });
+    expect(within(bar).getByText("Выбрано: 1")).toBeTruthy();
+    fireEvent.click(within(bar).getByRole("button", { name: /Статус/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Одобрить" }));
     const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Выбрано: 1 запись/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Одобрить" }));
 
-    expect(await screen.findByText(/Одобрено: 0, пропущено: 1\..*участник заблокирован/)).toBeTruthy();
-    expect(approve).toHaveBeenCalledWith(["p1"]);
+    expect(await screen.findByText(/Готово: 0, пропущено: 1.*Свободных мест нет/)).toBeTruthy();
+    expect(post).toHaveBeenCalledWith("/api/admin/bulk/participations", { action: "approve", ids: ["p1"] });
   });
 });
 

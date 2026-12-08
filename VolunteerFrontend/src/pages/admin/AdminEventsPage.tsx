@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { adminApi } from '../../api/admin';
 import { useNotification } from '../../context/NotificationContext';
@@ -11,9 +11,13 @@ import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { Occupancy, capacityFromFreeSlots } from '../../components/ui/Occupancy';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { SearchInput } from '../../components/ui/Input';
-import { Pagination } from '../../components/ui/Pagination';
+import { BulkBar, ListFooter, SelectBox, Spacer, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
 import { EmptyState, ErrorState } from '../../components/ui/PageStates';
-import { useDebounced, useLatestRequest, usePaging } from '../../hooks/useListHelpers';
+import { useDebounced } from '../../hooks/useListHelpers';
+import { useAdminList } from '../../hooks/useAdminList';
+import { useSelection } from '../../hooks/useSelection';
+import { useBulkAction } from '../../hooks/useBulkAction';
+import { useWindowedRows } from '../../hooks/useWindowedRows';
 import { Segmented } from '../../components/ui/Segmented';
 import { CardGridSkeleton, ListSkeleton } from '../../components/ui/Skeleton';
 import { STATUS_TONE, StatusBadge } from '../../components/ui/StatusBadge';
@@ -21,7 +25,6 @@ import { EventFormModal } from './EventFormModal';
 import { EventStatisticsModal } from '../../components/admin/EventStatisticsModal';
 import type { AdminEventListDto } from '../../types/admin';
 
-const TAKE = 20;
 type View = 'grid' | 'list';
 const VIEW_KEY = 'admin.events.view';
 
@@ -42,15 +45,18 @@ export function AdminEventsPage() {
   const confirm = useConfirm();
   const [params, setParams] = useSearchParams();
 
-  const [events, setEvents] = useState<AdminEventListDto[]>([]);
-  const [total, setTotal] = useState(0);
   const [searchInput, setSearchInput] = useState('');
   const search = useDebounced(searchInput);
   const status = params.get('status') ?? '';
-  const [skip, setSkip] = usePaging(`${search}|${status}`);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const beginRequest = useLatestRequest();
+  const filterKey = `${search}|${status}`;
+  const list = useAdminList<AdminEventListDto>({
+    listKey: 'events', filterKey, getId: e => e.id,
+    fetchPage: (skip, take) => adminApi.getEvents(skip, take, search || undefined, status || undefined).then(r => ({ items: r.Items || [], total: r.Total || 0 })),
+  });
+  const { items: events, loading, failed, reload: load } = list;
+  const selection = useSelection(filterKey, list.total);
+  const bulk = useBulkAction('events', selection, list);
+  const [windowRef, windowed] = useWindowedRows<HTMLUListElement>(events.length, { enabled: list.all, estimate: 92 });
   const [view, setView] = useState<View>(readView);
   const [selectedEvent, setSelectedEvent] = useState<AdminEventListDto | null>(null);
   const [statsFor, setStatsFor] = useState<AdminEventListDto | null>(null);
@@ -60,33 +66,10 @@ export function AdminEventsPage() {
   const setStatus = (s: string) => { setParams(s ? { status: s } : {}, { replace: true }); };
   const changeView = (v: View) => { setView(v); try { localStorage.setItem(VIEW_KEY, v); } catch { /* not remembered */ } };
 
-  const load = useCallback(async () => {
-    const isCurrent = beginRequest();
-    setLoading(true);
-    setFailed(false);
-    try {
-      const res = await adminApi.getEvents(skip, TAKE, search || undefined, status || undefined);
-      if (!isCurrent()) return;
-      setEvents(res.Items || []);
-      setTotal(res.Total || 0);
-    } catch (e) {
-      if (!isCurrent()) return;
-      console.error('Error loading events:', e);
-      setEvents([]);
-      setTotal(0);
-      setFailed(true);
-    } finally {
-      if (isCurrent()) setLoading(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [skip, search, status]);
-
-  useEffect(() => { load(); }, [load]);
-
   const edit = (ev: AdminEventListDto) => { setSelectedEvent(ev); setIsFormOpen(true); };
 
   const setLocalStatus = (id: string, st: AdminEventListDto['status']) =>
-    setEvents(list => list.map(e => (e.id === id ? { ...e, status: st } : e)));
+    list.setItems(rows => rows.map(e => (e.id === id ? { ...e, status: st } : e)));
 
   // Одно действие за раз: повторное нажатие, пока запрос идёт, ничего не отправляет.
   const guarded = async (ev: AdminEventListDto, action: () => Promise<void>) => {
@@ -126,7 +109,7 @@ export function AdminEventsPage() {
   const remove = async (ev: AdminEventListDto) => {
     if (busyId || !(await confirm({ title: 'Удалить мероприятие?', message: `«${ev.title}» будет удалено без возможности восстановления${ev.status === 'Completed' || ev.status === 'Archived' ? ', вместе с историей участия' : ''}.`, confirmLabel: 'Удалить' }))) return;
     await guarded(ev, async () => {
-      try { await adminApi.deleteEvent(ev.id); notify('Мероприятие удалено'); if (events.length === 1 && skip > 0) setSkip(Math.max(0, skip - TAKE)); else load(); }
+      try { await adminApi.deleteEvent(ev.id); notify('Мероприятие удалено'); load(); }
       catch (e) { console.error(e); notify(adminErrorMessage(e, 'Не удалось удалить мероприятие'), 'error'); }
     });
   };
@@ -149,6 +132,21 @@ export function AdminEventsPage() {
 
   const filtered = !!(searchInput || status);
   const empty = !loading && !failed && events.length === 0;
+  const pageIds = events.map(e => e.id);
+
+  // Массовые действия: сервер применяет каждое по тем же правилам, что и одиночное, и пропускает неподходящие.
+  const bulkActions: BulkAction[] = [
+    { key: 'publish', group: 'status', label: 'Опубликовать', icon: 'fa-upload', onRun: () => bulk.run({ action: 'publish', title: 'Опубликовать мероприятия?', message: 'Черновики станут видны всем; остальные будут пропущены.', confirmLabel: 'Опубликовать', doneLabel: 'Опубликовано' }) },
+    { key: 'complete', group: 'status', label: 'Завершить', icon: 'fa-flag-checkered', onRun: () => bulk.run({ action: 'complete', title: 'Завершить мероприятия?', message: 'Опубликованные и уже прошедшие будут отмечены завершёнными, заявки закроются.', confirmLabel: 'Завершить', doneLabel: 'Завершено' }) },
+    { key: 'cancel', group: 'status', label: 'Отменить', icon: 'fa-ban', danger: true, onRun: () => bulk.run({ action: 'cancel', title: 'Отменить мероприятия?', message: 'Опубликованные мероприятия будут отменены, участники увидят новый статус.', confirmLabel: 'Отменить мероприятия', danger: true, doneLabel: 'Отменено' }) },
+    { key: 'archive', label: 'В архив', icon: 'fa-box-archive', onRun: () => bulk.run({ action: 'archive', title: 'Отправить в архив?', message: 'Завершённые мероприятия исчезнут из публичного показа, записи сохранятся.', confirmLabel: 'В архив', doneLabel: 'В архиве' }) },
+    { key: 'delete', label: 'Удалить', icon: 'fa-trash', danger: true, onRun: () => bulk.run({ action: 'delete', title: 'Удалить мероприятия?', message: 'Записи будут удалены без возможности восстановления. Опубликованные удалить нельзя — они будут пропущены.', confirmLabel: 'Удалить', danger: true, doneLabel: 'Удалено' }) },
+  ];
+  const bar = <BulkBar selection={selection} pageIds={pageIds} list={list} actions={bulkActions} busy={bulk.busy} />;
+  const itemProps = (ev: AdminEventListDto) => ({
+    ev, menu: menuFor(ev), quick: quickAction(ev), onOpen: () => edit(ev),
+    selected: selection.isSelected(ev.id), onToggle: () => selection.toggle(ev.id), lazy: list.all,
+  });
 
   return (
     <div className="space-y-5">
@@ -181,17 +179,21 @@ export function AdminEventsPage() {
         </Card>
       ) : view === 'grid' ? (
         <>
+          <Card className="overflow-clip sticky top-0 z-20">{bar}</Card>
           <div className={`grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 transition-opacity ${loading ? 'opacity-60' : ''}`}>
-            {events.map(ev => <EventCard key={ev.id} ev={ev} menu={menuFor(ev)} quick={quickAction(ev)} onOpen={() => edit(ev)} />)}
+            {events.map(ev => <EventCard key={ev.id} {...itemProps(ev)} />)}
           </div>
-          <Card><Pagination skip={skip} take={TAKE} total={total} onChange={setSkip} /></Card>
+          <Card className="overflow-clip"><ListFooter list={list} /></Card>
         </>
       ) : (
-        <Card className={`overflow-hidden transition-opacity ${loading ? 'opacity-60' : ''}`}>
-          <ul className="divide-y divide-line">
-            {events.map(ev => <EventRow key={ev.id} ev={ev} menu={menuFor(ev)} quick={quickAction(ev)} onOpen={() => edit(ev)} />)}
+        <Card className={`overflow-clip transition-opacity ${loading ? 'opacity-60' : ''}`}>
+          {bar}
+          <ul ref={windowRef} className="divide-y divide-line">
+            <Spacer height={windowed.padTop} />
+            {events.slice(windowed.start, windowed.end).map(ev => <EventRow key={ev.id} {...itemProps(ev)} />)}
+            <Spacer height={windowed.padBottom} />
           </ul>
-          <Pagination skip={skip} take={TAKE} total={total} onChange={setSkip} />
+          <ListFooter list={list} />
         </Card>
       )}
 
@@ -206,7 +208,12 @@ export function AdminEventsPage() {
   );
 }
 
-interface ItemProps { ev: AdminEventListDto; menu: MenuAction[]; quick: React.ReactNode; onOpen: () => void; }
+interface ItemProps {
+  ev: AdminEventListDto; menu: MenuAction[]; quick: React.ReactNode; onOpen: () => void;
+  selected: boolean; onToggle: () => void;
+  /** Длинный список («Все»): карточки за пределами экрана браузер не отрисовывает. */
+  lazy?: boolean;
+}
 
 const MONTHS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 
@@ -222,10 +229,11 @@ function DateBlock({ iso }: { iso: string }) {
 
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
-function EventCard({ ev, menu, quick, onOpen }: ItemProps) {
+function EventCard({ ev, menu, quick, onOpen, selected, onToggle, lazy }: ItemProps) {
   return (
-    <article className="flex flex-col rounded-card border border-line bg-surface shadow-card hover:border-line-strong transition-colors">
+    <article className={`flex flex-col rounded-card border border-line bg-surface shadow-card hover:border-line-strong transition-colors ${lazy ? 'cv-auto' : ''} ${selectedRowCls(selected)}`}>
       <div className="flex items-start gap-3 p-4">
+        <SelectBox checked={selected} onChange={onToggle} label={`Выбрать: ${ev.title}`} className="mt-1" />
         <DateBlock iso={ev.startsAt} />
         <div className="min-w-0 flex-1">
           <button type="button" onClick={onOpen} className="text-left" aria-label={`Редактировать: ${ev.title}`}>
@@ -250,9 +258,10 @@ function EventCard({ ev, menu, quick, onOpen }: ItemProps) {
   );
 }
 
-function EventRow({ ev, menu, quick, onOpen }: ItemProps) {
+function EventRow({ ev, menu, quick, onOpen, selected, onToggle }: ItemProps) {
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 hover:bg-surface-2 transition-colors">
+    <li className={`flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 hover:bg-surface-2 transition-colors ${selectedRowCls(selected)}`}>
+      <SelectBox checked={selected} onChange={onToggle} label={`Выбрать: ${ev.title}`} />
       <DateBlock iso={ev.startsAt} />
       <div className="min-w-0 flex-1 basis-56">
         <div className="flex items-center gap-2 flex-wrap">

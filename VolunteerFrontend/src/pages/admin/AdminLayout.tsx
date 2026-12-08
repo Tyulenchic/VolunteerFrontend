@@ -8,6 +8,7 @@ import { Avatar } from '../../components/ui/Avatar';
 import { ConfirmProvider } from '../../components/ui/ConfirmDialog';
 import { NotificationBell } from '../../components/ui/NotificationBell';
 import { navBadges, useAdminNavCounters, type NavBadge } from '../../utils/adminCounters';
+import { HiddenSectionsPanel, matchNav, useHiddenNav, type FlatNavItem } from '../../components/admin/AdminNavTools';
 import type { AdminSectionKey } from '../../utils/adminSections';
 
 /** `section` — раздел, который нужно открыть администратору контента; 'system' — только системному администратору. */
@@ -94,8 +95,14 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
   const counters = useAdminNavCounters(!organizer);
   const [sideOpen, setSideOpen] = useState(false);       // mobile drawer
   const [collapsed, setCollapsed] = useState(readCollapsed); // desktop rail
+  // Свёрнутое меню раскрывается поверх страницы на время поиска.
+  const [peek, setPeek] = useState(false);
+  const [query, setQuery] = useState('');
+  const [hiddenOpen, setHiddenOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const navTools = useHiddenNav(variant);
 
-  useEffect(() => { setSideOpen(false); }, [pathname]);
+  useEffect(() => { setSideOpen(false); setPeek(false); setQuery(''); }, [pathname]);
 
   // На телефоне закрытая панель только сдвинута за экран: без inert клавиатура попадала бы в невидимые ссылки.
   const [desktop, setDesktop] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches);
@@ -113,6 +120,30 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
     document.addEventListener('keydown', h);
     return () => document.removeEventListener('keydown', h);
   }, [sideOpen]);
+  const openSearch = () => {
+    if (!desktop) setSideOpen(true);
+    else if (collapsed) setPeek(true);
+    requestAnimationFrame(() => searchRef.current?.focus());
+  };
+  // Ctrl+K (⌘K) — к поиску по разделам, в том числе из свёрнутого меню.
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K' || e.code === 'KeyK')) {
+        e.preventDefault();
+        openSearch();
+      }
+    };
+    document.addEventListener('keydown', h);
+    return () => document.removeEventListener('keydown', h);
+  });
+  // Раскрытое для поиска меню сворачивается обратно, когда фокус ушёл из него.
+  useEffect(() => {
+    if (!peek) return;
+    const onDown = (e: MouseEvent) => { if (!asideRef.current?.contains(e.target as Node)) { setPeek(false); setQuery(''); } };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [peek]);
+
 
   const toggleCollapsed = () => setCollapsed(c => {
     try { localStorage.setItem(COLLAPSE_KEY, c ? '0' : '1'); } catch { /* storage unavailable: state just isn't remembered */ }
@@ -143,11 +174,33 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
   const closed = !organizer && !!user && page !== undefined && !visible(page);
   if (closed) return <Navigate to={nav[0]?.items[0]?.to ?? '/profile'} replace />;
   // On desktop the rail can be collapsed; in the mobile drawer it is always expanded.
-  const rail = collapsed ? 'lg:w-[68px]' : 'lg:w-[248px]';
-  const labelCls = collapsed ? 'lg:hidden' : '';
+  const railCollapsed = collapsed && !peek;
+  const rail = railCollapsed ? 'lg:w-[68px]' : 'lg:w-[248px]';
+  const labelCls = railCollapsed ? 'lg:hidden' : '';
+
+  // Скрытые пункты уходят из меню, но страница и права остаются; поиск находит и их.
+  const flat: FlatNavItem[] = nav.flatMap(g => g.items.map(i => ({ to: i.to, icon: i.icon, label: i.label, group: g.title })));
+  const shownNav = nav.map(g => ({ ...g, items: g.items.filter(i => !navTools.isHidden(i.to)) })).filter(g => g.items.length > 0);
+  const hiddenItems = flat.filter(i => navTools.isHidden(i.to));
+  const results = matchNav(flat, query);
+  const searching = query.trim().length > 0;
+  const hideItem = (item: NavItem) => { navTools.hide(item.to); notify(`«${item.label}» скрыт из меню. Вернуть — в «Скрытых разделах»`, 'info'); };
+  const onSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') { e.stopPropagation(); if (query) setQuery(''); else { setPeek(false); searchRef.current?.blur(); } }
+    if (e.key === 'Enter' && results[0]) { e.preventDefault(); navigate(results[0].to); setQuery(''); setPeek(false); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); asideRef.current?.querySelector<HTMLElement>('[data-nav-result]')?.focus(); }
+  };
+  const onResultsKey = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const links = Array.from(asideRef.current?.querySelectorAll<HTMLElement>('[data-nav-result]') ?? []);
+    const i = links.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'ArrowUp' && i <= 0) { searchRef.current?.focus(); return; }
+    links[Math.min(links.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1))]?.focus();
+  };
 
   const linkCls = ({ isActive }: { isActive: boolean }) =>
-    `relative group flex items-center gap-3 h-9 px-3 rounded-control text-[13.5px] font-medium transition-colors duration-150 no-underline ${collapsed ? 'lg:justify-center lg:px-0' : ''} ${
+    `relative group flex items-center gap-3 h-9 px-3 rounded-control text-[13.5px] font-medium transition-colors duration-150 no-underline ${railCollapsed ? 'lg:justify-center lg:px-0' : ''} ${
       isActive
         ? 'bg-brand-50 text-brand-700 before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:bg-brand-500'
         : 'text-ink-500 hover:bg-white/5 hover:text-ink-900'
@@ -164,12 +217,14 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
           {sideOpen && <div className="fixed inset-0 bg-black/60 backdrop-blur-[2px] z-40 lg:hidden anim-backdrop" onClick={() => setSideOpen(false)} />}
 
           {/* ── Sidebar ─────────────────────────────────────────── */}
+          {/* Пока свёрнутое меню раскрыто для поиска, место рельса держит распорка, а меню лежит поверх страницы. */}
+          {peek && <div className="hidden lg:block w-[68px] shrink-0" aria-hidden />}
           <aside ref={asideRef} inert={!desktop && !sideOpen}
             aria-label={organizer ? 'Навигация организатора' : 'Навигация администратора'}
-            className={`glass fixed lg:static inset-y-0 left-0 z-50 w-[248px] max-w-[85vw] ${rail} border-r border-line flex flex-col shrink-0
+            className={`glass fixed ${peek ? 'lg:fixed lg:shadow-pop' : 'lg:static'} inset-y-0 left-0 z-50 w-[248px] max-w-[85vw] ${rail} border-r border-line flex flex-col shrink-0
               transition-[transform,width] duration-200 ease-out ${sideOpen ? 'translate-x-0 shadow-pop' : '-translate-x-full lg:translate-x-0'}`}
           >
-            <div className={`flex items-center gap-3 h-14 px-4 shrink-0 border-b border-line ${collapsed ? 'lg:justify-center lg:px-0' : ''}`}>
+            <div className={`flex items-center gap-3 h-14 px-4 shrink-0 border-b border-line ${railCollapsed ? 'lg:justify-center lg:px-0' : ''}`}>
               <Link to={home} className="flex items-center gap-3 min-w-0 text-ink-900 no-underline" aria-label={organizer ? 'Волонтеры Приднестровья — кабинет организатора' : 'Волонтеры Приднестровья — панель управления'}>
                 <img src={logoMark} alt="" aria-hidden="true" className="h-9 w-9 shrink-0 rounded-full object-contain" />
                 <span className={`min-w-0 leading-tight ${labelCls}`}>
@@ -180,36 +235,98 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
               <button type="button" className="lg:hidden ml-auto icon-btn" onClick={() => setSideOpen(false)} aria-label="Закрыть меню"><i className="fas fa-xmark" /></button>
             </div>
 
-            <nav className="flex-1 px-2.5 py-4 overflow-y-auto scroll-soft">
-              {nav.map((group, gi) => (
+            {/* Поиск по разделам: в свёрнутом меню — значок, по нажатию меню раскрывается поверх страницы. */}
+            <div className={`px-2.5 pt-3 shrink-0 ${railCollapsed ? 'lg:flex lg:justify-center' : ''}`}>
+              {railCollapsed && (
+                <button type="button" onClick={openSearch} className="hidden lg:inline-flex icon-btn !w-9 !h-9" aria-label="Поиск по разделам (Ctrl+K)" title="Поиск по разделам (Ctrl+K)">
+                  <i className="fas fa-magnifying-glass" />
+                </button>
+              )}
+              <div className={`relative ${railCollapsed ? 'lg:hidden' : ''}`}>
+                <i className="fas fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-[11px] text-ink-400 pointer-events-none" aria-hidden />
+                <input ref={searchRef} type="search" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={onSearchKey}
+                  placeholder="Поиск по разделам" aria-label="Поиск по разделам" aria-controls="admin-nav-list"
+                  className="nav-search w-full h-9 pl-8 pr-12 text-[13px]" />
+                {!query && <kbd className="hidden lg:block absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-ink-400 border border-line rounded px-1 leading-4 pointer-events-none">Ctrl K</kbd>}
+              </div>
+            </div>
+
+            <nav id="admin-nav-list" className="flex-1 px-2.5 py-3 overflow-y-auto scroll-soft" onKeyDown={searching ? onResultsKey : undefined}>
+              {searching ? (
+                <div aria-live="polite">
+                  <p className="px-3 mb-1.5 eyebrow">Найдено: {results.length}</p>
+                  {results.length === 0 ? (
+                    <p className="px-3 py-6 text-[13px] text-ink-500 text-center">Раздел не найден</p>
+                  ) : (
+                    <div className="space-y-0.5">
+                      {results.map(item => {
+                        const isHidden = navTools.isHidden(item.to);
+                        return (
+                          <div key={item.to} className="relative group/item">
+                            <NavLink to={item.to} end={item.to === home} className={linkCls} data-nav-result="1" onClick={() => { setQuery(''); setPeek(false); }}>
+                              <i className={`fas ${item.icon} w-4 text-center text-[13px]`} />
+                              <span className="min-w-0 flex-1 leading-tight">
+                                <span className="block truncate">{item.label}</span>
+                                <span className="block text-[10.5px] text-ink-400 font-normal truncate">{item.group}{isHidden ? ' · скрыт' : ''}</span>
+                              </span>
+                            </NavLink>
+                            {isHidden && (
+                              <button type="button" onClick={() => navTools.restore(item.to)} className="nav-item-tool" aria-label={`Вернуть в меню: ${item.label}`} title="Вернуть в меню">
+                                <i className="fas fa-eye" />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ) : shownNav.map((group, gi) => (
                 <div key={group.title} className={gi === 0 ? '' : 'mt-5'}>
                   <p className={`px-3 mb-1.5 eyebrow ${labelCls}`}>{group.title}</p>
-                  {gi > 0 && collapsed && <div className="hidden lg:block mx-3 mb-2 border-t border-line" />}
+                  {gi > 0 && railCollapsed && <div className="hidden lg:block mx-3 mb-2 border-t border-line" />}
                   <div className="space-y-0.5">
                     {group.items.map(item => (
-                      <NavLink key={item.to} to={item.to} end={item.to === home} className={linkCls} title={collapsed ? item.label : undefined}>
-                        <i className={`fas ${item.icon} w-4 text-center text-[13px]`} />
-                        <span className={labelCls}>{item.label}</span>
-                        <NavBadges badges={navBadges(item.to, counters)} collapsed={collapsed} />
-                      </NavLink>
+                      <div key={item.to} className="relative group/item">
+                        <NavLink to={item.to} end={item.to === home} className={linkCls} title={railCollapsed ? item.label : undefined}>
+                          <i className={`fas ${item.icon} w-4 text-center text-[13px]`} />
+                          <span className={labelCls}>{item.label}</span>
+                          <NavBadges badges={navBadges(item.to, counters)} collapsed={railCollapsed} />
+                        </NavLink>
+                        <button type="button" onClick={() => hideItem(item)} className={`nav-item-tool is-reveal ${railCollapsed ? 'lg:hidden' : ''}`}
+                          aria-label={`Скрыть из меню: ${item.label}`} title="Скрыть из меню">
+                          <i className="fas fa-eye-slash" />
+                        </button>
+                      </div>
                     ))}
                   </div>
                 </div>
               ))}
+              {!searching && shownNav.length === 0 && (
+                <p className={`px-3 py-6 text-[13px] text-ink-500 text-center ${labelCls}`}>Все разделы скрыты. Верните нужные в «Скрытых разделах».</p>
+              )}
             </nav>
 
             <div className="p-2.5 border-t border-line space-y-1">
-              <Link to="/" title="Открыть сайт" className={`flex items-center gap-3 h-9 px-3 rounded-control text-[13px] text-ink-500 hover:bg-white/5 hover:text-ink-900 no-underline ${collapsed ? 'lg:justify-center lg:px-0' : ''}`}>
+              {hiddenItems.length > 0 && (
+                <button type="button" onClick={() => setHiddenOpen(true)} title="Скрытые разделы" aria-haspopup="dialog" aria-expanded={hiddenOpen}
+                  className={`relative flex w-full items-center gap-3 h-9 px-3 rounded-control text-[13px] text-ink-500 hover:bg-white/5 hover:text-ink-900 ${railCollapsed ? 'lg:justify-center lg:px-0' : ''}`}>
+                  <i className="fas fa-eye-slash w-4 text-center text-[12px]" />
+                  <span className={labelCls}>Скрытые разделы</span>
+                  <span className={`ml-auto min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-semibold leading-5 text-center bg-white/10 text-ink-500 ${railCollapsed ? 'lg:absolute lg:top-0 lg:right-1 lg:h-4 lg:min-w-[16px] lg:leading-4 lg:text-[10px]' : ''}`}>{hiddenItems.length}</span>
+                </button>
+              )}
+              <Link to="/" title="Открыть сайт" className={`flex items-center gap-3 h-9 px-3 rounded-control text-[13px] text-ink-500 hover:bg-white/5 hover:text-ink-900 no-underline ${railCollapsed ? 'lg:justify-center lg:px-0' : ''}`}>
                 <i className="fas fa-arrow-up-right-from-square w-4 text-center text-[12px]" /><span className={labelCls}>Открыть сайт</span>
               </Link>
-              <button type="button" onClick={toggleCollapsed} aria-pressed={collapsed} title={collapsed ? 'Развернуть меню' : 'Свернуть меню'}
-                className="hidden lg:flex w-full items-center gap-3 h-9 px-3 rounded-control text-[13px] text-ink-500 hover:bg-white/5 hover:text-ink-900 justify-start data-[c=true]:justify-center data-[c=true]:px-0" data-c={collapsed}>
-                <i className={`fas ${collapsed ? 'fa-angles-right' : 'fa-angles-left'} w-4 text-center text-[12px]`} />{!collapsed && <span>Свернуть</span>}
+              <button type="button" onClick={() => { setPeek(false); toggleCollapsed(); }} aria-pressed={collapsed} title={collapsed ? 'Развернуть меню' : 'Свернуть меню'}
+                className="hidden lg:flex w-full items-center gap-3 h-9 px-3 rounded-control text-[13px] text-ink-500 hover:bg-white/5 hover:text-ink-900 justify-start data-[c=true]:justify-center data-[c=true]:px-0" data-c={railCollapsed}>
+                <i className={`fas ${collapsed ? 'fa-angles-right' : 'fa-angles-left'} w-4 text-center text-[12px]`} />{!railCollapsed && <span>{collapsed ? 'Развернуть' : 'Свернуть'}</span>}
               </button>
-              <div className={`flex items-center gap-3 pt-2 mt-1 border-t border-line px-1 ${collapsed ? 'lg:flex-col lg:gap-2' : ''}`}>
+              <div className={`flex items-center gap-3 pt-2 mt-1 border-t border-line px-1 ${railCollapsed ? 'lg:flex-col lg:gap-2' : ''}`}>
                 {/* Аватар и имя ведут в свой профиль на сайте */}
                 <Link to="/profile" title="Мой профиль" aria-label={`Мой профиль: ${displayName}`}
-                  className={`group flex min-w-0 flex-1 items-center gap-3 rounded-control -m-1 p-1 no-underline hover:bg-white/5 ${collapsed ? 'lg:flex-none lg:justify-center' : ''}`}>
+                  className={`group flex min-w-0 flex-1 items-center gap-3 rounded-control -m-1 p-1 no-underline hover:bg-white/5 ${railCollapsed ? 'lg:flex-none lg:justify-center' : ''}`}>
                   <span className="shrink-0 rounded-full ring-2 ring-transparent group-hover:ring-brand-500 transition"><Avatar name={displayName} src={user?.avatarUrl} size="md" /></span>
                   <span className={`min-w-0 flex-1 ${labelCls}`}>
                     <span className="block text-ink-900 text-[13px] font-semibold truncate">{displayName}</span>
@@ -220,6 +337,13 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
               </div>
             </div>
           </aside>
+
+          {hiddenOpen && (
+            <HiddenSectionsPanel items={hiddenItems} left={desktop ? (railCollapsed ? 68 : 248) : 0}
+              onRestore={to => navTools.restore(to)}
+              onRestoreAll={() => { navTools.restoreAll(); setHiddenOpen(false); notify('Все разделы возвращены в меню'); }}
+              onClose={() => setHiddenOpen(false)} />
+          )}
 
           {/* ── Main ────────────────────────────────────────────── */}
           <div className="flex-1 flex flex-col min-w-0">
@@ -235,7 +359,7 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
               </div>
             </header>
 
-            <main id="admin-main" tabIndex={-1} className="flex-1 overflow-y-auto overflow-x-hidden scroll-soft outline-none">
+            <main id="admin-main" data-scroll-root tabIndex={-1} className="flex-1 overflow-y-auto overflow-x-hidden scroll-soft outline-none">
               <div key={pathname} className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 anim-page">
                 {children}
               </div>

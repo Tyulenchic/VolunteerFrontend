@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminApi } from '../../api/admin';
 import { useNotification } from '../../context/NotificationContext';
@@ -17,16 +17,18 @@ import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { EmptyState, ErrorState } from '../../components/ui/PageStates';
-import { useDebounced, useLatestRequest, usePaging } from '../../hooks/useListHelpers';
-import { Pagination } from '../../components/ui/Pagination';
+import { useDebounced } from '../../hooks/useListHelpers';
+import { useAdminList } from '../../hooks/useAdminList';
+import { useSelection } from '../../hooks/useSelection';
+import { useBulkAction } from '../../hooks/useBulkAction';
+import { useWindowedRows } from '../../hooks/useWindowedRows';
+import { BulkBar, ListFooter, SelectBox, Spacer, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
 import { Segmented } from '../../components/ui/Segmented';
 import { ListSkeleton } from '../../components/ui/Skeleton';
 import { StatusBadge, type Tone } from '../../components/ui/StatusBadge';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { SearchInput } from '../../components/ui/Input';
 import type { AdminUserDetailDto, AdminUserListItemDto } from '../../types/admin';
-
-const TAKE = 20;
 
 const USER_SORTS = {
   newest: { label: 'Сначала новые', sort: 'createdAt', order: 'desc' },
@@ -306,44 +308,24 @@ export function AdminUsersPage() {
   const { isSystemAdmin } = useAuth();
   const confirm = useConfirm();
   const { notify } = useNotification();
-  const [users, setUsers] = useState<AdminUserListItemDto[]>([]);
-  const [total, setTotal] = useState(0);
   const [searchInput, setSearchInput] = useState('');
   const search = useDebounced(searchInput);
   const [role, setRole] = useState<string>('');
   const [isActive, setIsActive] = useState<boolean | null>(null);
   const [unconfirmedOnly, setUnconfirmedOnly] = useState(false);
   const [sort, setSort] = useState<UserSort>('newest');
-  const [skip, setSkip] = usePaging(`${search}|${role}|${isActive}|${unconfirmedOnly}|${sort}`);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const beginRequest = useLatestRequest();
   const [selectedUser, setSelectedUser] = useState<AdminUserDetailDto | null>(null);
-
-  const load = useCallback(async () => {
-    const isCurrent = beginRequest();
-    setLoading(true);
-    setFailed(false);
-    try {
-      const res = await adminApi.getUsers(skip, TAKE, search, role || undefined, isActive ?? undefined, unconfirmedOnly ? false : undefined, USER_SORTS[sort].sort, USER_SORTS[sort].order);
-      if (!isCurrent()) return;
-      setUsers(res.Items || []);
-      setTotal(res.Total || 0);
-    } catch (e) {
-      if (!isCurrent()) return;
-      console.error('Error loading users:', e);
-      setUsers([]);
-      setTotal(0);
-      setFailed(true);
-    } finally {
-      if (isCurrent()) setLoading(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [skip, search, role, isActive, unconfirmedOnly, sort]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Сортировка входит в ключ: «все результаты» не меняются от порядка, но страницы и выделение начинаются заново.
+  const filterKey = `${search}|${role}|${isActive}|${unconfirmedOnly}|${sort}`;
+  const list = useAdminList<AdminUserListItemDto>({
+    listKey: 'users', filterKey, getId: u => u.id,
+    fetchPage: (skip, take) => adminApi.getUsers(skip, take, search, role || undefined, isActive ?? undefined, unconfirmedOnly ? false : undefined, USER_SORTS[sort].sort, USER_SORTS[sort].order)
+      .then(r => ({ items: r.Items || [], total: r.Total || 0 })),
+  });
+  const { items: users, loading, failed, reload: load } = list;
+  const selection = useSelection(filterKey, list.total);
+  const bulk = useBulkAction('users', selection, list);
+  const [windowRef, windowed] = useWindowedRows<HTMLTableSectionElement>(users.length, { enabled: list.all, estimate: 65 });
 
   const openDetail = async (userId: string) => {
     try {
@@ -359,7 +341,7 @@ export function AdminUsersPage() {
     if (!(await confirm({ title: 'Удалить пользователя?', message: `Это удалит пользователя ${user.fullName}. Действие нельзя отменить.`, confirmLabel: 'Удалить' }))) return;
     try {
       await adminApi.deleteUser(user.id);
-      if (users.length === 1 && skip > 0) setSkip(Math.max(0, skip - TAKE)); else load();
+      load();
     } catch (e) {
       console.error('Error deleting user:', e);
       notify(adminErrorMessage(e, 'Не удалось удалить пользователя'), 'error');
@@ -369,6 +351,11 @@ export function AdminUsersPage() {
   const statusValue = isActive === null ? 'all' : isActive ? 'active' : 'blocked';
   const filtered = !!(searchInput || role || isActive !== null || unconfirmedOnly);
   const resetFilters = () => { setSearchInput(''); setRole(''); setIsActive(null); setUnconfirmedOnly(false); };
+  const bulkActions: BulkAction[] = [
+    { key: 'block', group: 'status', label: 'Заблокировать', icon: 'fa-lock', danger: true, onRun: () => bulk.run({ action: 'block', title: 'Заблокировать пользователей?', message: 'Они не смогут войти, их входы завершатся, каждый получит письмо. Ваша учётная запись будет пропущена.', confirmLabel: 'Заблокировать', danger: true, doneLabel: 'Заблокировано' }) },
+    { key: 'unblock', group: 'status', label: 'Разблокировать', icon: 'fa-lock-open', onRun: () => bulk.run({ action: 'unblock', title: 'Разблокировать пользователей?', message: 'Они снова смогут входить на сайт.', confirmLabel: 'Разблокировать', doneLabel: 'Разблокировано' }) },
+    { key: 'delete', label: 'Удалить', icon: 'fa-trash', danger: true, hidden: !isSystemAdmin, onRun: () => bulk.run({ action: 'delete', title: 'Удалить пользователей?', message: 'Учётные записи будут удалены без возможности восстановления. Ваша учётная запись будет пропущена.', confirmLabel: 'Удалить', danger: true, doneLabel: 'Удалено' }) },
+  ];
 
   return (
     <div className="space-y-5">
@@ -394,7 +381,8 @@ export function AdminUsersPage() {
         </select>
       </div>
 
-      <Card className="overflow-hidden">
+      <Card className="overflow-clip">
+        {!failed && (users.length > 0 || selection.active) && <BulkBar selection={selection} pageIds={users.map(u => u.id)} list={list} actions={bulkActions} busy={bulk.busy} />}
         {loading && users.length === 0 ? (
           <ListSkeleton rows={8} />
         ) : failed ? (
@@ -409,6 +397,7 @@ export function AdminUsersPage() {
             <table className="rtable w-full text-sm">
               <thead>
                 <tr>
+                  <th className="pl-4 pr-0 w-8"><span className="sr-only">Выбор</span></th>
                   <th className="px-4 text-left">Пользователь</th>
                   <th className="px-4 text-left">Роль</th>
                   <th className="px-4 text-left">Статус</th>
@@ -417,10 +406,12 @@ export function AdminUsersPage() {
                   <th className="px-4 text-right"><span className="sr-only">Действия</span></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
-                {users.map(user => (
-                  <tr key={user.id}>
-                    <td className="px-4 py-3 rt-full">
+              <tbody ref={windowRef} className="divide-y divide-line">
+                <Spacer as="tr" colSpan={7} height={windowed.padTop} />
+                {users.slice(windowed.start, windowed.end).map(user => (
+                  <tr key={user.id} className={selectedRowCls(selection.isSelected(user.id))}>
+                    <td className="pl-4 pr-0 py-3"><SelectBox checked={selection.isSelected(user.id)} onChange={() => selection.toggle(user.id)} label={`Выбрать: ${user.fullName || user.email}`} /></td>
+                    <td className="px-4 py-3 rt-grow">
                       <div className="flex items-center gap-3 min-w-0">
                         <Avatar name={user.fullName || user.email} src={user.avatarUrl} size="md" />
                         <div className="min-w-0">
@@ -441,11 +432,12 @@ export function AdminUsersPage() {
                     </td>
                   </tr>
                 ))}
+                <Spacer as="tr" colSpan={7} height={windowed.padBottom} />
               </tbody>
             </table>
           </div>
         )}
-        <Pagination skip={skip} take={TAKE} total={total} onChange={setSkip} />
+        <ListFooter list={list} />
       </Card>
 
 

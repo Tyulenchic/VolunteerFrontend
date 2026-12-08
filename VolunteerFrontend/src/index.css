@@ -179,6 +179,14 @@ body { margin: 0; }
 :is(.admin-shell, .admin-modal) button:not(:disabled):active { transform: translateY(1px); }
 :is(.admin-shell, .admin-modal) button:disabled { cursor: not-allowed; opacity: .5; }
 
+/* bulk selection (Telegram-like): checkbox, highlighted rows, the bar that turns into the actions panel */
+.select-box { width: 1rem; height: 1rem; flex-shrink: 0; border-radius: 4px; cursor: pointer; accent-color: theme('colors.brand.500'); }
+.bulk-bar { background: theme('colors.surface.DEFAULT / 88%'); border-color: theme('colors.line.DEFAULT'); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.bulk-bar.is-active { background: color-mix(in srgb, #2563EB 14%, theme('colors.surface.DEFAULT') 86%); border-color: rgba(59, 130, 246, .45); box-shadow: 0 6px 18px -10px rgba(37, 99, 235, .6); animation: popIn .16s var(--ease) both; }
+.admin-shell .is-selected, .admin-shell tbody tr.is-selected { background-color: rgba(37, 99, 235, .12); box-shadow: inset 3px 0 0 0 #3B82F6; }
+.admin-shell .is-selected:hover, .admin-shell tbody tr.is-selected:hover { background-color: rgba(37, 99, 235, .18); }
+.admin-shell article.is-selected { border-color: rgba(59, 130, 246, .7); box-shadow: 0 0 0 1px rgba(59, 130, 246, .7), 0 8px 24px -14px rgba(37, 99, 235, .8); }
+
 /* icon-only actions */
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 8px; color: theme('colors.ink.500'); font-size: .8125rem; }
 .icon-btn:hover { background: theme('colors.surface.3'); color: theme('colors.ink.900'); }
@@ -629,3 +637,16 @@ html { scroll-behavior: smooth; }
   80%  { opacity: .55; }
   100% { opacity: 0; transform: translate(-.6rem, -5rem) rotate(12deg); }
 }
+
+/* long admin lists ("Все"): off-screen cards are not laid out or painted */
+.cv-auto { content-visibility: auto; contain-intrinsic-size: auto 15rem; }
+
+/* admin navigation: hide / restore buttons on menu items, the "hidden sections" panel */
+.nav-item-tool { position: absolute; right: .25rem; top: 50%; translate: 0 -50%; display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; border-radius: 6px; font-size: .75rem; color: theme('colors.ink.400'); background: theme('colors.surface.2'); }
+.nav-item-tool:hover { color: theme('colors.ink.900'); background: theme('colors.surface.3'); }
+.nav-item-tool.is-reveal { opacity: 0; pointer-events: none; transition: opacity var(--dur-fast) var(--ease); }
+.group\/item:hover > .nav-item-tool.is-reveal, .nav-item-tool.is-reveal:focus-visible { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .nav-item-tool.is-reveal { opacity: .55; pointer-events: auto; background: transparent; } }
+@keyframes navPanelIn { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+.hidden-panel { animation: navPanelIn .2s var(--ease) both; }
+@media (prefers-reduced-motion: reduce) { .hidden-panel, .bulk-bar.is-active { animation: none; } }

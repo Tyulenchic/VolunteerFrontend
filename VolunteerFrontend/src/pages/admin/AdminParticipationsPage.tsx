@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { adminApi } from '../../api/admin';
 import { useNotification } from '../../context/NotificationContext';
@@ -9,17 +9,19 @@ import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { EmptyState, ErrorState } from '../../components/ui/PageStates';
-import { useDebounced, useLatestRequest, usePaging } from '../../hooks/useListHelpers';
-import { Pagination } from '../../components/ui/Pagination';
+import { useDebounced } from '../../hooks/useListHelpers';
+import { useAdminList } from '../../hooks/useAdminList';
+import { useSelection } from '../../hooks/useSelection';
+import { useBulkAction } from '../../hooks/useBulkAction';
+import { useWindowedRows } from '../../hooks/useWindowedRows';
+import { BulkBar, ListFooter, SelectBox, Spacer, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
 import { Segmented } from '../../components/ui/Segmented';
 import { ListSkeleton } from '../../components/ui/Skeleton';
 import { STATUS_TONE, StatusBadge } from '../../components/ui/StatusBadge';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { SearchInput } from '../../components/ui/Input';
-import { useConfirm } from '../../components/ui/ConfirmDialog';
 import type { AdminParticipationDto } from '../../types/admin';
 
-const TAKE = 20;
 
 const STATUS_LABEL: Record<string, string> = {
   Pending: 'Ожидает',
@@ -330,148 +332,32 @@ function CommentModal({ participation, onClose, onSuccess }: CommentModalProps) 
 }
 
 export function AdminParticipationsPage() {
-  const [participations, setParticipations] = useState<AdminParticipationDto[]>([]);
-  const [total, setTotal] = useState(0);
   const [searchInput, setSearchInput] = useState('');
   const search = useDebounced(searchInput);
   const [params, setParams] = useSearchParams();
   // Same default as before (all statuses); the dashboard links here with ?status=Pending.
   const status = params.get('status') ?? '';
   const setStatus = (v: string) => setParams({ status: v }, { replace: true });
-  const [skip, setSkip] = usePaging(`${search}|${status}`);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const beginRequest = useLatestRequest();
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [bulkBusy, setBulkBusy] = useState<'approve' | 'reject' | null>(null);
-  const confirm = useConfirm();
+  const filterKey = `${search}|${status}`;
+  const list = useAdminList<AdminParticipationDto>({
+    listKey: 'participations', filterKey, getId: p => p.id,
+    fetchPage: (skip, take) => adminApi.getParticipations(skip, take, search || undefined, status || undefined).then(r => ({ items: r.Items || [], total: r.Total || 0 })),
+  });
+  const { items: participations, loading, failed, reload: load } = list;
+  const selection = useSelection(filterKey, list.total);
+  const bulk = useBulkAction('participations', selection, list);
+  const [windowRef, windowed] = useWindowedRows<HTMLTableSectionElement>(participations.length, { enabled: list.all, estimate: 65 });
   const [actionModal, setActionModal] = useState<{ participation: AdminParticipationDto; action: ParticipationAction } | null>(null);
   const [commentModal, setCommentModal] = useState<AdminParticipationDto | null>(null);
-  const { notify } = useNotification();
 
-  const load = useCallback(async () => {
-    const isCurrent = beginRequest();
-    setLoading(true);
-    setFailed(false);
-    try {
-      const res = await adminApi.getParticipations(skip, TAKE, search || undefined, status || undefined);
-      if (!isCurrent()) return;
-      setParticipations(res.Items || []);
-      setTotal(res.Total || 0);
-    } catch (e) {
-      if (!isCurrent()) return;
-      console.error('Error loading participations:', e);
-      setParticipations([]);
-      setTotal(0);
-      setFailed(true);
-    } finally {
-      if (isCurrent()) setLoading(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [skip, search, status]);
-
-  useEffect(() => {
-    setSelectedIds(new Set());
-  }, [search, status]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  // Выбор (чекбоксы + "выбрать все") доступен только для заявок в статусе Pending.
-  const pendingParticipations = participations.filter((p) => p.status === 'Pending');
-  const allPendingSelected =
-      pendingParticipations.length > 0 && pendingParticipations.every((p) => selectedIds.has(p.id));
-
-  // Если после обновления списка часть выбранных заявок перестала быть Pending
-  // (например, по ней выполнили индивидуальное действие) — убираем их из выбора.
-  useEffect(() => {
-    setSelectedIds((prev) => {
-      if (prev.size === 0) return prev;
-      const pendingIds = new Set(participations.filter((p) => p.status === 'Pending').map((p) => p.id));
-      let changed = false;
-      const next = new Set<string>();
-      prev.forEach((id) => {
-        if (pendingIds.has(id)) {
-          next.add(id);
-        } else {
-          changed = true;
-        }
-      });
-      return changed ? next : prev;
-    });
-  }, [participations]);
-
-  const handleBulkApprove = async () => {
-    if (bulkBusy) return;
-    if (selectedIds.size === 0) {
-      notify('Выберите заявки', 'error');
-      return;
-    }
-    if (!(await confirm({ title: 'Одобрить заявки?', message: `Будет одобрено заявок: ${selectedIds.size}. Волонтёры получат уведомления.`, confirmLabel: 'Одобрить', danger: false }))) return;
-
-    setBulkBusy('approve');
-    try {
-      const res = await adminApi.bulkApproveParticipations(Array.from(selectedIds));
-      // Сервер пропускает заявки, которые одобрить нельзя: об этом нужно сказать, а не только назвать число одобренных.
-      const skipped = selectedIds.size - res.ApprovedCount;
-      if (skipped > 0) {
-        notify(`Одобрено: ${res.ApprovedCount}, пропущено: ${skipped}. Возможные причины: нет мест, мероприятие не опубликовано или участник заблокирован.`, 'error');
-      } else {
-        notify(`${res.ApprovedCount} заявок одобрено`);
-      }
-      setSelectedIds(new Set());
-      load();
-    } catch (e) {
-      console.error('Error bulk approving:', e);
-      notify(adminErrorMessage(e, 'Не удалось одобрить заявки'), 'error');
-    } finally {
-      setBulkBusy(null);
-    }
-  };
-
-  const handleBulkReject = async () => {
-    if (bulkBusy) return;
-    if (selectedIds.size === 0) {
-      notify('Выберите заявки', 'error');
-      return;
-    }
-    if (!(await confirm({ title: 'Отклонить заявки?', message: `Будет отклонено заявок: ${selectedIds.size}. Волонтёры получат уведомления.`, confirmLabel: 'Отклонить', danger: true }))) return;
-
-    setBulkBusy('reject');
-    try {
-      const res = await adminApi.bulkRejectParticipations(Array.from(selectedIds));
-      notify(`${res.RejectedCount} заявок отклонено`);
-      setSelectedIds(new Set());
-      load();
-    } catch (e) {
-      console.error('Error bulk rejecting:', e);
-      notify(adminErrorMessage(e, 'Не удалось отклонить заявки'), 'error');
-    } finally {
-      setBulkBusy(null);
-    }
-  };
-
-  const toggleSelectAll = () => {
-    const newIds = new Set(selectedIds);
-    if (allPendingSelected) {
-      pendingParticipations.forEach((p) => newIds.delete(p.id));
-    } else {
-      pendingParticipations.forEach((p) => newIds.add(p.id));
-    }
-    setSelectedIds(newIds);
-  };
-
-  const toggleSelect = (id: string) => {
-    const newIds = new Set(selectedIds);
-    if (newIds.has(id)) {
-      newIds.delete(id);
-    } else {
-      newIds.add(id);
-    }
-    setSelectedIds(newIds);
-  };
-
+  // Любую заявку можно выбрать; сервер применит переход статуса только к тем, для которых он допустим.
+  const bulkActions: BulkAction[] = [
+    { key: 'approve', group: 'status', label: 'Одобрить', icon: 'fa-check', onRun: () => bulk.run({ action: 'approve', title: 'Одобрить заявки?', message: 'Ожидающие заявки будут одобрены, волонтёры получат уведомления. Если мест не хватит, лишние будут пропущены.', confirmLabel: 'Одобрить', doneLabel: 'Одобрено' }) },
+    { key: 'reject', group: 'status', label: 'Отклонить', icon: 'fa-xmark', danger: true, onRun: () => bulk.run({ action: 'reject', title: 'Отклонить заявки?', message: 'Ожидающие и одобренные заявки будут отклонены, волонтёры получат уведомления.', confirmLabel: 'Отклонить', danger: true, doneLabel: 'Отклонено' }) },
+    { key: 'confirm-attendance', group: 'status', label: 'Подтвердить присутствие', icon: 'fa-user-check', onRun: () => bulk.run({ action: 'confirm-attendance', title: 'Подтвердить присутствие?', message: 'Одобренные участники будут отмечены как присутствовавшие.', confirmLabel: 'Подтвердить', doneLabel: 'Присутствие подтверждено' }) },
+    { key: 'return-to-pending', group: 'status', label: 'Вернуть на рассмотрение', icon: 'fa-rotate-left', onRun: () => bulk.run({ action: 'return-to-pending', title: 'Вернуть на рассмотрение?', message: 'Одобренные и отклонённые заявки снова будут ждать решения.', confirmLabel: 'Вернуть', doneLabel: 'Возвращено' }) },
+    { key: 'revoke-attendance', group: 'status', label: 'Отменить подтверждение присутствия', icon: 'fa-user-xmark', onRun: () => bulk.run({ action: 'revoke-attendance', title: 'Отменить подтверждение присутствия?', message: 'Отметка «присутствовал» будет снята.', confirmLabel: 'Отменить подтверждение', doneLabel: 'Отменено' }) },
+  ];
 
   return (
       <div className="space-y-6">
@@ -490,17 +376,8 @@ export function AdminParticipationsPage() {
           <SearchInput label="Поиск по заявкам" placeholder="Волонтёр или мероприятие…" value={searchInput} onChange={setSearchInput} />
         </div>
 
-        <Card className="overflow-hidden">
-          {selectedIds.size > 0 && (
-            <div className="glass sticky top-0 z-10 flex flex-wrap items-center gap-3 px-4 py-2.5 border-b border-line-strong">
-              <span className="text-[13px] text-ink-900 font-medium">Выбрано: {selectedIds.size}</span>
-              <div className="flex gap-2 ml-auto">
-                <Button size="sm" variant="success" loading={bulkBusy === 'approve'} disabled={bulkBusy !== null} onClick={handleBulkApprove}><i className="fas fa-check" />Одобрить</Button>
-                <Button size="sm" variant="secondary" loading={bulkBusy === 'reject'} disabled={bulkBusy !== null} onClick={handleBulkReject}>Отклонить</Button>
-                <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>Снять выбор</Button>
-              </div>
-            </div>
-          )}
+        <Card className="overflow-clip">
+          {!failed && (participations.length > 0 || selection.active) && <BulkBar selection={selection} pageIds={participations.map(p => p.id)} list={list} actions={bulkActions} busy={bulk.busy} />}
           {loading && participations.length === 0 ? (
             <ListSkeleton rows={8} />
           ) : failed ? (
@@ -515,11 +392,7 @@ export function AdminParticipationsPage() {
               <table className="rtable w-full text-sm">
                 <thead>
                   <tr>
-                    <th className="pl-4 pr-1 w-10 text-left">
-                      {pendingParticipations.length > 0 && (
-                        <input type="checkbox" checked={allPendingSelected} onChange={toggleSelectAll} aria-label="Выбрать все ожидающие заявки" title="Выбрать все заявки в ожидании" className="w-4 h-4 rounded cursor-pointer" />
-                      )}
-                    </th>
+                    <th className="pl-4 pr-1 w-10 text-left"><span className="sr-only">Выбор</span></th>
                     <th className="px-4 text-left">Волонтёр</th>
                     <th className="px-4 text-left">Мероприятие</th>
                     <th className="px-4 text-left hidden md:table-cell">Подана</th>
@@ -527,16 +400,16 @@ export function AdminParticipationsPage() {
                     <th className="px-4 text-right">Действия</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line">
-                  {participations.map((p) => {
+                <tbody ref={windowRef} className="divide-y divide-line">
+                  <Spacer as="tr" colSpan={6} height={windowed.padTop} />
+                  {participations.slice(windowed.start, windowed.end).map((p) => {
                     const actions = STATUS_ACTIONS[p.status] || [];
                     const isPending = p.status === 'Pending';
+                    const selected = selection.isSelected(p.id);
                     return (
-                      <tr key={p.id} className={isPending ? 'bg-warning-50/40 shadow-[inset_3px_0_0_0_theme(colors.warning.600)]' : ''}>
+                      <tr key={p.id} className={selected ? selectedRowCls(true) : isPending ? 'bg-warning-50/40 shadow-[inset_3px_0_0_0_theme(colors.warning.600)]' : ''}>
                         <td className="pl-4 pr-1 py-3">
-                          {isPending && (
-                            <input type="checkbox" checked={selectedIds.has(p.id)} onChange={() => toggleSelect(p.id)} aria-label={`Выбрать заявку: ${p.userName}`} className="w-4 h-4 rounded cursor-pointer" />
-                          )}
+                          <SelectBox checked={selected} onChange={() => selection.toggle(p.id)} label={`Выбрать заявку: ${p.userName}`} />
                         </td>
                         <td className="px-4 py-3 rt-grow">
                           <div className="flex items-center gap-3 min-w-0">
@@ -577,11 +450,12 @@ export function AdminParticipationsPage() {
                       </tr>
                     );
                   })}
+                  <Spacer as="tr" colSpan={6} height={windowed.padBottom} />
                 </tbody>
               </table>
             </div>
           )}
-          <Pagination skip={skip} take={TAKE} total={total} onChange={setSkip} />
+          <ListFooter list={list} />
         </Card>
 
         {/* Action Modal */}

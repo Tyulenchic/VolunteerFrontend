@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { feedbackApi, type FeedbackItem, type FeedbackReply } from '../../api/feedback';
 import { FeedbackReplyForm } from '../../components/admin/FeedbackReplyForm';
@@ -6,17 +6,19 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { PageHeader } from '../../components/ui/PageHeader';
-import { Pagination } from '../../components/ui/Pagination';
+import { BulkBar, ListFooter, SelectBox, Spacer, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
 import { EmptyState, ErrorState } from '../../components/ui/PageStates';
 import { Segmented } from '../../components/ui/Segmented';
 import { ListSkeleton } from '../../components/ui/Skeleton';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useNotification } from '../../context/NotificationContext';
-import { useLatestRequest, usePaging } from '../../hooks/useListHelpers';
+import { useAdminList } from '../../hooks/useAdminList';
+import { useSelection } from '../../hooks/useSelection';
+import { useBulkAction } from '../../hooks/useBulkAction';
+import { useWindowedRows } from '../../hooks/useWindowedRows';
 import { adminErrorMessage } from '../../utils/adminErrors';
 import { announceFeedbackRead } from '../../utils/adminCounters';
 
-const TAKE = 15;
 type Filter = 'unread' | 'all';
 
 const fmt = (iso: string) => new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -31,37 +33,29 @@ export function AdminFeedbackPage() {
   const confirm = useConfirm();
   const [params, setParams] = useSearchParams();
   const openId = params.get('open');
-  const beginRequest = useLatestRequest();
 
   const [filter, setFilter] = useState<Filter>(openId ? 'all' : 'unread');
-  const [skip, setSkip] = usePaging(filter);
-  const [items, setItems] = useState<FeedbackItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const [expanded, setExpanded] = useState<string | null>(openId);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [replying, setReplying] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    const isCurrent = beginRequest();
-    setLoading(true); setFailed(false);
-    try {
-      const page = await feedbackApi.list(skip, TAKE, filter === 'unread' ? false : undefined);
-      if (!isCurrent()) return;
+  const list = useAdminList<FeedbackItem>({
+    listKey: 'feedback', filterKey: `${filter}|${openId ?? ''}`, getId: f => f.id,
+    fetchPage: async (skip, take) => {
+      const page = await feedbackApi.list(skip, take, filter === 'unread' ? false : undefined);
       let rows = page.items;
       // Обращение из письма может оказаться не на этой странице списка — подгружаем его отдельно и показываем первым.
       if (openId && skip === 0 && !rows.some(r => r.id === openId)) {
         try { rows = [await feedbackApi.get(openId), ...rows]; } catch { /* удалено — просто нет в списке */ }
       }
-      setItems(rows); setTotal(page.totalCount);
-    } catch (e) {
-      console.error('Error loading feedback:', e);
-      if (isCurrent()) { setFailed(true); setItems([]); setTotal(0); }
-    } finally { if (isCurrent()) setLoading(false); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [skip, filter, openId]);
-  useEffect(() => { void load(); }, [load]);
+      return { items: rows, total: page.totalCount };
+    },
+  });
+  const { items, loading, failed, reload } = list;
+  const load = async () => reload();
+  const selection = useSelection(filter, list.total);
+  const bulk = useBulkAction('feedback', selection, list);
+  const [windowRef, windowed] = useWindowedRows<HTMLUListElement>(items.length, { enabled: list.all, estimate: 96 });
+  const [expanded, setExpanded] = useState<string | null>(openId);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [replying, setReplying] = useState<string | null>(null);
+
   // Зашли в раздел — цифра у «Обращений» в меню обнуляется (как в почте), непрочитанные письма остаются с точкой.
   useEffect(() => {
     feedbackApi.markSeen().then(announceFeedbackRead).catch(() => { /* цифра обнулится при следующем заходе */ });
@@ -71,7 +65,7 @@ export function AdminFeedbackPage() {
     try { await navigator.clipboard.writeText(email); notify(`Адрес ${email} скопирован`); }
     catch { notify(`Не удалось скопировать. Адрес: ${email}`, 'error'); }
   };
-  const patch = (id: string, change: Partial<FeedbackItem>) => setItems(list => list.map(i => (i.id === id ? { ...i, ...change } : i)));
+  const patch = (id: string, change: Partial<FeedbackItem>) => list.setItems(rows => rows.map(i => (i.id === id ? { ...i, ...change } : i)));
 
   const onReplySent = (item: FeedbackItem, reply: FeedbackReply) => {
     patch(item.id, { replies: [...item.replies, reply], isRead: true });
@@ -106,10 +100,15 @@ export function AdminFeedbackPage() {
     try {
       await feedbackApi.remove(item.id);
       notify('Обращение удалено');
-      if (items.length === 1 && skip > 0) setSkip(Math.max(0, skip - TAKE)); else await load();
+      await load();
     } catch (e) { notify(adminErrorMessage(e, 'Не удалось удалить обращение.'), 'error'); }
     finally { setBusy(null); }
   };
+
+  const bulkActions: BulkAction[] = [
+    { key: 'read', label: 'Прочитано', icon: 'fa-check-double', onRun: () => void bulk.run({ action: 'read', title: 'Отметить прочитанными?', message: 'Выбранные обращения будут отмечены прочитанными.', confirmLabel: 'Отметить', doneLabel: 'Отмечено прочитанными' }).then(announceFeedbackRead) },
+    { key: 'delete', label: 'Удалить', icon: 'fa-trash', danger: true, onRun: () => void bulk.run({ action: 'delete', title: 'Удалить обращения?', message: 'Обращения будут удалены без возможности восстановления.', confirmLabel: 'Удалить', danger: true, doneLabel: 'Удалено' }).then(announceFeedbackRead) },
+  ];
 
   return (
     <div className="space-y-5">
@@ -123,12 +122,17 @@ export function AdminFeedbackPage() {
         : loading && items.length === 0 ? <Card><ListSkeleton /></Card>
         : items.length === 0 ? <Card><EmptyState icon="fa-envelope-open" title={filter === 'unread' ? 'Непрочитанных обращений нет' : 'Обращений пока нет'} hint="Новые сообщения появятся здесь и в уведомлениях." /></Card>
         : (
-          <Card>
-            <ul className="divide-y divide-line">
-              {items.map(item => {
+          <Card className={`overflow-clip transition-opacity ${loading ? 'opacity-60' : ''}`}>
+            <BulkBar selection={selection} pageIds={items.map(i => i.id)} list={list} actions={bulkActions} busy={bulk.busy} />
+            <ul ref={windowRef} className="divide-y divide-line">
+              <Spacer height={windowed.padTop} />
+              {items.slice(windowed.start, windowed.end).map(item => {
                 const open = expanded === item.id;
+                const selected = selection.isSelected(item.id);
                 return (
-                  <li key={item.id} id={`feedback-${item.id}`} className={`px-5 py-4 ${open ? 'bg-surface-3/40' : ''}`}>
+                  <li key={item.id} id={`feedback-${item.id}`} className={`flex items-start gap-3 px-5 py-4 ${open ? 'bg-surface-3/40' : ''} ${selectedRowCls(selected)}`}>
+                    <SelectBox checked={selected} onChange={() => selection.toggle(item.id)} label={`Выбрать обращение: ${item.name}`} className="mt-1.5" />
+                    <div className="min-w-0 flex-1">
                     <button type="button" onClick={() => toggle(item)} className="w-full text-left flex items-start gap-3" aria-expanded={open}>
                       <span className={`mt-1.5 w-2.5 h-2.5 rounded-full shrink-0 ${item.isRead ? 'bg-transparent' : 'bg-[#3B82F6] shadow-[0_0_0_3px_rgba(59,130,246,.25)]'}`} aria-hidden />
                       {!item.isRead && <span className="sr-only">Не прочитано.</span>}
@@ -170,11 +174,13 @@ export function AdminFeedbackPage() {
                         <Button size="sm" variant="ghost" loading={busy === item.id} onClick={() => remove(item)}><i className="fas fa-trash" aria-hidden /> Удалить</Button>
                       </div>
                     )}
+                    </div>
                   </li>
                 );
               })}
+              <Spacer height={windowed.padBottom} />
             </ul>
-            <Pagination skip={skip} take={TAKE} total={total} onChange={setSkip} />
+            <ListFooter list={list} />
           </Card>
         )}
     </div>

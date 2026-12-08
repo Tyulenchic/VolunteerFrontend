@@ -11,49 +11,45 @@ import { Card } from '../../components/ui/Card';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { SearchInput } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
-import { Pagination } from '../../components/ui/Pagination';
+import { BulkBar, ListFooter, SelectBox, Spacer, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
 import { EmptyState, ErrorState } from '../../components/ui/PageStates';
 import { ListSkeleton } from '../../components/ui/Skeleton';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useNotification } from '../../context/NotificationContext';
-import { useDebounced, useLatestRequest, usePaging } from '../../hooks/useListHelpers';
+import { useDebounced } from '../../hooks/useListHelpers';
+import { useAdminList } from '../../hooks/useAdminList';
+import { useSelection } from '../../hooks/useSelection';
+import { useBulkAction } from '../../hooks/useBulkAction';
+import { useWindowedRows } from '../../hooks/useWindowedRows';
 import { adminErrorMessage } from '../../utils/adminErrors';
 import { LEVEL_LABEL, type OrganizationDetails, type OrganizationListItem, type OrganizationMember, type UnassignedOrganizer } from '../../types/organization';
 import type { AdminUserListItemDto } from '../../types/admin';
-
-const TAKE = 20;
 
 /** Организации: создание, изменение, архив и назначение организаторов (их в организации может быть несколько). */
 export function AdminOrganizationsPage() {
   const { notify } = useNotification();
   const confirm = useConfirm();
-  const begin = useLatestRequest();
 
   const [searchInput, setSearchInput] = useState('');
   const search = useDebounced(searchInput);
-  const [skip, setSkip] = usePaging(search);
-  const [items, setItems] = useState<OrganizationListItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const list = useAdminList<OrganizationListItem>({
+    listKey: 'organizations', filterKey: search, getId: o => o.id,
+    fetchPage: (skip, take) => organizationsApi.list({ skip, take, search: search || undefined }).then(p => ({ items: p.items, total: p.totalCount })),
+  });
+  const { items, loading, failed, reload } = list;
+  const load = async () => reload();
+  const selection = useSelection(search, list.total);
+  const bulk = useBulkAction('organizations', selection, list);
+  const [windowRef, windowed] = useWindowedRows<HTMLUListElement>(items.length, { enabled: list.all, estimate: 81 });
 
   const [form, setForm] = useState<{ open: boolean; org: OrganizationDetails | null }>({ open: false, org: null });
   const [organizersOf, setOrganizersOf] = useState<OrganizationListItem | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    const isCurrent = begin();
-    setLoading(true); setError(null);
-    try {
-      const page = await organizationsApi.list({ skip, take: TAKE, search: search || undefined });
-      if (!isCurrent()) return;
-      setItems(page.items); setTotal(page.totalCount);
-    } catch (err) {
-      if (isCurrent()) setError(adminErrorMessage(err, 'Не удалось загрузить организации.'));
-    } finally { if (isCurrent()) setLoading(false); }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [skip, search]);
-  useEffect(() => { void load(); }, [load]);
+  const bulkActions: BulkAction[] = [
+    { key: 'activate', group: 'status', label: 'Восстановить из архива', icon: 'fa-box-open', onRun: () => bulk.run({ action: 'activate', title: 'Восстановить организации?', message: 'Страницы снова станут видны посетителям.', confirmLabel: 'Восстановить', doneLabel: 'Восстановлено' }) },
+    { key: 'archive', label: 'В архив', icon: 'fa-box-archive', danger: true, onRun: () => bulk.run({ action: 'archive', title: 'Архивировать организации?', message: 'Страницы исчезнут для посетителей, новые заявки и мероприятия станут недоступны. Данные сохранятся, восстановить можно здесь же.', confirmLabel: 'Архивировать', danger: true, doneLabel: 'В архиве' }) },
+  ];
 
   const edit = async (o: OrganizationListItem) => {
     try { setForm({ open: true, org: await organizationsApi.get(o.id) }); }
@@ -78,14 +74,17 @@ export function AdminOrganizationsPage() {
 
       <SearchInput value={searchInput} onChange={setSearchInput} label="Поиск организации" placeholder="Название или описание" />
 
-      {error ? <ErrorState message={error} onRetry={load} />
-        : loading ? <ListSkeleton />
-        : items.length === 0 ? <EmptyState icon="fa-building-columns" title="Организаций нет" hint="Создайте организацию или импортируйте справочник: scripts/import-organizations.mjs." />
+      {failed ? <ErrorState message="Не удалось загрузить организации." onRetry={load} />
+        : loading && items.length === 0 ? <ListSkeleton />
+        : items.length === 0 ? <EmptyState icon="fa-building-columns" title={search ? 'Организации не найдены' : 'Организаций нет'} hint={search ? 'Измените поиск.' : 'Создайте организацию или импортируйте справочник: scripts/import-organizations.mjs.'} />
         : (
-          <Card>
-            <ul className="divide-y divide-line">
-              {items.map(o => (
-                <li key={o.id} className="flex flex-wrap items-center gap-4 px-5 py-4">
+          <Card className={`overflow-clip transition-opacity ${loading ? 'opacity-60' : ''}`}>
+            <BulkBar selection={selection} pageIds={items.map(o => o.id)} list={list} actions={bulkActions} busy={bulk.busy} />
+            <ul ref={windowRef} className="divide-y divide-line">
+              <Spacer height={windowed.padTop} />
+              {items.slice(windowed.start, windowed.end).map(o => (
+                <li key={o.id} className={`flex flex-wrap items-center gap-4 px-5 py-4 ${selectedRowCls(selection.isSelected(o.id))}`}>
+                  <SelectBox checked={selection.isSelected(o.id)} onChange={() => selection.toggle(o.id)} label={`Выбрать: ${o.shortName || o.name}`} />
                   <div className="w-12 h-12 shrink-0 rounded-xl overflow-hidden border border-line bg-surface-3 flex items-center justify-center">
                     {o.logoThumbnailUrl ? <CroppedImage src={o.logoThumbnailUrl} crop={o.logoCrop} aspect={1} className="w-full !rounded-none" /> : <i className="fas fa-hands-helping text-ink-400" aria-hidden />}
                   </div>
@@ -103,11 +102,11 @@ export function AdminOrganizationsPage() {
                   </div>
                 </li>
               ))}
+              <Spacer height={windowed.padBottom} />
             </ul>
+            <ListFooter list={list} />
           </Card>
         )}
-
-      {total > TAKE && <Pagination skip={skip} take={TAKE} total={total} onChange={setSkip} />}
 
       {form.open && (
         <Modal isOpen onClose={() => setForm({ open: false, org: null })} title={form.org ? 'Изменить организацию' : 'Новая организация'} maxWidth="max-w-3xl">
