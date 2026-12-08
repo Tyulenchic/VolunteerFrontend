@@ -273,6 +273,13 @@ export function EventDetailPage() {
                       <dt className="w-4 text-center text-primary pt-0.5"><i className="fas fa-map-marker-alt" aria-hidden /><span className="sr-only">Место</span></dt>
                       <dd className="min-w-0 font-semibold text-vol-fg break-words">{event.location}</dd>
                     </div>
+                    {/* A finished event without a seat limit still shows how many people took part. */}
+                    {event.maxParticipants == null && event.status === 'Completed' && event.approvedCount > 0 && (
+                      <div className="flex gap-3">
+                        <dt className="w-4 text-center text-primary pt-0.5"><i className="fas fa-users" aria-hidden /><span className="sr-only">Участники</span></dt>
+                        <dd className="min-w-0 font-semibold text-vol-fg">Участников: {event.approvedCount}</dd>
+                      </div>
+                    )}
                     {event.maxParticipants != null && (
                       <div className="flex gap-3">
                         <dt className="w-4 text-center text-primary pt-0.5"><i className="fas fa-users" aria-hidden /><span className="sr-only">Места</span></dt>
