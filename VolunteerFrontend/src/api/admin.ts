@@ -419,6 +419,11 @@ export const adminApi = {
     return res.data;
   },
 
+  /** CSV регистраций по месяцам: файл (UTF-8 с BOM, «;») собирает сервер, браузер только сохраняет его. */
+  exportAnalyticsCsv(monthsBack = 12) {
+    return downloadFile(`${API_BASE}/analytics/export`, { monthsBack: String(monthsBack) }, 'analytics.csv');
+  },
+
   // ==================== NOTIFICATIONS ====================
 
   async getNotifications(skip = 0, take = 20, isRead?: boolean) {
