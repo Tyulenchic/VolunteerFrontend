@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { adminApi, type AdminNavCounters } from '../api/admin';
 import { ADMIN_COUNTERS_CHANGED, announceAdminCountersChanged } from './adminCountersEvent';
 
@@ -35,6 +35,13 @@ export function useAdminNavCounters(enabled: boolean): AdminNavCounters {
 
   return enabled ? counters : {};
 }
+
+/**
+ * Те же числа, что у пунктов меню, для страниц внутри админки (например, счётчики на вкладках модерации).
+ * Значение кладёт AdminLayout, поэтому числа на странице и в меню всегда совпадают и обновляются одновременно.
+ */
+export const AdminNavCountersContext = createContext<AdminNavCounters>({});
+export const useAdminCounters = () => useContext(AdminNavCountersContext);
 
 export type NavBadgeTone = 'action' | 'warn' | 'muted';
 export interface NavBadge { count: number; tone: NavBadgeTone; label: string }
