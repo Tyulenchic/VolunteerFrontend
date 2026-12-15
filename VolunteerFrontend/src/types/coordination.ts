@@ -44,7 +44,7 @@ export interface Board {
     id: string; title: string; status: string; startsAt: string; endsAt: string; location: string;
     organizationId: string | null; organizationName: string | null; editable: boolean;
   };
-  participants: { userId: string; name: string; status: string; hours: number }[];
+  participants: { userId: string; name: string; status: string; hours: number; wishedTaskIds?: string[] }[];
   /** Кого можно назначить ответственным: участники и организаторы. */
   people: Person[];
   teams: Team[];

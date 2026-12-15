@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { coordinationApi } from "../../api/coordination";
+import { invitationsApi } from "../../api/invitations";
 import { organizerApi } from "../../api/organizer";
 import { ConfirmProvider } from "../../components/ui/ConfirmDialog";
 import { NotificationProvider } from "../../context/NotificationContext";
@@ -78,6 +79,33 @@ describe("CoordinationPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Сохранить" }));
 
     await waitFor(() => expect(create).toHaveBeenCalledWith("e1", expect.objectContaining({ title: "Раздать воду", assigneeIds: ["u2"], dueAt: null, teamId: null, status: "Draft" })));
+  });
+
+  it("invites the chosen people and shows what participants would like to do", async () => {
+    vi.spyOn(coordinationApi, "board").mockResolvedValue({
+      ...board,
+      event: { ...board.event, endsAt: "2099-01-01T10:00:00Z" },
+      participants: [{ ...board.participants[0], wishedTaskIds: ["t1", "gone"] }, board.participants[1]],
+    });
+    const candidates = vi.spyOn(invitationsApi, "candidates").mockResolvedValue({
+      items: [
+        { id: "u3", name: "Галина Галя", email: "g@example.test", state: null },
+        { id: "u1", name: "Аннина Анна", email: "a@example.test", state: "participant" },
+      ],
+      totalCount: 2, skip: 0, take: 30,
+    });
+    const invite = vi.spyOn(invitationsApi, "invite").mockResolvedValue(1);
+    wrap(<CoordinationPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Участники (2)" }));
+    expect(screen.getByText("Хочет выполнять: Собрать мусор")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Пригласить/ }));
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(candidates).toHaveBeenCalledWith("e1", expect.objectContaining({ skip: 0, take: 30 })));
+    expect((within(dialog).getByRole("checkbox", { name: /Аннина Анна/ }) as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(await within(dialog).findByRole("checkbox", { name: /Галина Галя/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Пригласить (1)" }));
+    await waitFor(() => expect(invite).toHaveBeenCalledWith("e1", ["u3"]));
   });
 
   it("shows how much of a resource has been received", async () => {

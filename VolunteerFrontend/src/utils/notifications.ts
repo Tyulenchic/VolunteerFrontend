@@ -1,7 +1,7 @@
 import type { UserNotification } from '../api/notifications';
 import { siteParts } from './siteTime';
 
-interface TargetIds { eventId?: string; organizationId?: string; postId?: string; newsId?: string; taskId?: string; helpRequestId?: string; }
+interface TargetIds { eventId?: string; organizationId?: string; postId?: string; newsId?: string; taskId?: string; helpRequestId?: string; invitationId?: string; }
 
 /** Идентификаторы из JSON уведомления; повреждённые или пустые данные дают пустой объект, а не ошибку. */
 export function parseNotificationData(data: string | null): TargetIds {
@@ -59,6 +59,8 @@ export function notificationTarget(n: Pick<UserNotification, 'type' | 'data'>, r
       return '/help';
     case 'NewsPublished':
       return ids.newsId ? `/news/${ids.newsId}` : null;
+    case 'EventInvitation':
+      return ids.invitationId ? `/invitations/${ids.invitationId}` : ids.eventId ? `/events/${ids.eventId}` : null;
     case 'NewOrganizationPost':
     case 'MembershipApproved':
     case 'MembershipRejected':
@@ -85,6 +87,7 @@ export function notificationIcon(type: string): { icon: string; color: string } 
     case 'MembershipRejected': return { icon: 'fa-people-group', color: 'text-red-600 bg-red-50' };
     case 'FeedbackReceived': return { icon: 'fa-envelope', color: 'text-blue-600 bg-blue-50' };
     case 'SuspiciousLoginAttempt': return { icon: 'fa-shield-halved', color: 'text-red-600 bg-red-50' };
+    case 'EventInvitation': return { icon: 'fa-envelope-open-text', color: 'text-green-600 bg-green-50' };
     case 'TaskAssigned':
     case 'TaskChanged': return { icon: 'fa-list-check', color: 'text-blue-600 bg-blue-50' };
     case 'TaskSubmitted': return { icon: 'fa-clipboard-check', color: 'text-amber-600 bg-amber-50' };

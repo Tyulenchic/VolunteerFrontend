@@ -16,6 +16,8 @@ import { adminErrorMessage } from '../../utils/adminErrors';
 import { NEED_LOOK, TASK_LIFECYCLE_LOOK, TASK_MOVES, formatDateTime, placeOf } from '../../utils/coordination';
 import { EventPicker, PICKER_PAGE, type PickedEvent } from './EventPicker';
 import { NeedForm, TaskForm, TeamForm } from './forms';
+import { InviteDialog } from './InviteDialog';
+import { useAuth } from '../../context/AuthContext';
 
 type Tab = 'tasks' | 'teams' | 'needs' | 'bring' | 'people';
 type Dialog =
@@ -87,6 +89,8 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('tasks');
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [inviting, setInviting] = useState(false);
+  const { isAdmin } = useAuth();
 
   const load = useCallback(async () => {
     const isCurrent = begin();
@@ -140,6 +144,9 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
           { value: 'people', label: `Участники (${board.participants.length})` },
         ]} />
         {editable && tab === 'tasks' && <Button size="sm" onClick={() => setDialog({ kind: 'task', task: null })}><i className="fas fa-plus" aria-hidden /> Новая задача</Button>}
+        {editable && tab === 'people' && board.event.status === 'Published' && new Date(board.event.endsAt) > new Date() && (
+          <Button size="sm" onClick={() => setInviting(true)}><i className="fas fa-envelope-open-text" aria-hidden /> Пригласить</Button>
+        )}
         {editable && tab === 'teams' && <Button size="sm" onClick={() => setDialog({ kind: 'team', team: null })}><i className="fas fa-plus" aria-hidden /> Новая команда</Button>}
         {editable && tab === 'needs' && <Button size="sm" onClick={() => setDialog({ kind: 'need', need: null })}><i className="fas fa-plus" aria-hidden /> Добавить ресурс</Button>}
       </div>
@@ -236,12 +243,16 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
                 <li key={p.userId} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
                   <Link to={`/users/${p.userId}`} className="font-medium text-ink-900 hover:underline no-underline">{p.name}</Link>
                   <span className="meta">{p.status === 'AttendanceConfirmed' ? 'присутствие подтверждено' : 'заявка одобрена'}</span>
+                  {wishedTitles(board, p.wishedTaskIds).length > 0 && (
+                    <p className="meta w-full">Хочет выполнять: {wishedTitles(board, p.wishedTaskIds).join(', ')}</p>
+                  )}
                 </li>
               ))}
             </ul>
           </Card>
         ))}
 
+      {inviting && <InviteDialog eventId={eventId} eventTitle={board.event.title} isAdmin={isAdmin} onClose={() => { setInviting(false); void load(); }} />}
       {dialog?.kind === 'team' && <TeamForm board={board} team={dialog.team} onClose={() => setDialog(null)}
         onSave={input => run(() => dialog.team ? coordinationApi.updateTeam(dialog.team.id, input) : coordinationApi.createTeam(eventId, input), 'Команда сохранена')} />}
       {dialog?.kind === 'task' && <TaskForm board={board} task={dialog.task} onClose={() => setDialog(null)}
@@ -363,4 +374,9 @@ function BringListEditor({ items, editable, onSave }: { items: BringItem[]; edit
       )}
     </Card>
   );
+}
+
+/** Названия задач, которые участник отметил в заявке или приглашении; удалённые задачи пропускаются. */
+function wishedTitles(board: Board, ids: string[] | undefined): string[] {
+  return (ids ?? []).map(id => board.tasks.find(t => t.id === id)?.title).filter((t): t is string => Boolean(t));
 }

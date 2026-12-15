@@ -68,6 +68,7 @@ const MyFeedPage = lazy(() => import('./pages/feed/MyFeedPage').then(m => ({ def
 const AdminVideoLinksPage = lazy(() => import('./pages/admin/AdminVideoLinksPage').then(m => ({ default: m.AdminVideoLinksPage })));
 
 const MyTasksPage = lazy(() => import('./pages/my/MyTasksPage').then(m => ({ default: m.MyTasksPage })));
+const InvitationPage = lazy(() => import('./pages/invitations/InvitationPage').then(m => ({ default: m.InvitationPage })));
 const HelpPage = lazy(() => import('./pages/help/HelpPage').then(m => ({ default: m.HelpPage })));
 const CoordinationPage = lazy(() => import('./pages/coordination/CoordinationPage').then(m => ({ default: m.CoordinationPage })));
 const HelpRequestsDeskPage = lazy(() => import('./pages/coordination/HelpRequestsDeskPage').then(m => ({ default: m.HelpRequestsDeskPage })));
@@ -143,6 +144,7 @@ export default function App() {
               <Route path="/profile" element={<WL><ProfileRedirect /></WL>} />
                 <Route path="/feed" element={<WL><MyFeedPage /></WL>} />
                 <Route path="/my-tasks" element={<WL><MyTasksPage /></WL>} />
+                <Route path="/invitations/:id" element={<WL><InvitationPage /></WL>} />
                 <Route path="/notifications" element={<WL><NotificationsPage /></WL>} />
             </Route>
 

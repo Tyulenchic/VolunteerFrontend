@@ -20,6 +20,8 @@ import { mapApiError, isNotFoundError } from '../../utils/apiError';
 import { PublicError } from '../../components/PublicStates';
 import { loginState } from '../../utils/redirect';
 import { EventTasksSection } from '../../components/afisha/EventTasksSection';
+import { TaskWishList } from '../../components/afisha/TaskWishList';
+import type { PublicTask } from '../../api/publicEvents';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -48,6 +50,13 @@ function ApplyModal({ event, onClose, onApplied }: { event: EventResponseDto; on
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [tasks, setTasks] = useState<PublicTask[]>([]);
+  const [wishes, setWishes] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    publicEventsApi.tasks(event.id).then(d => { if (alive) setTasks(d.tasks); }).catch(() => { /* без задач форма та же */ });
+    return () => { alive = false; };
+  }, [event.id]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,7 +68,7 @@ function ApplyModal({ event, onClose, onApplied }: { event: EventResponseDto; on
     }
     setLoading(true);
     try {
-      const created = await eventsApi.apply(event.id);
+      const created = await eventsApi.apply(event.id, wishes);
       onApplied(created);
       notify('Заявка подана. Организатор рассмотрит её и пришлёт ответ.');
       onClose();
@@ -85,6 +94,7 @@ function ApplyModal({ event, onClose, onApplied }: { event: EventResponseDto; on
             </p>
           </div>
         </div>
+        <TaskWishList tasks={tasks} selected={wishes} onChange={setWishes} />
         <label className="flex items-start gap-3 cursor-pointer">
           <input
               type="checkbox"
