@@ -1,7 +1,7 @@
 import { apiClient } from './client';
 import { downloadFile } from '../utils/downloadFile';
 import type {
-  Board, CoordinationEvent, HelpRequest, HelpRequestForm, HelpRequestStatus, MyWork, ReportData, Volunteer,
+  Board, CoordinationEvent, HelpRequest, HelpRequestForm, HelpRequestStatus, HelpRequestStatusCounts, MyWork, ReportData, Volunteer,
   VolunteerDetail,
 } from '../types/coordination';
 import type { Paged } from '../types/organization';
@@ -53,7 +53,7 @@ export const coordinationApi = {
   deleteNeed: async (id: string) => { await apiClient.delete(`${BASE}/needs/${id}`); },
 
   helpRequests: async (params: { status?: HelpRequestStatus; search?: string; skip?: number; take?: number } = {}) =>
-    (await apiClient.get<Paged<HelpRequest>>(`${BASE}/help-requests`, { params: clean(params) })).data,
+    (await apiClient.get<Paged<HelpRequest> & { statusCounts?: HelpRequestStatusCounts }>(`${BASE}/help-requests`, { params: clean(params) })).data,
   acceptHelpRequest: async (id: string, organizationId: string) => {
     await apiClient.post(`${BASE}/help-requests/${id}/accept`, { organizationId });
   },

@@ -103,6 +103,8 @@ export interface AdminEventListDto {
   freeSlots?: number;
   createdAt: string;
   createdBy: string;
+  /** Миниатюра обложки (null — фото не добавлено). */
+  coverImageUrl?: string | null;
   /** Запланированная публикация черновика (ISO, UTC). */
   scheduledPublishAt?: string | null;
   status: 'Draft' | 'Published' | 'Cancelled' | 'Completed' | 'Archived';

@@ -2,14 +2,17 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { coordinationApi, type ExportFormat } from '../../api/coordination';
 import { Modal } from '../../components/Modal';
+import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { ColumnsToggle } from '../../components/ui/ColumnsToggle';
 import { SearchInput, Select } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/PageStates';
 import { Pagination } from '../../components/ui/Pagination';
 import { ListSkeleton } from '../../components/ui/Skeleton';
 import { useNotification } from '../../context/NotificationContext';
+import { useHiddenColumns, type ColumnDef } from '../../hooks/useHiddenColumns';
 import { useDebounced, useLatestRequest, usePaging } from '../../hooks/useListHelpers';
 import type { Volunteer, VolunteerDetail } from '../../types/coordination';
 import { adminErrorMessage } from '../../utils/adminErrors';
@@ -18,6 +21,16 @@ import { ExportButtons } from './ExportButtons';
 import { useCoordinatorOrganizations } from './useCoordinatorOrganizations';
 
 const TAKE = 20;
+
+const COLUMNS: ColumnDef[] = [
+  { key: 'name', label: 'Волонтёр' },
+  { key: 'contacts', label: 'Контакты' },
+  { key: 'organizations', label: 'Организации' },
+  { key: 'applications', label: 'Заявок' },
+  { key: 'attended', label: 'Участий' },
+  { key: 'tasks', label: 'Задач' },
+  { key: 'hours', label: 'Часов' },
+];
 
 /** База волонтёров координатора: контакты, организации, участие и отработанные часы. */
 export function VolunteerBasePage() {
@@ -32,6 +45,8 @@ export function VolunteerBasePage() {
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [opened, setOpened] = useState<Volunteer | null>(null);
+  const cols = useHiddenColumns('volunteerBase', COLUMNS);
+  const { shown } = cols;
 
   const load = useCallback(async () => {
     const isCurrent = begin();
@@ -67,6 +82,7 @@ export function VolunteerBasePage() {
             {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
           </Select>
         )}
+        <div className="ml-auto"><ColumnsToggle state={cols} /></div>
       </div>
 
       {error ? <ErrorState message={error} onRetry={load} />
@@ -76,19 +92,32 @@ export function VolunteerBasePage() {
           <Card className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-left meta">
-                <tr>{['Волонтёр', 'Контакты', 'Организации', 'Заявок', 'Участий', 'Задач', 'Часов', ''].map((h, i) => <th key={i} scope="col" className="px-4 py-3 font-medium">{h}</th>)}</tr>
+                <tr>
+                  {COLUMNS.filter(c => shown(c.key)).map(c => <th key={c.key} scope="col" className="px-4 py-3 font-medium">{c.label}</th>)}
+                  <th scope="col" className="px-4 py-3 w-px"><span className="sr-only">Действия</span></th>
+                </tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {items.map(v => (
                   <tr key={v.userId}>
-                    <td className="px-4 py-3"><Link to={`/users/${v.userId}`} className="font-medium text-ink-900 hover:underline no-underline">{v.name}</Link>{v.city && <span className="block meta">{v.city}</span>}</td>
-                    <td className="px-4 py-3"><a href={`mailto:${v.email}`} className="hover:underline">{v.email}</a>{v.phone && <span className="block meta">{v.phone}</span>}</td>
-                    <td className="px-4 py-3">{v.organizations.join(', ') || '—'}</td>
-                    <td className="px-4 py-3">{v.applications}</td>
-                    <td className="px-4 py-3">{v.attended}</td>
-                    <td className="px-4 py-3">{v.tasksDone}</td>
-                    <td className="px-4 py-3 whitespace-nowrap">{formatHours(v.hours)}</td>
-                    <td className="px-4 py-3"><Button size="sm" variant="secondary" onClick={() => setOpened(v)}>История</Button></td>
+                    {shown('name') && (
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <Avatar name={v.name} thumb={v.avatarThumbnailUrl} size="sm" />
+                          <div className="min-w-0">
+                            <Link to={`/users/${v.userId}`} className="font-medium text-ink-900 hover:underline no-underline">{v.name}</Link>
+                            {v.city && <span className="block meta">{v.city}</span>}
+                          </div>
+                        </div>
+                      </td>
+                    )}
+                    {shown('contacts') && <td className="px-4 py-3"><a href={`mailto:${v.email}`} className="hover:underline">{v.email}</a>{v.phone && <span className="block meta">{v.phone}</span>}</td>}
+                    {shown('organizations') && <td className="px-4 py-3">{v.organizations.join(', ') || '—'}</td>}
+                    {shown('applications') && <td className="px-4 py-3">{v.applications}</td>}
+                    {shown('attended') && <td className="px-4 py-3">{v.attended}</td>}
+                    {shown('tasks') && <td className="px-4 py-3">{v.tasksDone}</td>}
+                    {shown('hours') && <td className="px-4 py-3 whitespace-nowrap">{formatHours(v.hours)}</td>}
+                    <td className="px-4 py-3 w-px text-right whitespace-nowrap"><Button size="sm" variant="secondary" onClick={() => setOpened(v)}>История</Button></td>
                   </tr>
                 ))}
               </tbody>

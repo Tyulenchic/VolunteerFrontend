@@ -67,4 +67,16 @@ describe("BookletScansPanel", () => {
     await waitFor(() => expect(remove).toHaveBeenCalledWith("a"));
     expect(await screen.findByText("Загружено страниц: 1 из 6")).toBeTruthy();
   });
+
+  it("deletes a page on the profile page too, where no ConfirmProvider is mounted (it is only in the admin layout)", async () => {
+    vi.spyOn(bookletApi, "state").mockResolvedValue(state([scan("a"), scan("b")]));
+    const remove = vi.spyOn(bookletApi, "removeScan").mockResolvedValue([scan("b")]);
+    const ask = vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<NotificationProvider><BookletScansPanel /></NotificationProvider>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Удалить страницу 1" }));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith("a"));
+    expect(ask).toHaveBeenCalledWith("Удалить эту страницу скана?");
+    expect(await screen.findByText("Загружено страниц: 1 из 6")).toBeTruthy();
+  });
 });

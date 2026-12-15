@@ -69,13 +69,17 @@ export interface HelpRequest {
   resolutionComment: string | null; createdAt: string; closedAt: string | null;
 }
 
+/** Сколько заявок в каждом статусе (с учётом поиска, но без выбранной вкладки); All — все. */
+export type HelpRequestStatusCounts = Partial<Record<HelpRequestStatus | 'All', number>>;
+
 export interface HelpRequestForm {
   title: string; description: string; category: HelpCategory; city: string; address: string | null;
   contactName: string; contactPhone: string; contactEmail: string | null; neededBy: string | null; consent: boolean;
 }
 
 export interface Volunteer {
-  userId: string; name: string; email: string; phone: string | null; city: string | null; registeredAt: string;
+  userId: string; name: string; /** Миниатюра одобренного аватара; null — показываем инициал. */
+  avatarThumbnailUrl?: string | null; email: string; phone: string | null; city: string | null; registeredAt: string;
   organizations: string[]; applications: number; attended: number; tasksDone: number; hours: number; lastEventAt: string | null;
 }
 

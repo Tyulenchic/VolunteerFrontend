@@ -13,7 +13,7 @@ import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useDebounced, useLatestRequest, usePaging } from '../../hooks/useListHelpers';
-import type { HelpRequest, HelpRequestStatus } from '../../types/coordination';
+import type { HelpRequest, HelpRequestStatus, HelpRequestStatusCounts } from '../../types/coordination';
 import { adminErrorMessage } from '../../utils/adminErrors';
 import { HELP_CATEGORIES, HELP_LOOK, formatDate } from '../../utils/coordination';
 import { FormModal } from './forms';
@@ -21,6 +21,7 @@ import { useCoordinatorOrganizations, type OrganizationOption } from './useCoord
 
 const TAKE = 20;
 type Filter = HelpRequestStatus | 'All';
+const STATUSES: HelpRequestStatus[] = ['New', 'Accepted', 'InProgress', 'Completed', 'Rejected', 'Cancelled', 'Ignored'];
 type Dialog = { request: HelpRequest; kind: 'accept' | 'Completed' | 'Rejected' };
 
 /** Заявки на помощь: новые можно взять от имени организации, принятые — довести до конца. */
@@ -34,6 +35,7 @@ export function HelpRequestsDeskPage() {
   const [skip, setSkip] = usePaging(`${status}|${query}`);
   const [items, setItems] = useState<HelpRequest[] | null>(null);
   const [total, setTotal] = useState(0);
+  const [counts, setCounts] = useState<HelpRequestStatusCounts | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const orgs = useCoordinatorOrganizations();
@@ -45,7 +47,7 @@ export function HelpRequestsDeskPage() {
     try {
       const page = await coordinationApi.helpRequests({ status: status === 'All' ? undefined : status, search: query, skip, take: TAKE });
       if (!isCurrent()) return;
-      setItems(page.items); setTotal(page.totalCount);
+      setItems(page.items); setTotal(page.totalCount); setCounts(page.statusCounts ?? null);
     } catch (err) {
       if (isCurrent()) setError(adminErrorMessage(err, 'Не удалось загрузить заявки.'));
     }
@@ -75,8 +77,13 @@ export function HelpRequestsDeskPage() {
       <PageHeader title="Заявки на помощь" description="Контакты и адрес новой заявки открываются организации после того, как она берёт заявку." />
       <div className="flex flex-wrap items-center gap-3">
         <Segmented<Filter> label="Статус заявки" value={status} onChange={setStatus} options={[
-          { value: 'All', label: 'Все' },
-          ...(['New', 'Accepted', 'InProgress', 'Completed', 'Rejected', 'Cancelled', 'Ignored'] as HelpRequestStatus[]).map(v => ({ value: v as Filter, label: HELP_LOOK[v].label })),
+          { value: 'All', label: 'Все', count: counts?.All, countTone: 'muted', countLabel: `Всего заявок: ${counts?.All ?? 0}` },
+          ...STATUSES.map(v => ({
+            value: v as Filter, label: HELP_LOOK[v].label, count: counts?.[v],
+            // Новые ждут, пока их кто-нибудь возьмёт, поэтому их число выделено, как в меню админки.
+            countTone: v === 'New' ? 'action' as const : 'muted' as const,
+            countLabel: `Заявок «${HELP_LOOK[v].label}»: ${counts?.[v] ?? 0}`,
+          })),
         ]} />
         <SearchInput label="Поиск по теме и городу" placeholder="Тема или город" value={search} onChange={setSearch} />
       </div>

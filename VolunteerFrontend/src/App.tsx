@@ -12,6 +12,7 @@ import { AfishaLayout } from './components/afisha/AfishaLayout';
 import { NotFoundState } from './components/afisha/NotFoundState';
 import { ProtectedRoute, AdminRoute, GuestRoute, OrganizerRoute } from './components/ProtectedRoute';
 import { SiteContentProvider } from './context/SiteContentContext';
+import { ConfirmProvider } from './components/ui/ConfirmDialog';
 
 
 
@@ -103,6 +104,7 @@ export default function App() {
         <FeedbackProvider>
         <AuthProvider>
         <SiteContentProvider>
+        <ConfirmProvider>
           <Suspense fallback={<PageFallback />}>
           <Routes>
             {/* ── Auth standalone (no navbar/footer) ─────────── */}
@@ -188,6 +190,7 @@ export default function App() {
             <Route path="*" element={<WL><NotFound /></WL>} />
           </Routes>
           </Suspense>
+        </ConfirmProvider>
         </SiteContentProvider>
         </AuthProvider>
         </FeedbackProvider>

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { adminApi } from '../../api/admin';
 import { useNotification } from '../../context/NotificationContext';
 import { adminErrorMessage } from '../../utils/adminErrors';
+import { useAdminCounters } from '../../utils/adminCounters';
 import { hasEnded } from '../../utils/eventTime';
 import { ActionMenu, type MenuAction } from '../../components/ui/ActionMenu';
 import { Button } from '../../components/ui/Button';
@@ -24,6 +25,7 @@ import { CardGridSkeleton, ListSkeleton } from '../../components/ui/Skeleton';
 import { STATUS_TONE, StatusBadge } from '../../components/ui/StatusBadge';
 import { EventFormModal } from './EventFormModal';
 import { EventStatisticsModal } from '../../components/admin/EventStatisticsModal';
+import { AdminCover } from '../../components/admin/AdminCover';
 import type { AdminEventListDto } from '../../types/admin';
 
 type View = 'grid' | 'list';
@@ -55,6 +57,13 @@ const BULK: { action: EventAction; label: string; icon: string; group?: 'status'
 const readView = (): View => { try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid'; } catch { return 'grid'; } };
 
 export function AdminEventsPage() {
+  // Те же числа, что у «Мероприятий» в меню: жёлтое — завершились, но ещё не в архиве (отметьте явку и отправьте в архив),
+  // серое — черновики.
+  const { events: eventCounts } = useAdminCounters();
+  const statusFilters = STATUS_FILTERS.map(f =>
+    f.value === 'Completed' ? { ...f, count: eventCounts?.completed, countTone: 'alert' as const, countLabel: `Завершились и ждут архива: ${eventCounts?.completed ?? 0}. Отметьте, кто пришёл, и отправьте в архив` }
+    : f.value === 'Draft' ? { ...f, count: eventCounts?.drafts, countTone: 'muted' as const, countLabel: `Черновиков: ${eventCounts?.drafts ?? 0}` }
+    : f);
   const { notify } = useNotification();
   const confirm = useConfirm();
   const [params, setParams] = useSearchParams();
@@ -217,7 +226,7 @@ export function AdminEventsPage() {
         actions={<Button onClick={() => { setSelectedEvent(null); setIsFormOpen(true); }}><i className="fas fa-plus" />Создать мероприятие</Button>} />
 
       <div className="flex flex-wrap items-center gap-3">
-        <Segmented label="Статус" options={STATUS_FILTERS} value={status} onChange={setStatus} />
+        <Segmented label="Статус" options={statusFilters} value={status} onChange={setStatus} />
         <SearchInput label="Поиск по названию" placeholder="Поиск по названию…" value={searchInput} onChange={setSearchInput} />
         <div className="ml-auto">
           <Segmented<View> label="Вид" value={view} onChange={changeView}
@@ -281,35 +290,62 @@ interface ItemProps {
 
 const MONTHS = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 
-function DateBlock({ iso }: { iso: string }) {
+/** Дата начала «26 ДЕК». `onPhoto` — плашка поверх обложки: матовое стекло, читается на любом фото. */
+function DateBlock({ iso, onPhoto = false }: { iso: string; onPhoto?: boolean }) {
   const d = new Date(iso);
+  const tone = onPhoto
+    ? 'bg-surface/85 text-ink-900 border border-white/10 shadow-lg backdrop-blur-md'
+    : 'bg-brand-50 text-brand-700';
   return (
-    <div className="w-14 shrink-0 rounded-control bg-brand-50 text-brand-700 text-center py-2 leading-none">
+    <div className={`w-14 shrink-0 rounded-control text-center py-2 leading-none ${tone}`}>
       <div className="text-xl font-bold font-heading">{d.getDate()}</div>
-      <div className="text-[10px] font-semibold uppercase tracking-wide mt-1">{MONTHS[d.getMonth()]}</div>
+      <div className={`text-[10px] font-semibold uppercase tracking-wide mt-1 ${onPhoto ? 'text-brand-700' : ''}`}>{MONTHS[d.getMonth()]}</div>
     </div>
   );
 }
 
+/** Статус поверх фото: подложка, чтобы бейдж не терялся на светлых и пёстрых снимках. */
+function PhotoBadge({ children }: { children: React.ReactNode }) {
+  return <span className="inline-flex rounded-full bg-surface/80 shadow-lg backdrop-blur-md">{children}</span>;
+}
+
+/** «Опубликуется 20 дек., 10:00» — только у черновика с назначенной публикацией. */
+const scheduledLabel = (ev: AdminEventListDto): string | null =>
+  ev.status === 'Draft' && ev.scheduledPublishAt
+    ? `Опубликуется ${new Date(ev.scheduledPublishAt).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+    : null;
+
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+/** «пт, 12:00» — день недели рядом со временем: дата уже крупно на плашке. */
+const dayTimeOf = (iso: string) => `${new Date(iso).toLocaleDateString('ru-RU', { weekday: 'short' })}, ${timeOf(iso)}`;
 
 function EventCard({ ev, menu, quick, onOpen, selecting, selected, onToggle, lazy }: ItemProps) {
   return (
-    <article className={`flex flex-col rounded-card border border-line bg-surface shadow-card hover:border-line-strong transition-colors ${lazy ? 'cv-auto' : ''} ${selectedRowCls(selected)}`}>
-      <div className="flex items-start gap-3 p-4">
-        {selecting && <SelectBox checked={selected} onChange={onToggle} label={`Выбрать: ${ev.title}`} className="row-select mt-1" />}
-        <DateBlock iso={ev.startsAt} />
-        <div className="min-w-0 flex-1">
-          <button type="button" onClick={onOpen} className="text-left" aria-label={`Редактировать: ${ev.title}`}>
-            <h3 className="text-[15px] font-semibold text-ink-900 leading-snug line-clamp-2 hover:text-brand-700">{ev.title}</h3>
-          </button>
-          <p className="meta mt-1"><i className="far fa-clock mr-1.5" />{timeOf(ev.startsAt)}</p>
-        </div>
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          <StatusBadge tone={STATUS_TONE[ev.status] ?? 'neutral'}>{STATUS_LABEL[ev.status] ?? ev.status}</StatusBadge>
-          {ev.status === 'Draft' && ev.scheduledPublishAt && <StatusBadge tone="pending"><i className="far fa-clock mr-1" />Опубликуется {new Date(ev.scheduledPublishAt).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</StatusBadge>}
-        </div>
+    <article className={`flex flex-col overflow-hidden rounded-card border border-line bg-surface shadow-card hover:border-line-strong transition-colors ${lazy ? 'cv-auto' : ''} ${selectedRowCls(selected)}`}
+      style={lazy ? { containIntrinsicSize: 'auto 26rem' } : undefined}>
+      {/* Обложка: дата начала — плашкой в углу фото, статус — справа сверху. Клик по фото открывает редактирование. */}
+      <div className="relative">
+        <button type="button" onClick={onOpen} tabIndex={-1} aria-hidden className="block w-full">
+          <AdminCover src={ev.coverImageUrl} icon="fa-calendar" className="aspect-[16/9]">
+            <span className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-black/30 pointer-events-none" aria-hidden />
+            <span className="absolute bottom-3 left-3"><DateBlock iso={ev.startsAt} onPhoto /></span>
+            <span className="absolute top-3 right-3"><PhotoBadge><StatusBadge tone={STATUS_TONE[ev.status] ?? 'neutral'}>{STATUS_LABEL[ev.status] ?? ev.status}</StatusBadge></PhotoBadge></span>
+          </AdminCover>
+        </button>
+        {selecting && (
+          <span className="absolute top-3 left-3 grid place-items-center rounded-md bg-surface/80 p-1 shadow-lg backdrop-blur-md">
+            <SelectBox checked={selected} onChange={onToggle} label={`Выбрать: ${ev.title}`} className="row-select" />
+          </span>
+        )}
       </div>
+      <div className="px-4 pt-3.5 pb-3">
+        <button type="button" onClick={onOpen} className="text-left" aria-label={`Редактировать: ${ev.title}`}>
+          <h3 className="text-[15px] font-semibold text-ink-900 leading-snug line-clamp-2 hover:text-brand-700">{ev.title}</h3>
+        </button>
+        <p className="meta mt-1 whitespace-nowrap"><i className="far fa-clock mr-1.5" />{dayTimeOf(ev.startsAt)}</p>
+      </div>
+      {/* Отложенная публикация — отдельной строкой во всю ширину: в колонке со статусом она сужала заголовок и время. */}
+      {scheduledLabel(ev) && <div className="-mt-1 px-4 pb-3"><StatusBadge tone="pending"><i className="far fa-clock mr-1" />{scheduledLabel(ev)}</StatusBadge></div>}
       <div className="flex-1 px-4 pb-4 space-y-2">
         <p className="meta truncate"><i className="fas fa-location-dot mr-1.5" />{ev.location}</p>
         <p className="meta truncate"><i className="far fa-user mr-1.5" />{ev.createdBy}</p>
@@ -326,6 +362,9 @@ function EventRow({ ev, menu, quick, onOpen, selecting, selected, onToggle }: It
   return (
     <li className={`flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 hover:bg-surface-2 transition-colors ${selectedRowCls(selected)}`}>
       {selecting && <SelectBox checked={selected} onChange={onToggle} label={`Выбрать: ${ev.title}`} className="row-select" />}
+      <button type="button" onClick={onOpen} tabIndex={-1} aria-hidden className="shrink-0 hidden sm:block">
+        <AdminCover src={ev.coverImageUrl} icon="fa-calendar" className="w-24 h-16 rounded-control" />
+      </button>
       <DateBlock iso={ev.startsAt} />
       <div className="min-w-0 flex-1 basis-56">
         <div className="flex items-center gap-2 flex-wrap">
@@ -333,7 +372,7 @@ function EventRow({ ev, menu, quick, onOpen, selecting, selected, onToggle }: It
             <h3 className="text-sm font-semibold text-ink-900 truncate hover:text-brand-700">{ev.title}</h3>
           </button>
           <StatusBadge tone={STATUS_TONE[ev.status] ?? 'neutral'}>{STATUS_LABEL[ev.status] ?? ev.status}</StatusBadge>
-        {ev.status === 'Draft' && ev.scheduledPublishAt && <StatusBadge tone="pending"><i className="far fa-clock mr-1" />Опубликуется {new Date(ev.scheduledPublishAt).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</StatusBadge>}
+          {scheduledLabel(ev) && <StatusBadge tone="pending"><i className="far fa-clock mr-1" />{scheduledLabel(ev)}</StatusBadge>}
         </div>
         <p className="meta mt-1"><i className="far fa-clock mr-1.5" />{timeOf(ev.startsAt)}<i className="fas fa-location-dot mx-1.5 ml-3" />{ev.location}</p>
         <p className="meta mt-0.5"><i className="far fa-user mr-1.5" />{ev.createdBy}</p>

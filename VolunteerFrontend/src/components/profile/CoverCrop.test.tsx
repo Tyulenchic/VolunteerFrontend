@@ -54,22 +54,37 @@ describe("the frame of the cover", () => {
 });
 
 describe("CoverEditButton", () => {
-  it("offers the area of a saved cover, and only for a saved cover", () => {
-    const onCrop = vi.fn();
-    const { rerender } = render(<CoverEditButton hasCustom={false} onPick={vi.fn()} onCrop={onCrop} onRemove={vi.fn()} />);
-    expect(screen.getByRole("button", { name: /Загрузить обложку/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Изменить кадр обложки" })).toBeNull();
-
-    rerender(<CoverEditButton hasCustom onPick={vi.fn()} onCrop={onCrop} onRemove={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Изменить кадр обложки" }));
-    expect(onCrop).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("button", { name: "Убрать обложку" })).toBeTruthy();
+  it("is one pencil that opens the editor straight away while there is no own cover", () => {
+    const onPick = vi.fn();
+    render(<CoverEditButton hasCustom={false} onPick={onPick} onCrop={vi.fn()} onRemove={vi.fn()} />);
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Загрузить обложку" }));
+    expect(onPick).toHaveBeenCalledTimes(1);
   });
 
-  it("opens the editor instead of the file chooser", () => {
-    const onPick = vi.fn();
-    render(<CoverEditButton hasCustom onPick={onPick} onCrop={vi.fn()} onRemove={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /Изменить обложку/ }));
+  it("hides change, frame and remove behind the pencil", () => {
+    const onPick = vi.fn(), onCrop = vi.fn(), onRemove = vi.fn();
+    render(<CoverEditButton hasCustom onPick={onPick} onCrop={onCrop} onRemove={onRemove} />);
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.queryByRole("menuitem")).toBeNull();
+
+    const pencil = screen.getByRole("button", { name: "Изменить обложку" });
+    fireEvent.click(pencil);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Изменить кадр" }));
+    expect(onCrop).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menuitem")).toBeNull();
+
+    fireEvent.click(pencil);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Изменить обложку" }));
     expect(onPick).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(pencil);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Убрать обложку" }));
+    expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows only a spinner while the cover is being saved", () => {
+    render(<CoverEditButton hasCustom busy onPick={vi.fn()} onCrop={vi.fn()} onRemove={vi.fn()} />);
+    expect((screen.getByRole("button", { name: "Обложка сохраняется" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

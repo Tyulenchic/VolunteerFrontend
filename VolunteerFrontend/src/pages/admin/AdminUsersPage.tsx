@@ -10,12 +10,16 @@ import { DossierModal } from '../../components/admin/DossierModal';
 import { AccountRecoveryPanel } from '../../components/admin/AccountRecoveryPanel';
 import { EmailSupportPanel } from '../../components/admin/EmailSupportPanel';
 import { AdminAccessPanel } from '../../components/admin/AdminAccessPanel';
+import { RoleAssignPanel } from '../../components/admin/RoleAssignPanel';
+import { adminRoleLabel } from '../../utils/adminSections';
 import { useAuth } from '../../context/AuthContext';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { ActionMenu } from '../../components/ui/ActionMenu';
 import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { ColumnsToggle } from '../../components/ui/ColumnsToggle';
+import { useHiddenColumns, type ColumnDef } from '../../hooks/useHiddenColumns';
 import { EmptyState, ErrorState } from '../../components/ui/PageStates';
 import { useDebounced } from '../../hooks/useListHelpers';
 import { useAdminList } from '../../hooks/useAdminList';
@@ -38,6 +42,14 @@ const USER_SORTS = {
   lastLogin: { label: 'По последнему входу', sort: 'lastLoginAt', order: 'desc' },
 } as const satisfies Record<string, { label: string; sort: string; order: 'asc' | 'desc' }>;
 type UserSort = keyof typeof USER_SORTS;
+
+const USER_COLUMNS: ColumnDef[] = [
+  { key: 'user', label: 'Пользователь' },
+  { key: 'role', label: 'Роль' },
+  { key: 'status', label: 'Статус' },
+  { key: 'createdAt', label: 'Регистрация' },
+  { key: 'activity', label: 'Активность' },
+];
 
 /** Состояние учётной записи: заблокирована, почта не подтверждена (вход невозможен, в публичных списках нет) или всё в порядке. */
 const accountStatus = (u: { isActive: boolean; emailConfirmed?: boolean }): { label: string; tone: Tone } =>
@@ -105,7 +117,7 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
             <p className="text-ink-900 text-lg font-bold">{name}</p>
             <p className="text-ink-500 text-sm">{user.email}</p>
             <div className="flex items-center gap-2 mt-1">
-            <StatusBadge tone={ROLE_TONE[user.role] ?? 'neutral'}>{ROLE_LABEL[user.role]}</StatusBadge>
+            <StatusBadge tone={ROLE_TONE[user.role] ?? 'neutral'}>{user.role === 'Admin' ? adminRoleLabel(sections) : ROLE_LABEL[user.role]}</StatusBadge>
               <StatusBadge tone={accountStatus(user).tone}>{accountStatus(user).label}</StatusBadge>
             </div>
           </div>
@@ -168,6 +180,11 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
           <AdminAccessPanel userId={user.id} initial={sections} onSaved={setSections} />
         )}
 
+        {/* Роль: организатор с организацией или администратор с полным доступом либо ограниченными правами. */}
+        {!user.isDeleted && user.isActive && isSystemAdmin && user.id !== me?.id && (
+          <RoleAssignPanel userId={user.id} name={name} role={user.role} onDone={() => { onRefresh(); onClose(); }} />
+        )}
+
         {!user.isDeleted && isSystemAdmin && user.id !== me?.id && (
           <AccountRecoveryPanel userId={user.id} email={user.email} isActive={user.isActive} onDone={() => { onRefresh(); onClose(); }} />
         )}
@@ -217,8 +234,21 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
           )}
 
            <div className="space-y-2">
-             {user.role === 'Volunteer' && (
-                 <p className="meta">Организатором пользователя назначают в разделе «Организации»: роль выдаётся вместе с организацией.</p>
+             {user.role === 'Organizer' && !user.isDeleted && isSystemAdmin && user.id !== me?.id && (
+                 <button
+                     onClick={() =>
+                         do_(
+                             'role-organizer-revoke',
+                             () => adminApi.changeUserRole(user.id, 'Volunteer'),
+                             'Роль организатора снята',
+                             { title: 'Снять роль организатора?', message: `${name} станет волонтёром и перестанет быть организатором во всех организациях.`, confirmLabel: 'Снять роль', danger: true }
+                         )
+                     }
+                     disabled={actionLoading !== null}
+                     className="btn btn-danger w-full"
+                 >
+                   {actionLoading === 'role-organizer-revoke' ? 'Загрузка...' : 'Снять роль организатора'}
+                 </button>
              )}
 
              {user.role === 'Admin' && !user.isDeleted && isSystemAdmin && user.id !== me?.id && (
@@ -238,22 +268,6 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
                  </button>
              )}
 
-             {user.role !== 'Admin' && !user.isDeleted && isSystemAdmin && (
-                 <button
-                     onClick={() =>
-                         do_(
-                             'role-admin',
-                             () => adminApi.changeUserRole(user.id, 'Admin'),
-                             'Роль изменена на Администратор',
-                             { title: 'Сделать администратором?', message: `${name} получит полный доступ к админ-панели: пользователям, базе данных и журналу.`, confirmLabel: 'Сделать администратором' }
-                         )
-                     }
-                     disabled={actionLoading !== null}
-                     className="btn btn-primary w-full"
-                 >
-                   {actionLoading === 'role-admin' ? 'Загрузка...' : 'Сделать администратором'}
-                 </button>
-             )}
            </div>
 
            {isSystemAdmin && (
@@ -348,6 +362,9 @@ export function AdminUsersPage() {
     }
   };
 
+  const cols = useHiddenColumns('adminUsers', USER_COLUMNS);
+  const { shown } = cols;
+  const colSpan = cols.shownCount + 1 + (selection.isSelectionMode ? 1 : 0);
   const statusValue = isActive === null ? 'all' : isActive ? 'active' : 'blocked';
   const filtered = !!(searchInput || role || isActive !== null || unconfirmedOnly);
   const resetFilters = () => { setSearchInput(''); setRole(''); setIsActive(null); setUnconfirmedOnly(false); };
@@ -382,6 +399,7 @@ export function AdminUsersPage() {
         <select aria-label="Сортировка" value={sort} onChange={e => setSort(e.target.value as UserSort)} className="px-3 py-2 text-sm">
           {(Object.keys(USER_SORTS) as UserSort[]).map(key => <option key={key} value={key}>{USER_SORTS[key].label}</option>)}
         </select>
+        <div className="ml-auto"><ColumnsToggle state={cols} /></div>
       </div>
 
       <Card className="overflow-clip">
@@ -401,20 +419,20 @@ export function AdminUsersPage() {
               <thead>
                 <tr>
                   {selection.isSelectionMode && <th className="pl-4 pr-0 w-8"><span className="sr-only">Выбор</span></th>}
-                  <th className="px-4 text-left">Пользователь</th>
-                  <th className="px-4 text-left">Роль</th>
-                  <th className="px-4 text-left">Статус</th>
-                  <th className="px-4 text-left hidden md:table-cell">Регистрация</th>
-                  <th className="px-4 text-left hidden 2xl:table-cell">Активность</th>
-                  <th className="px-4 text-right"><span className="sr-only">Действия</span></th>
+                  {shown('user') && <th className="px-4 text-left">Пользователь</th>}
+                  {shown('role') && <th className="px-4 text-left">Роль</th>}
+                  {shown('status') && <th className="px-4 text-left">Статус</th>}
+                  {shown('createdAt') && <th className="px-4 text-left hidden md:table-cell">Регистрация</th>}
+                  {shown('activity') && <th className="px-4 text-left hidden 2xl:table-cell">Активность</th>}
+                  <th className="px-4 text-right w-px whitespace-nowrap"><span className="sr-only">Действия</span></th>
                 </tr>
               </thead>
               <tbody ref={windowRef} className="divide-y divide-line">
-                <Spacer as="tr" colSpan={selection.isSelectionMode ? 7 : 6} height={windowed.padTop} />
+                <Spacer as="tr" colSpan={colSpan} height={windowed.padTop} />
                 {users.slice(windowed.start, windowed.end).map(user => (
                   <tr key={user.id} className={selectedRowCls(canSelect(user) && selection.isSelected(user.id))}>
                     {selection.isSelectionMode && <td className="pl-4 pr-0 py-3"><RowSelect selection={selection} id={user.id} label={user.fullName || user.email} disabled={!canSelect(user)} /></td>}
-                    <td className="px-4 py-3 rt-grow">
+                    {shown('user') && <td className="px-4 py-3 rt-grow">
                       <div className="flex items-center gap-3 min-w-0">
                         <Avatar name={user.fullName || user.email} src={user.avatarUrl} size="md" />
                         <div className="min-w-0">
@@ -422,11 +440,11 @@ export function AdminUsersPage() {
                           <p className="meta truncate max-w-[12rem] sm:max-w-[16rem]">{user.email}</p>
                         </div>
                       </div>
-                    </td>
-                    <td className="px-4 py-3"><StatusBadge tone={ROLE_TONE[user.role] ?? 'neutral'}>{ROLE_LABEL[user.role] ?? user.role}</StatusBadge></td>
-                    <td className="px-4 py-3"><StatusBadge tone={accountStatus(user).tone}>{accountStatus(user).label}</StatusBadge></td>
-                    <td className="px-4 py-3 hidden md:table-cell text-ink-500 whitespace-nowrap">{new Date(user.createdAt).toLocaleDateString('ru-RU')}</td>
-                    <td className="px-4 py-3 hidden 2xl:table-cell meta whitespace-nowrap">заявок {user.participationsCount} · посещено {user.attendedEventsCount} · вход: {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleDateString('ru-RU') : 'не входил'}</td>
+                    </td>}
+                    {shown('role') && <td className="px-4 py-3"><StatusBadge tone={ROLE_TONE[user.role] ?? 'neutral'}>{user.role === 'Admin' && user.adminSections !== undefined ? adminRoleLabel(user.adminSections) : ROLE_LABEL[user.role] ?? user.role}</StatusBadge></td>}
+                    {shown('status') && <td className="px-4 py-3"><StatusBadge tone={accountStatus(user).tone}>{accountStatus(user).label}</StatusBadge></td>}
+                    {shown('createdAt') && <td className="px-4 py-3 hidden md:table-cell text-ink-500 whitespace-nowrap">{new Date(user.createdAt).toLocaleDateString('ru-RU')}</td>}
+                    {shown('activity') && <td className="px-4 py-3 hidden 2xl:table-cell meta whitespace-nowrap">заявок {user.participationsCount} · посещено {user.attendedEventsCount} · вход: {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleDateString('ru-RU') : 'не входил'}</td>}
                     <td className="px-4 py-3 rt-end">
                       <div className="flex items-center justify-end gap-1">
                         <Button variant="secondary" size="sm" onClick={() => openDetail(user.id)}>Профиль</Button>
@@ -435,7 +453,7 @@ export function AdminUsersPage() {
                     </td>
                   </tr>
                 ))}
-                <Spacer as="tr" colSpan={selection.isSelectionMode ? 7 : 6} height={windowed.padBottom} />
+                <Spacer as="tr" colSpan={colSpan} height={windowed.padBottom} />
               </tbody>
             </table>
           </div>

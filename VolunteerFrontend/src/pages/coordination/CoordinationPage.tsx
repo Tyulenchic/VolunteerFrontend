@@ -15,6 +15,7 @@ import { useLatestRequest } from '../../hooks/useListHelpers';
 import type { Board, CoordinationEvent, Need, Task, Team } from '../../types/coordination';
 import { adminErrorMessage } from '../../utils/adminErrors';
 import { ASSIGNMENT_LOOK, NEED_LOOK, TASK_LOOK, formatDateTime, formatHours, parseHours } from '../../utils/coordination';
+import { EventPicker } from './EventPicker';
 import { FormModal, NeedForm, TaskForm, TeamForm } from './forms';
 
 type Tab = 'tasks' | 'teams' | 'needs' | 'people';
@@ -24,10 +25,6 @@ type Dialog =
   | { kind: 'need'; need: Need | null }
   | { kind: 'accept'; id: string; who: string; hours: number | null }
   | { kind: 'return'; id: string; who: string };
-
-const EVENT_STATUS: Record<string, string> = {
-  Draft: 'черновик', Published: 'опубликовано', Completed: 'завершено', Cancelled: 'отменено', Archived: 'в архиве',
-};
 
 /**
  * Что открыть, если мероприятие не выбрано в адресе: ближайшее опубликованное, которое ещё не закончилось;
@@ -68,15 +65,10 @@ export function CoordinationPage() {
         : events.length === 0 && !eventId ? <EmptyState icon="fa-calendar-days" title="Мероприятий пока нет" hint="Создайте мероприятие — после этого здесь можно будет собирать команды и раздавать задачи." />
         : (
           <>
-            <Field label="Мероприятие">
-              <select className="w-full max-w-xl px-3 py-2 text-sm" value={selected ?? ''} onChange={e => setParams({ eventId: e.target.value })}>
-                {events.map(e => (
-                  <option key={e.id} value={e.id}>
-                    {e.title} — {formatDateTime(e.startsAt)}, {EVENT_STATUS[e.status] ?? e.status}{e.pendingReviews > 0 ? ` · на проверке: ${e.pendingReviews}` : ''}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <div>
+              <span className="block text-[13px] font-medium text-ink-700 mb-1.5">Мероприятие</span>
+              <EventPicker events={events} value={selected} onChange={id => setParams({ eventId: id })} />
+            </div>
             {selected && <EventBoard key={selected} eventId={selected} notify={notify} onChanged={loadEvents} />}
           </>
         )}

@@ -30,6 +30,10 @@ export interface ParticipationActionDto {
 /** Числа для меню админки; разделы, закрытые администратору, сервер не присылает. */
 export interface AdminNavCounters {
   events?: { drafts: number; completed: number };
+  /** Новые заявки на помощь (статус «Новая»): ждут, чтобы их взяли или отклонили. Входит в раздел мероприятий. */
+  helpRequests?: { new: number };
+  /** Сданная волонтёрами работа по задачам, которую нужно принять или вернуть. Входит в раздел мероприятий. */
+  coordination?: { reviews: number };
   participations?: { pending: number };
   news?: { drafts: number };
   moderation?: { avatars: number; covers?: number; reports: number };
@@ -92,8 +96,12 @@ export const adminApi = {
     await apiClient.post(`${API_BASE}/users/${userId}/unblock`, { reason });
   },
 
-  async changeUserRole(userId: string, newRole: 'Volunteer' | 'Organizer' | 'Admin') {
-    await apiClient.post(`${API_BASE}/users/${userId}/change-role`, { newRole });
+  /**
+   * Смена роли. Для администратора можно сразу передать разделы (`adminSections`, null — полный доступ), для организатора —
+   * организацию (`organizationId`): роль выдаётся вместе с ней.
+   */
+  async changeUserRole(userId: string, newRole: 'Volunteer' | 'Organizer' | 'Admin', options: { adminSections?: string[] | null; organizationId?: string } = {}) {
+    await apiClient.post(`${API_BASE}/users/${userId}/change-role`, { newRole, ...options });
   },
 
   /** Ссылка сброса пароля уходит на почту аккаунта; основание обращения пишется в журнал. */

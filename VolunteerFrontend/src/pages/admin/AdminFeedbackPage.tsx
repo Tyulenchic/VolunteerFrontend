@@ -17,7 +17,7 @@ import { useSelection } from '../../hooks/useSelection';
 import { useBulkAction } from '../../hooks/useBulkAction';
 import { useWindowedRows } from '../../hooks/useWindowedRows';
 import { adminErrorMessage } from '../../utils/adminErrors';
-import { announceFeedbackRead } from '../../utils/adminCounters';
+import { announceFeedbackRead, useAdminCounters } from '../../utils/adminCounters';
 
 type Filter = 'unread' | 'all';
 
@@ -35,6 +35,7 @@ export function AdminFeedbackPage() {
   const openId = params.get('open');
 
   const [filter, setFilter] = useState<Filter>(openId ? 'all' : 'unread');
+  const unreadCount = useAdminCounters().feedback?.unread ?? 0;
   const filterKey = `${filter}|${openId ?? ''}`;
   const list = useAdminList<FeedbackItem>({
     listKey: 'feedback', filterKey, getId: f => f.id,
@@ -57,7 +58,8 @@ export function AdminFeedbackPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [replying, setReplying] = useState<string | null>(null);
 
-  // Зашли в раздел — цифра у «Обращений» в меню обнуляется (как в почте), непрочитанные письма остаются с точкой.
+  // Отметка «заходил в раздел» для сервера. Цифра у «Обращений» в меню и на вкладке — сколько писем ещё не прочитано,
+  // она уменьшается, когда письмо открыли или отметили прочитанным.
   useEffect(() => {
     feedbackApi.markSeen().then(announceFeedbackRead).catch(() => { /* цифра обнулится при следующем заходе */ });
   }, []);
@@ -118,7 +120,7 @@ export function AdminFeedbackPage() {
         actions={<Button variant="secondary" onClick={readAll}><i className="fas fa-check-double" aria-hidden /> Прочитать все</Button>} />
 
       <Segmented<Filter> label="Показывать" value={filter} onChange={setFilter}
-        options={[{ value: 'unread', label: 'Непрочитанные' }, { value: 'all', label: 'Все' }]} />
+        options={[{ value: 'unread', label: 'Непрочитанные', count: unreadCount, countTone: 'action', countLabel: `Непрочитанных обращений: ${unreadCount}` }, { value: 'all', label: 'Все' }]} />
 
       {failed ? <Card><ErrorState message="Не удалось загрузить обращения." onRetry={load} /></Card>
         : loading && items.length === 0 ? <Card><ListSkeleton /></Card>

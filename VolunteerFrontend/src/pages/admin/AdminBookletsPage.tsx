@@ -20,6 +20,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useDebounced, useLatestRequest, usePaging } from '../../hooks/useListHelpers';
 import { adminErrorMessage } from '../../utils/adminErrors';
+import { useAdminCounters } from '../../utils/adminCounters';
 import type { BookletAccount, BookletDto, BookletDuplicates, BookletRequestDto, BookletRequestStatus, DuplicateAccount } from '../../types/booklet';
 
 const TAKE = 20;
@@ -51,6 +52,10 @@ export function AdminBookletsPage() {
   const [importing, setImporting] = useState(false);
   const [reload, setReload] = useState(0);
   const refresh = () => setReload(n => n + 1);
+  // Те же числа, что у «Книжек» в меню: видны сразу, без захода на вкладку. Свои подсчёты вкладок — запасной вариант.
+  const { booklets } = useAdminCounters();
+  const pendingCount = booklets?.pending ?? pending;
+  const scansCount = booklets?.scans ?? scans;
 
   const exportCsv = async () => {
     try { await bookletAdminApi.exportCsv(); }
@@ -67,13 +72,13 @@ export function AdminBookletsPage() {
         </>} />
 
       <Segmented<Tab> label="Раздел" value={tab} onChange={setTab} options={[
-        { value: 'requests', label: 'Заявки', icon: 'fa-inbox', count: pending },
-        { value: 'scans', label: 'Сканы', icon: 'fa-camera', count: scans || undefined },
+        { value: 'requests', label: 'Заявки', icon: 'fa-inbox', count: pendingCount, countTone: 'action', countLabel: `Заявок на книжку без решения: ${pendingCount}` },
+        { value: 'scans', label: 'Сканы', icon: 'fa-camera', count: scansCount, countTone: 'alert', countLabel: `Сканов ждут проверки: ${scansCount}` },
         { value: 'booklets', label: 'Книжки', icon: 'fa-id-card' },
         { value: 'duplicates', label: 'Дубли', icon: 'fa-clone' },
       ]} />
 
-      {tab === 'requests' && <RequestsTab reload={reload} onPending={setPending} onChanged={refresh} />}
+      {tab === 'requests' && <RequestsTab reload={reload} pendingCount={pendingCount} onPending={setPending} onChanged={refresh} />}
       {tab === 'scans' && <ScansTab reload={reload} onTotal={setScans} onChanged={refresh} />}
       {tab === 'booklets' && <BookletsTab reload={reload} onChanged={refresh} />}
       {tab === 'duplicates' && <DuplicatesTab reload={reload} onChanged={refresh} />}
@@ -84,7 +89,7 @@ export function AdminBookletsPage() {
   );
 }
 
-function RequestsTab({ reload, onPending, onChanged }: { reload: number; onPending: (n: number) => void; onChanged: () => void }) {
+function RequestsTab({ reload, pendingCount, onPending, onChanged }: { reload: number; pendingCount: number; onPending: (n: number) => void; onChanged: () => void }) {
   const [status, setStatus] = useState<StatusFilter>('Pending');
   const [skip, setSkip] = usePaging(status);
   const [items, setItems] = useState<BookletRequestDto[]>([]);
@@ -111,7 +116,7 @@ function RequestsTab({ reload, onPending, onChanged }: { reload: number; onPendi
   return (
     <div className="space-y-3">
       <Segmented<StatusFilter> label="Состояние заявок" value={status} onChange={setStatus} options={[
-        { value: 'Pending', label: 'Ждут решения' }, { value: 'Issued', label: 'Выданные' }, { value: 'Rejected', label: 'Отклонённые' }, { value: '', label: 'Все' },
+        { value: 'Pending', label: 'Ждут решения', count: pendingCount, countTone: 'action', countLabel: `Ждут решения: ${pendingCount}` }, { value: 'Issued', label: 'Выданные' }, { value: 'Rejected', label: 'Отклонённые' }, { value: '', label: 'Все' },
       ]} />
       <Card className="overflow-hidden">
         {loading && items.length === 0 ? <ListSkeleton rows={6} /> : failed ? <ErrorState message="Не удалось загрузить заявки" onRetry={() => void load()} />

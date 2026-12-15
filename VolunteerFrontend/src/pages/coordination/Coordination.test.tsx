@@ -141,6 +141,30 @@ describe("HelpRequestsDeskPage", () => {
   });
 });
 
+describe("HelpRequestsDeskPage: counters on the status tabs", () => {
+  it("shows how many requests each status has and refreshes them after a change", async () => {
+    const inWork: HelpRequest = { ...request, status: "InProgress", contactsHidden: false, contactName: "Мария", contactPhone: "12345" };
+    const list = vi.spyOn(coordinationApi, "helpRequests")
+      .mockResolvedValueOnce({ items: [inWork], totalCount: 1, skip: 0, take: 20, statusCounts: { All: 5, New: 3, InProgress: 2, Completed: 0 } })
+      .mockResolvedValue({ items: [], totalCount: 0, skip: 0, take: 20, statusCounts: { All: 5, New: 3, InProgress: 1, Completed: 1 } });
+    vi.spyOn(coordinationApi, "helpRequestStatus").mockResolvedValue();
+    wrap(<HelpRequestsDeskPage />);
+
+    const tabs = await screen.findByRole("group", { name: "Статус заявки" });
+    expect(await within(tabs).findByTitle("Заявок «Новая»: 3")).toBeTruthy();
+    expect(within(tabs).getByTitle("Всего заявок: 5")).toBeTruthy();
+    expect(within(tabs).getByTitle("Заявок «Выполняется»: 2")).toBeTruthy();
+    expect(within(tabs).queryByTitle(/Заявок «Выполнена»/), "zero is not shown").toBeNull();
+
+    fireEvent.click(within(screen.getByRole("list")).getByRole("button", { name: "Выполнена" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Отметить выполненной" }));
+
+    expect(await within(tabs).findByTitle("Заявок «Выполнена»: 1")).toBeTruthy();
+    expect(within(tabs).getByTitle("Заявок «Выполняется»: 1")).toBeTruthy();
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("HelpRequestsDeskPage: refusing and ignoring", () => {
   const inWork: HelpRequest = { ...request, status: "InProgress", contactsHidden: false, contactName: "Мария", contactPhone: "12345" };
 

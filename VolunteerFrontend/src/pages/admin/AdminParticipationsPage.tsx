@@ -8,6 +8,8 @@ import { Modal } from '../../components/Modal';
 import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { ColumnsToggle } from '../../components/ui/ColumnsToggle';
+import { useHiddenColumns, type ColumnDef } from '../../hooks/useHiddenColumns';
 import { EmptyState, ErrorState } from '../../components/ui/PageStates';
 import { useDebounced } from '../../hooks/useListHelpers';
 import { useAdminList } from '../../hooks/useAdminList';
@@ -31,6 +33,13 @@ const STATUS_LABEL: Record<string, string> = {
   Withdrawn: 'Отозвана',
 };
 
+
+const PARTICIPATION_COLUMNS: ColumnDef[] = [
+  { key: 'volunteer', label: 'Волонтёр' },
+  { key: 'event', label: 'Мероприятие' },
+  { key: 'createdAt', label: 'Подана' },
+  { key: 'status', label: 'Статус' },
+];
 
 type ParticipationAction =
     | 'approve'
@@ -350,6 +359,10 @@ export function AdminParticipationsPage() {
   const [actionModal, setActionModal] = useState<{ participation: AdminParticipationDto; action: ParticipationAction } | null>(null);
   const [commentModal, setCommentModal] = useState<AdminParticipationDto | null>(null);
 
+  const cols = useHiddenColumns('adminParticipations', PARTICIPATION_COLUMNS);
+  const { shown } = cols;
+  const colSpan = cols.shownCount + 1 + (selection.isSelectionMode ? 1 : 0);
+
   // Отозванную заявку выбрать нельзя: с ней ничего сделать нельзя. Остальные — видны только переходы, подходящие
   // выбранным; сервер всё равно применит переход только к тем заявкам, для которых он допустим.
   const canSelect = (p: AdminParticipationDto) => p.status !== 'Withdrawn';
@@ -378,6 +391,7 @@ export function AdminParticipationsPage() {
               { value: 'Withdrawn', label: 'Отозваны' },
             ]} />
           <SearchInput label="Поиск по заявкам" placeholder="Волонтёр или мероприятие…" value={searchInput} onChange={setSearchInput} />
+          <div className="ml-auto"><ColumnsToggle state={cols} /></div>
         </div>
 
         <Card className="overflow-clip">
@@ -397,15 +411,15 @@ export function AdminParticipationsPage() {
                 <thead>
                   <tr>
                     {selection.isSelectionMode && <th className="pl-4 pr-1 w-10 text-left"><span className="sr-only">Выбор</span></th>}
-                    <th className="px-4 text-left">Волонтёр</th>
-                    <th className="px-4 text-left">Мероприятие</th>
-                    <th className="px-4 text-left hidden md:table-cell">Подана</th>
-                    <th className="px-4 text-left">Статус</th>
-                    <th className="px-4 text-right">Действия</th>
+                    {shown('volunteer') && <th className="px-4 text-left">Волонтёр</th>}
+                    {shown('event') && <th className="px-4 text-left">Мероприятие</th>}
+                    {shown('createdAt') && <th className="px-4 text-left hidden md:table-cell">Подана</th>}
+                    {shown('status') && <th className="px-4 text-left">Статус</th>}
+                    <th className="px-4 text-right w-px whitespace-nowrap">Действия</th>
                   </tr>
                 </thead>
                 <tbody ref={windowRef} className="divide-y divide-line">
-                  <Spacer as="tr" colSpan={selection.isSelectionMode ? 6 : 5} height={windowed.padTop} />
+                  <Spacer as="tr" colSpan={colSpan} height={windowed.padTop} />
                   {participations.slice(windowed.start, windowed.end).map((p) => {
                     const actions = STATUS_ACTIONS[p.status] || [];
                     const isPending = p.status === 'Pending';
@@ -417,7 +431,7 @@ export function AdminParticipationsPage() {
                             <RowSelect selection={selection} id={p.id} label={`заявка ${p.userName}`} disabled={!canSelect(p)} />
                           </td>
                         )}
-                        <td className="px-4 py-3 rt-grow">
+                        {shown('volunteer') && <td className="px-4 py-3 rt-grow">
                           <div className="flex items-center gap-3 min-w-0">
                             <Avatar name={p.userName} thumb={p.userAvatarThumbnailUrl} />
                             <div className="min-w-0">
@@ -425,14 +439,14 @@ export function AdminParticipationsPage() {
                               <p className="meta truncate max-w-[14rem]">{p.userEmail}</p>
                             </div>
                           </div>
-                        </td>
-                        <td className="px-4 py-3 text-ink-700 rt-full">
+                        </td>}
+                        {shown('event') && <td className="px-4 py-3 text-ink-700 rt-full">
                           <p className="line-clamp-2 max-w-[20rem]">{p.eventTitle}</p>
                           {p.adminComment && <p className="meta mt-0.5 line-clamp-1 max-w-[20rem]"><i className="far fa-comment mr-1" />{p.adminComment}</p>}
                           {p.withdrawalReason && <p className="meta mt-0.5 line-clamp-2 max-w-[20rem]" title={p.withdrawalReason}><i className="far fa-comment-dots mr-1" />Волонтёр: {p.withdrawalReason}</p>}
-                        </td>
-                        <td className="px-4 py-3 hidden md:table-cell text-ink-500 whitespace-nowrap">{new Date(p.createdAt).toLocaleDateString('ru-RU')}</td>
-                        <td className="px-4 py-3"><StatusBadge tone={STATUS_TONE[p.status] ?? 'neutral'}>{STATUS_LABEL[p.status] ?? p.status}</StatusBadge></td>
+                        </td>}
+                        {shown('createdAt') && <td className="px-4 py-3 hidden md:table-cell text-ink-500 whitespace-nowrap">{new Date(p.createdAt).toLocaleDateString('ru-RU')}</td>}
+                        {shown('status') && <td className="px-4 py-3"><StatusBadge tone={STATUS_TONE[p.status] ?? 'neutral'}>{STATUS_LABEL[p.status] ?? p.status}</StatusBadge></td>}
                         <td className="px-4 py-3 rt-end">
                           <div className="flex items-center justify-end gap-1.5">
                             {isPending ? (
@@ -456,7 +470,7 @@ export function AdminParticipationsPage() {
                       </tr>
                     );
                   })}
-                  <Spacer as="tr" colSpan={selection.isSelectionMode ? 6 : 5} height={windowed.padBottom} />
+                  <Spacer as="tr" colSpan={colSpan} height={windowed.padBottom} />
                 </tbody>
               </table>
             </div>

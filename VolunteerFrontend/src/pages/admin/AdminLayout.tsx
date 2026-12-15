@@ -7,7 +7,7 @@ import { AdminScopeContext } from '../../components/ui/AdminScope';
 import { Avatar } from '../../components/ui/Avatar';
 import { ConfirmProvider } from '../../components/ui/ConfirmDialog';
 import { NotificationBell } from '../../components/ui/NotificationBell';
-import { navBadges, useAdminNavCounters, type NavBadge } from '../../utils/adminCounters';
+import { AdminNavCountersContext, navBadges, useAdminNavCounters, type NavBadge } from '../../utils/adminCounters';
 import { HiddenSectionsPanel, matchNav, useHiddenNav, type FlatNavItem } from '../../components/admin/AdminNavTools';
 import type { AdminSectionKey } from '../../utils/adminSections';
 
@@ -209,6 +209,7 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
 
   return (
     <AdminScopeContext.Provider value={true}>
+      <AdminNavCountersContext.Provider value={counters}>
       <ConfirmProvider>
         <div className="admin-shell flex h-dvh bg-canvas overflow-hidden">
           <a href="#admin-main" onClick={(e) => { e.preventDefault(); document.getElementById('admin-main')?.focus(); }} className="sr-only focus:not-sr-only focus:absolute focus:z-[60] focus:top-2 focus:left-2 focus:px-3 focus:py-2 focus:rounded-control focus:bg-brand-600 focus:text-white">
@@ -226,7 +227,7 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
               transition-[transform,width] duration-200 ease-out ${sideOpen ? 'translate-x-0 shadow-pop' : '-translate-x-full lg:translate-x-0'}`}
           >
             <div className={`flex items-center gap-3 h-14 px-4 shrink-0 border-b border-line ${railCollapsed ? 'lg:justify-center lg:px-0' : ''}`}>
-              <Link to={home} className="flex items-center gap-3 min-w-0 text-ink-900 no-underline" aria-label={organizer ? 'Волонтеры Приднестровья — кабинет организатора' : 'Волонтеры Приднестровья — панель управления'}>
+              <Link to="/" title="На главную страницу сайта" className="flex items-center gap-3 min-w-0 text-ink-900 no-underline rounded-control hover:opacity-80 transition-opacity" aria-label="Волонтеры Приднестровья — на главную страницу сайта">
                 <img src={logoMark} alt="" aria-hidden="true" className="h-9 w-9 shrink-0 rounded-full object-contain" />
                 <span className={`min-w-0 leading-tight ${labelCls}`}>
                   <span className="block font-heading font-bold text-[13.5px] truncate">Волонтеры ПМР</span>
@@ -403,6 +404,7 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
           </div>
         </div>
       </ConfirmProvider>
+      </AdminNavCountersContext.Provider>
     </AdminScopeContext.Provider>
   );
 }

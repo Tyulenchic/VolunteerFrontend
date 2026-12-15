@@ -63,6 +63,14 @@ describe("navBadges", () => {
     expect(navBadges("/admin/moderation", { moderation: { avatars: 1, reports: 2 } })[0].count).toBe(3);
   });
 
+  it("shows new help requests, task work to check and unread messages", () => {
+    const c = { helpRequests: { new: 1 }, coordination: { reviews: 5 }, feedback: { unread: 3 } };
+    expect(navBadges("/admin/help-requests", c)).toEqual([{ count: 1, tone: "action", label: "1 новая заявка на помощь ждёт решения" }]);
+    expect(navBadges("/admin/coordination", c)).toEqual([{ count: 5, tone: "action", label: "5 задач сданы и ждут проверки" }]);
+    expect(navBadges("/admin/feedback", c)).toEqual([{ count: 3, tone: "action", label: "Непрочитанных обращений: 3" }]);
+    expect(navBadges("/admin/help-requests", counters)).toEqual([]);
+  });
+
   it("hides zeros and sections the server did not send", () => {
     expect(navBadges("/admin/news", counters)).toEqual([]);
     expect(navBadges("/admin/feedback", counters)).toEqual([]);

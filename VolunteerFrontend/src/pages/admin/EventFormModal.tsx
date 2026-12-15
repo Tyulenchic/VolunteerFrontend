@@ -12,7 +12,8 @@ import { useNotification } from '../../context/NotificationContext';
 import { adminErrorMessage } from '../../utils/adminErrors';
 import type { AdminEventListDto } from '../../types/admin';
 import { CATEGORIES } from '../../utils/afisha';
-import { eventCategoriesApi, useEventCategories } from '../../utils/eventCategories';
+import { useEventCategories } from '../../utils/eventCategories';
+import { CategoryPicker } from '../../components/admin/CategoryPicker';
 import { fromDatetimeLocal, toDatetimeLocal } from '../../utils/datetimeLocal';
 import { SchedulePublicationField } from '../../components/admin/SchedulePublicationField';
 
@@ -59,10 +60,6 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
     ? categories.list
     : CATEGORIES.map(c => ({ value: c.id as string, label: c.label, builtIn: true }));
   const [categoryInvalid, setCategoryInvalid] = useState(false);
-  const [addingCategory, setAddingCategory] = useState(false);
-  const [newCategory, setNewCategory] = useState('');
-  const [categoryBusy, setCategoryBusy] = useState(false);
-  const [categoryError, setCategoryError] = useState<string | null>(null);
   const [currentImageUrl, setCurrentImageUrl] = useState<string | null>(null);
   const [currentImageCrop, setCurrentImageCrop] = useState<import('../../types/organization').ImageCropDto | null>(null);
   const [currentTileCrop, setCurrentTileCrop] = useState<import('../../types/organization').ImageCropDto | null>(null);
@@ -165,9 +162,6 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
     setError(null);
     setTagsInput('');
     setCategoryInvalid(false);
-    setAddingCategory(false);
-    setNewCategory('');
-    setCategoryError(null);
     return () => { alive = false; };
   }, [isOpen, event]);
 
@@ -182,26 +176,9 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
     }));
   };
 
-  const handleCreateCategory = async () => {
-    const name = newCategory.trim().replace(/\s+/g, ' ');
-    if (name.length < 2) {
-      setCategoryError('Название категории — не короче 2 символов');
-      return;
-    }
-    setCategoryBusy(true);
-    setCategoryError(null);
-    try {
-      const created = await eventCategoriesApi.create(name);
-      setFormData(prev => ({ ...prev, category: created.value }));
-      setCategoryInvalid(false);
-      setAddingCategory(false);
-      setNewCategory('');
-      notify(`Категория «${created.label}» добавлена`);
-    } catch (err) {
-      setCategoryError(adminErrorMessage(err, 'Не удалось добавить категорию. Попробуйте ещё раз.'));
-    } finally {
-      setCategoryBusy(false);
-    }
+  const handleCategoryChange = (value: string) => {
+    if (value) setCategoryInvalid(false);
+    setFormData(prev => ({ ...prev, category: value }));
   };
 
   /** Теги с учётом набранного, но ещё не добавленного: как на сервере — без ведущего «#», без дублей (регистр не важен), не больше MAX_TAGS. */
@@ -491,55 +468,16 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
               <label htmlFor="event-category" className="block text-[13px] font-medium text-ink-700 mb-1.5">
                 Категория <span className="text-danger-700">*</span>
               </label>
-              <div className="flex gap-2">
-                <select
-                    id="event-category"
-                    name="category"
-                    value={formData.category}
-                    onChange={handleChange}
-                    aria-required="true"
-                    aria-invalid={categoryInvalid}
-                    aria-describedby={categoryInvalid ? 'event-category-error' : undefined}
-                    className={`w-full px-3 py-2 text-sm ${categoryInvalid ? '!border-danger-600 ring-1 ring-danger-600' : ''}`}
-                >
-                  <option value="">Выберите категорию</option>
-                  {categoryOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-                {isAdmin && (
-                  <button
-                      type="button"
-                      onClick={() => { setAddingCategory(v => !v); setCategoryError(null); }}
-                      aria-expanded={addingCategory}
-                      title="Добавить свою категорию"
-                      aria-label="Добавить свою категорию"
-                      className="btn btn-secondary shrink-0 !px-3"
-                  >
-                    <i className="fas fa-plus" />
-                  </button>
-                )}
-              </div>
+              <CategoryPicker
+                  id="event-category"
+                  value={formData.category}
+                  options={categoryOptions}
+                  onChange={handleCategoryChange}
+                  canManage={isAdmin}
+                  invalid={categoryInvalid}
+                  describedBy={categoryInvalid ? 'event-category-error' : undefined}
+              />
               {categoryInvalid && <p id="event-category-error" className="text-xs text-danger-700 mt-1">Выберите категорию из списка</p>}
-              {addingCategory && (
-                <div className="mt-2 space-y-1.5">
-                  <div className="flex gap-2">
-                    <input
-                        type="text"
-                        value={newCategory}
-                        maxLength={40}
-                        onChange={(e) => setNewCategory(e.target.value)}
-                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void handleCreateCategory(); } }}
-                        placeholder="Название новой категории"
-                        aria-label="Название новой категории"
-                        className="flex-1 px-3 py-2 text-sm"
-                        autoFocus
-                    />
-                    <button type="button" onClick={() => void handleCreateCategory()} disabled={categoryBusy} className="btn btn-primary shrink-0">
-                      {categoryBusy && <Spinner />}Добавить
-                    </button>
-                  </div>
-                  {categoryError && <p className="text-xs text-danger-700">{categoryError}</p>}
-                </div>
-              )}
             </div>
           </div>
 
@@ -616,4 +554,4 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
         </form>
       </Modal>
   );
-}
+}
