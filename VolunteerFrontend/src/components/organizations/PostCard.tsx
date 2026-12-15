@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Modal } from '../Modal';
+import { siteParts } from '../../utils/siteTime';
 import { SecureImage } from '../SecureImage';
 import { CroppedImage } from '../ImageCropper';
 import { API_BASE_URL } from '../../config';
@@ -18,7 +19,7 @@ function fmtAgo(iso: string) {
   if (min < 60) return `${min} мин`;
   if (min < 60 * 24) return `${Math.floor(min / 60)} ч`;
   if (min < 60 * 24 * 7) return `${Math.floor(min / 1440)} дн.`;
-  const sameYear = d.getFullYear() === new Date().getFullYear();
+  const sameYear = siteParts(d).y === siteParts(Date.now()).y;
   return d.toLocaleDateString('ru-RU', sameYear ? { day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' });
 }
 

@@ -1,4 +1,5 @@
 import type { UserNotification } from '../api/notifications';
+import { siteParts } from './siteTime';
 
 interface TargetIds { eventId?: string; organizationId?: string; postId?: string; newsId?: string; taskId?: string; helpRequestId?: string; }
 
@@ -112,5 +113,5 @@ export function timeAgo(iso: string, now: Date = new Date()): string {
   const days = Math.floor(hours / 24);
   if (days === 1) return 'вчера';
   if (days < 7) return `${days} дн назад`;
-  return then.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: then.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+  return then.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: siteParts(then).y === siteParts(now).y ? undefined : 'numeric' });
 }

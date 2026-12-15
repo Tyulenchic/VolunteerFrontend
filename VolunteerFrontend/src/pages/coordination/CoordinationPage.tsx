@@ -14,8 +14,8 @@ import { useNotification } from '../../context/NotificationContext';
 import { useLatestRequest } from '../../hooks/useListHelpers';
 import type { Board, CoordinationEvent, Need, Task, Team } from '../../types/coordination';
 import { adminErrorMessage } from '../../utils/adminErrors';
-import { ASSIGNMENT_LOOK, NEED_LOOK, TASK_LOOK, formatDateTime, formatHours, parseHours } from '../../utils/coordination';
-import { EventPicker } from './EventPicker';
+import { ASSIGNMENT_LOOK, NEED_LOOK, TASK_LOOK, formatDateTime, formatHours, parseHours, placeOf } from '../../utils/coordination';
+import { EventPicker, PICKER_PAGE, type PickedEvent } from './EventPicker';
 import { FormModal, NeedForm, TaskForm, TeamForm } from './forms';
 
 type Tab = 'tasks' | 'teams' | 'needs' | 'people';
@@ -49,13 +49,17 @@ export function CoordinationPage() {
 
   const loadEvents = useCallback(() => {
     setEventsError(null);
-    coordinationApi.events({ take: 100 })
+    // Первая страница нужна, чтобы открыть ближайшее мероприятие; остальное подгружает сам выбор мероприятия.
+    coordinationApi.events({ take: PICKER_PAGE })
       .then(page => setEvents(page.items))
       .catch(err => setEventsError(adminErrorMessage(err, 'Не удалось загрузить мероприятия.')));
   }, []);
   useEffect(loadEvents, [loadEvents]);
 
   const selected = eventId ?? (events ? defaultEventId(events) : null);
+  // Что показать на кнопке выбора: из списка, а если мероприятия там нет (дальше 30-го) — из открытой доски.
+  const [boardEvent, setBoardEvent] = useState<PickedEvent | null>(null);
+  const picked = events?.find(e => e.id === selected) ?? (boardEvent?.id === selected ? boardEvent : null);
 
   return (
     <div className="space-y-5">
@@ -67,17 +71,18 @@ export function CoordinationPage() {
           <>
             <div>
               <span className="block text-[13px] font-medium text-ink-700 mb-1.5">Мероприятие</span>
-              <EventPicker events={events} value={selected} onChange={id => setParams({ eventId: id })} />
+              <EventPicker selected={picked} onChange={id => setParams({ eventId: id })} />
             </div>
-            {selected && <EventBoard key={selected} eventId={selected} notify={notify} onChanged={loadEvents} />}
+            {selected && <EventBoard key={selected} eventId={selected} notify={notify} onChanged={loadEvents} onLoaded={setBoardEvent} />}
           </>
         )}
     </div>
   );
 }
 
-function EventBoard({ eventId, notify, onChanged }: {
+function EventBoard({ eventId, notify, onChanged, onLoaded }: {
   eventId: string; notify: (m: string, t?: 'success' | 'error' | 'info') => void; onChanged: () => void;
+  onLoaded: (event: PickedEvent) => void;
 }) {
   const confirm = useConfirm();
   const begin = useLatestRequest();
@@ -91,7 +96,7 @@ function EventBoard({ eventId, notify, onChanged }: {
     setError(null);
     try {
       const data = await coordinationApi.board(eventId);
-      if (isCurrent()) setBoard(data);
+      if (isCurrent()) { setBoard(data); onLoaded(data.event); }
     } catch (err) {
       if (isCurrent()) setError(adminErrorMessage(err, 'Не удалось загрузить данные мероприятия.'));
     }
@@ -163,7 +168,7 @@ function EventBoard({ eventId, notify, onChanged }: {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="card-title">{team.name}</h2>
-                  <p className="meta">{team.direction ?? 'Без направления'} · ответственный: {team.leaderName ?? 'не назначен'}</p>
+                  <p className="meta">{team.direction ?? 'Без направления'}{placeOf(team) && ` · ${placeOf(team)}`} · ответственный: {team.leaderName ?? 'не назначен'}</p>
                   {team.description && <p className="text-sm text-ink-500 mt-1">{team.description}</p>}
                 </div>
                 {editable && (
@@ -267,6 +272,7 @@ function TaskCard({ task, board, editable, onEdit, onDelete, onAssign, onAssignT
           <p className="meta">
             {task.direction ?? 'Без направления'}
             {task.teamName && <> · команда «{task.teamName}»</>}
+            {placeOf(task) && <> · <i className="fas fa-location-dot mx-0.5" aria-hidden />{placeOf(task)}</>}
             {' · '}ответственный: {task.responsibleName ?? 'не назначен'}
             {task.dueAt && <> · срок {formatDateTime(task.dueAt)}</>}
           </p>

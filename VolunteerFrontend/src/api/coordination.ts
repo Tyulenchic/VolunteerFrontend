@@ -6,10 +6,14 @@ import type {
 } from '../types/coordination';
 import type { Paged } from '../types/organization';
 
-export interface TeamInput { name: string; direction: string | null; description: string | null; leaderId: string | null; memberIds?: string[]; }
+export interface TeamInput {
+  name: string; direction: string | null; description: string | null; leaderId: string | null; memberIds?: string[];
+  city?: string | null; district?: string | null;
+}
 export interface TaskInput {
   title: string; description: string | null; direction: string | null; teamId: string | null;
   responsibleId: string | null; dueAt: string | null; assigneeIds?: string[];
+  city?: string | null; district?: string | null;
 }
 export interface NeedInput {
   name: string; unit: string; quantityNeeded: number; quantityReceived: number; note: string | null; responsibleId: string | null;

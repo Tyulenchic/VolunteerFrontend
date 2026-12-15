@@ -4,7 +4,7 @@ import { Button } from '../../components/ui/Button';
 import { Field } from '../../components/ui/Input';
 import type { NeedInput, TaskInput, TeamInput } from '../../api/coordination';
 import type { Board, Need, Task, Team } from '../../types/coordination';
-import { DIRECTIONS, fromLocalInput, toLocalInput } from '../../utils/coordination';
+import { CITIES, DIRECTIONS, DISTRICTS, fromLocalInput, toLocalInput } from '../../utils/coordination';
 
 const control = 'w-full px-3 py-2 text-sm';
 
@@ -52,6 +52,22 @@ function DirectionInput({ value, onChange }: { value: string; onChange: (v: stri
   );
 }
 
+/** Необязательные город и район, где работает команда или выполняется задача. */
+function PlaceInputs({ city, district, onCity, onDistrict }: { city: string; district: string; onCity: (v: string) => void; onDistrict: (v: string) => void }) {
+  return (
+    <div className="grid sm:grid-cols-2 gap-4">
+      <Field label="Город (необязательно)">
+        <input className={control} value={city} onChange={e => onCity(e.target.value)} maxLength={100} list="coordination-cities" />
+        <datalist id="coordination-cities">{CITIES.map(c => <option key={c} value={c} />)}</datalist>
+      </Field>
+      <Field label="Район (необязательно)">
+        <input className={control} value={district} onChange={e => onDistrict(e.target.value)} maxLength={100} list="coordination-districts" />
+        <datalist id="coordination-districts">{DISTRICTS.map(d => <option key={d} value={d} />)}</datalist>
+      </Field>
+    </div>
+  );
+}
+
 function ParticipantChecklist({ label, participants, selected, onChange }: {
   label: string; participants: Board['participants']; selected: string[]; onChange: (ids: string[]) => void;
 }) {
@@ -84,16 +100,20 @@ export function TeamForm({ board, team, onClose, onSave }: {
   const [direction, setDirection] = useState(team?.direction ?? '');
   const [description, setDescription] = useState(team?.description ?? '');
   const [leaderId, setLeaderId] = useState(team?.leaderId ?? '');
+  const [city, setCity] = useState(team?.city ?? '');
+  const [district, setDistrict] = useState(team?.district ?? '');
   const [members, setMembers] = useState<string[]>([]);
   return (
     <FormModal title={team ? 'Изменить команду' : 'Новая команда'} submitLabel="Сохранить" onClose={onClose} disabled={!name.trim()}
       onSubmit={() => onSave({
         name: name.trim(), direction: direction.trim() || null, description: description.trim() || null, leaderId: leaderId || null,
+        city: city.trim() || null, district: district.trim() || null,
         ...(team ? {} : { memberIds: members }),
       })}>
       <Field label="Название команды"><input className={control} value={name} onChange={e => setName(e.target.value)} maxLength={100} required /></Field>
       <DirectionInput value={direction} onChange={setDirection} />
       <Field label="Описание"><textarea className={control} rows={2} value={description} onChange={e => setDescription(e.target.value)} maxLength={500} /></Field>
+      <PlaceInputs city={city} district={district} onCity={setCity} onDistrict={setDistrict} />
       <PersonSelect label="Ответственный" value={leaderId} onChange={setLeaderId} people={board.people} />
       {!team && <ParticipantChecklist label="Участники команды" participants={board.participants} selected={members} onChange={setMembers} />}
     </FormModal>
@@ -109,17 +129,21 @@ export function TaskForm({ board, task, onClose, onSave }: {
   const [teamId, setTeamId] = useState(task?.teamId ?? '');
   const [responsibleId, setResponsibleId] = useState(task?.responsibleId ?? '');
   const [dueAt, setDueAt] = useState(toLocalInput(task?.dueAt ?? null));
+  const [city, setCity] = useState(task?.city ?? '');
+  const [district, setDistrict] = useState(task?.district ?? '');
   const [assignees, setAssignees] = useState<string[]>([]);
   return (
     <FormModal title={task ? 'Изменить задачу' : 'Новая задача'} submitLabel="Сохранить" onClose={onClose} disabled={!title.trim()}
       onSubmit={() => onSave({
         title: title.trim(), description: description.trim() || null, direction: direction.trim() || null,
         teamId: teamId || null, responsibleId: responsibleId || null, dueAt: fromLocalInput(dueAt),
+        city: city.trim() || null, district: district.trim() || null,
         ...(task ? {} : { assigneeIds: assignees }),
       })}>
       <Field label="Название задачи"><input className={control} value={title} onChange={e => setTitle(e.target.value)} maxLength={200} required /></Field>
       <Field label="Что нужно сделать"><textarea className={control} rows={3} value={description} onChange={e => setDescription(e.target.value)} maxLength={2000} /></Field>
       <DirectionInput value={direction} onChange={setDirection} />
+      <PlaceInputs city={city} district={district} onCity={setCity} onDistrict={setDistrict} />
       <div className="grid sm:grid-cols-2 gap-4">
         <Field label="Команда">
           <select className={control} value={teamId} onChange={e => setTeamId(e.target.value)}>

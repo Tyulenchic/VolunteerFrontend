@@ -21,6 +21,10 @@ import "@fontsource/montserrat/latin-800.css";
 import "./index.css";
 import App from "./App.tsx";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { installSiteTimeZone } from "./utils/siteTime";
+
+// Время на сайте — по Тирасполю, на каком бы компьютере его ни открыли.
+installSiteTimeZone();
 
 // Ошибки вне React (обработчики событий, таймеры, промисы без catch) иначе пропадают бесследно.
 window.addEventListener("error", (e) => console.error("[window] Необработанная ошибка:", e.message, e.filename, e.lineno));

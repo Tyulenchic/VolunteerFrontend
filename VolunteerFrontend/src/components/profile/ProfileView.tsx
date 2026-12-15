@@ -6,6 +6,7 @@ import { MediaPlaceholder } from '../ui/MediaPlaceholder';
 import { Spinner } from '../Spinner';
 import { VolIcon, type IconName } from '../afisha/VolIcon';
 import { CAT, plural } from '../../utils/afisha';
+import { siteParts } from '../../utils/siteTime';
 import { useProfileEvents } from './useProfileEvents';
 import { ACHIEVEMENTS, earnedAchievements } from './achievements';
 import defaultCover from '../../assets/profile/cover-default.webp';
@@ -199,8 +200,8 @@ function EventsSection({ events, loading, isOwner }: { events: ProfileEventDto[]
   const [year, setYear] = useState<number | null>(null);
   useEffect(() => { try { localStorage.setItem('profile-events-view', view); } catch { /* приватный режим */ } }, [view]);
 
-  const years = useMemo(() => [...new Set((events ?? []).filter(e => e.startsAt).map(e => new Date(e.startsAt).getFullYear()))].sort((a, b) => b - a), [events]);
-  const list = (events ?? []).filter(e => year == null || new Date(e.startsAt).getFullYear() === year);
+  const years = useMemo(() => [...new Set((events ?? []).filter(e => e.startsAt).map(e => siteParts(e.startsAt).y))].sort((a, b) => b - a), [events]);
+  const list = (events ?? []).filter(e => year == null || siteParts(e.startsAt).y === year);
 
   if (events === null) {
     return (

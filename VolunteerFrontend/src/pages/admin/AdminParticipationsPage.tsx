@@ -189,6 +189,9 @@ function ActionModal({ participation, action, onClose, onSuccess }: ActionModalP
   const [comment, setComment] = useState('');
   const [loading, setLoading] = useState(false);
   const config = ACTION_CONFIG[action];
+  // Одобренный участник мог быть в командах и задачах: после отклонения или возврата он из них выходит.
+  const leavesTeams = (action === 'reject' || action === 'reject-approved' || action === 'return-to-pending')
+    && (participation.status === 'Approved' || participation.status === 'AttendanceConfirmed');
 
   const handleAction = async () => {
     setLoading(true);
@@ -222,6 +225,13 @@ function ActionModal({ participation, action, onClose, onSuccess }: ActionModalP
           <p className="text-ink-500 text-sm mb-2">Мероприятие</p>
           <p className="text-ink-900 font-medium">{participation.eventTitle}</p>
         </div>
+
+        {leavesTeams && (
+          <p role="alert" className="rounded-control border border-warning-200 bg-warning-50 px-3 py-2 text-sm text-warning-700">
+            <i className="fas fa-triangle-exclamation mr-1.5" aria-hidden />
+            Точно {action === 'return-to-pending' ? 'вернуть заявку на рассмотрение' : 'отклонить заявку'}? {participation.userName} автоматически выйдет из команд и групп задач этого мероприятия.
+          </p>
+        )}
 
         <div>
           <label className="block text-[13px] font-medium text-ink-700 mb-1.5">Комментарий (опционально)</label>
@@ -370,9 +380,9 @@ export function AdminParticipationsPage() {
   const has = (...st: string[]) => !allows(sel, p => st.includes(p.status));
   const bulkActions: BulkAction[] = [
     { key: 'approve', group: 'status', label: 'Одобрить', icon: 'fa-check', hidden: has('Pending'), onRun: () => bulk.run({ action: 'approve', title: 'Одобрить заявки?', message: 'Ожидающие заявки будут одобрены, волонтёры получат уведомления. Если мест не хватит, лишние будут пропущены.', confirmLabel: 'Одобрить', doneLabel: 'Одобрено' }) },
-    { key: 'reject', group: 'status', label: 'Отклонить', icon: 'fa-xmark', danger: true, hidden: has('Pending', 'Approved'), onRun: () => bulk.run({ action: 'reject', title: 'Отклонить заявки?', message: 'Ожидающие и одобренные заявки будут отклонены, волонтёры получат уведомления.', confirmLabel: 'Отклонить', danger: true, doneLabel: 'Отклонено' }) },
+    { key: 'reject', group: 'status', label: 'Отклонить', icon: 'fa-xmark', danger: true, hidden: has('Pending', 'Approved'), onRun: () => bulk.run({ action: 'reject', title: 'Отклонить заявки?', message: 'Ожидающие и одобренные заявки будут отклонены, волонтёры получат уведомления. Одобренные участники автоматически выйдут из команд и групп задач мероприятия.', confirmLabel: 'Отклонить', danger: true, doneLabel: 'Отклонено' }) },
     { key: 'confirm-attendance', group: 'status', label: 'Подтвердить присутствие', icon: 'fa-user-check', hidden: has('Approved'), onRun: () => bulk.run({ action: 'confirm-attendance', title: 'Подтвердить присутствие?', message: 'Одобренные участники будут отмечены как присутствовавшие.', confirmLabel: 'Подтвердить', doneLabel: 'Присутствие подтверждено' }) },
-    { key: 'return-to-pending', group: 'status', label: 'Вернуть на рассмотрение', icon: 'fa-rotate-left', hidden: has('Approved', 'Rejected'), onRun: () => bulk.run({ action: 'return-to-pending', title: 'Вернуть на рассмотрение?', message: 'Одобренные и отклонённые заявки снова будут ждать решения.', confirmLabel: 'Вернуть', doneLabel: 'Возвращено' }) },
+    { key: 'return-to-pending', group: 'status', label: 'Вернуть на рассмотрение', icon: 'fa-rotate-left', hidden: has('Approved', 'Rejected'), onRun: () => bulk.run({ action: 'return-to-pending', title: 'Вернуть на рассмотрение?', message: 'Одобренные и отклонённые заявки снова будут ждать решения. Одобренные участники автоматически выйдут из команд и групп задач мероприятия.', confirmLabel: 'Вернуть', doneLabel: 'Возвращено' }) },
     { key: 'revoke-attendance', group: 'status', label: 'Отменить подтверждение присутствия', icon: 'fa-user-xmark', hidden: has('AttendanceConfirmed'), onRun: () => bulk.run({ action: 'revoke-attendance', title: 'Отменить подтверждение присутствия?', message: 'Отметка «присутствовал» будет снята.', confirmLabel: 'Отменить подтверждение', doneLabel: 'Отменено' }) },
   ];
 

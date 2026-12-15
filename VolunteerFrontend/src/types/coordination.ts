@@ -14,6 +14,7 @@ export interface Person { id: string; name: string; }
 
 export interface Team {
   id: string; name: string; direction: string | null; description: string | null;
+  city?: string | null; district?: string | null;
   leaderId: string | null; leaderName: string | null; members: { userId: string; name: string }[];
 }
 
@@ -24,6 +25,7 @@ export interface Assignment {
 
 export interface Task {
   id: string; title: string; description: string | null; direction: string | null;
+  city?: string | null; district?: string | null;
   teamId: string | null; teamName: string | null; responsibleId: string | null; responsibleName: string | null;
   dueAt: string | null; status: TaskStatus; overdue: boolean;
   assignments: (Assignment & { userId: string; userName: string })[];

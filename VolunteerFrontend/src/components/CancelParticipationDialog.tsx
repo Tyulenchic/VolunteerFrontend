@@ -22,8 +22,8 @@ export function CancelParticipationDialog({ isOpen, eventTitle, approved, busy =
     <Modal isOpen={isOpen} onClose={onClose} title={approved ? 'Отказаться от участия' : 'Отозвать заявку'}>
       <p className="mb-3 text-sm text-gray-700">
         {approved
-          ? <>Вы собираетесь отказаться от участия в «<strong>{eventTitle}</strong>». Место освободится для других волонтёров.</>
-          : <>Заявка на «<strong>{eventTitle}</strong>» будет отозвана.</>}
+          ? <>Вы собираетесь отказаться от участия в «<strong>{eventTitle}</strong>». Место освободится для других волонтёров, а вы автоматически выйдете из команд и задач этого мероприятия. Вы уверены?</>
+          : <>Точно отозвать заявку на «<strong>{eventTitle}</strong>»?</>}
       </p>
       <label className="block text-sm font-medium text-gray-700">
         Причина <span className="font-normal text-gray-400">(необязательно)</span>

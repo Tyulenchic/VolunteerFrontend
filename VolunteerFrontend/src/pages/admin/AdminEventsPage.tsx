@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { adminApi } from '../../api/admin';
+import { siteParts } from '../../utils/siteTime';
 import { useNotification } from '../../context/NotificationContext';
 import { adminErrorMessage } from '../../utils/adminErrors';
 import { useAdminCounters } from '../../utils/adminCounters';
@@ -298,8 +299,8 @@ function DateBlock({ iso, onPhoto = false }: { iso: string; onPhoto?: boolean })
     : 'bg-brand-50 text-brand-700';
   return (
     <div className={`w-14 shrink-0 rounded-control text-center py-2 leading-none ${tone}`}>
-      <div className="text-xl font-bold font-heading">{d.getDate()}</div>
-      <div className={`text-[10px] font-semibold uppercase tracking-wide mt-1 ${onPhoto ? 'text-brand-700' : ''}`}>{MONTHS[d.getMonth()]}</div>
+      <div className="text-xl font-bold font-heading">{siteParts(d).d}</div>
+      <div className={`text-[10px] font-semibold uppercase tracking-wide mt-1 ${onPhoto ? 'text-brand-700' : ''}`}>{MONTHS[siteParts(d).m - 1]}</div>
     </div>
   );
 }
