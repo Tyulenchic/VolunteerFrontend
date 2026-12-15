@@ -12,7 +12,7 @@ export interface TeamInput {
 }
 export interface TaskInput {
   title: string; description: string | null; direction: string | null; teamId: string | null;
-  responsibleId: string | null; dueAt: string | null; assigneeIds?: string[];
+  responsibleId: string | null; startsAt?: string | null; dueAt: string | null; assigneeIds?: string[];
   /** Только для новой задачи: черновик (по умолчанию) или сразу опубликованная. */
   status?: 'Draft' | 'Published';
   city?: string | null; district?: string | null;

@@ -3,7 +3,7 @@ import type { EventListResponseDto, EventResponseDto, EventCategory } from '../t
 
 export interface PublicTask {
   id: string; title: string; description: string | null; direction: string | null; city: string | null; district: string | null;
-  dueAt: string | null; status: 'Published' | 'InProgress' | 'Completed'; teamName: string | null;
+  startsAt?: string | null; dueAt: string | null; status: 'Published' | 'InProgress' | 'Completed'; teamName: string | null;
   volunteersNeeded: number | null; assigned: number; freeSeats: number | null;
 }
 export interface PublicEventTasks { tasks: PublicTask[]; bring: { id: string; name: string; quantity: string | null }[] }

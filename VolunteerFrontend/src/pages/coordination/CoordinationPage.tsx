@@ -291,6 +291,7 @@ function TaskCard({ task, board, editable, onEdit, onDelete, onAssign, onAssignT
             {task.teamName && <> · команда «{task.teamName}»</>}
             {placeOf(task) && <> · <i className="fas fa-location-dot mx-0.5" aria-hidden />{placeOf(task)}</>}
             {' · '}ответственный: {task.responsibleName ?? 'не назначен'}
+            {task.startsAt && <> · начало {formatDateTime(task.startsAt)}</>}
             {task.dueAt && <> · срок {formatDateTime(task.dueAt)}</>}
           </p>
           {task.taskStatus === 'Draft' && <p className="meta mt-0.5"><i className="far fa-eye-slash mr-1" aria-hidden />Черновик видят только организаторы и администраторы. Исполнители узнают о задаче, когда вы её опубликуете.</p>}

@@ -4,7 +4,7 @@ import { Button } from '../../components/ui/Button';
 import { Field } from '../../components/ui/Input';
 import type { NeedInput, TaskInput, TeamInput } from '../../api/coordination';
 import type { Board, Need, Task, Team } from '../../types/coordination';
-import { CITIES, DIRECTIONS, DISTRICTS, fromLocalInput, toLocalInput } from '../../utils/coordination';
+import { CITIES, DIRECTIONS, DISTRICTS, formatDateTime, fromLocalInput, taskDatesError, toLocalInput } from '../../utils/coordination';
 
 const control = 'w-full px-3 py-2 text-sm';
 
@@ -128,16 +128,20 @@ export function TaskForm({ board, task, onClose, onSave }: {
   const [direction, setDirection] = useState(task?.direction ?? '');
   const [teamId, setTeamId] = useState(task?.teamId ?? '');
   const [responsibleId, setResponsibleId] = useState(task?.responsibleId ?? '');
+  const [startsAt, setStartsAt] = useState(toLocalInput(task?.startsAt ?? null));
   const [dueAt, setDueAt] = useState(toLocalInput(task?.dueAt ?? null));
+  const dateError = taskDatesError(board.event, fromLocalInput(startsAt), fromLocalInput(dueAt));
+  const eventMin = toLocalInput(board.event.startsAt);
+  const eventMax = toLocalInput(board.event.endsAt);
   const [city, setCity] = useState(task?.city ?? '');
   const [district, setDistrict] = useState(task?.district ?? '');
   const [assignees, setAssignees] = useState<string[]>([]);
   const [publish, setPublish] = useState(false);
   return (
-    <FormModal title={task ? 'Изменить задачу' : 'Новая задача'} submitLabel="Сохранить" onClose={onClose} disabled={!title.trim()}
+    <FormModal title={task ? 'Изменить задачу' : 'Новая задача'} submitLabel="Сохранить" onClose={onClose} disabled={!title.trim() || dateError !== null}
       onSubmit={() => onSave({
         title: title.trim(), description: description.trim() || null, direction: direction.trim() || null,
-        teamId: teamId || null, responsibleId: responsibleId || null, dueAt: fromLocalInput(dueAt),
+        teamId: teamId || null, responsibleId: responsibleId || null, startsAt: fromLocalInput(startsAt), dueAt: fromLocalInput(dueAt),
         city: city.trim() || null, district: district.trim() || null,
         ...(task ? {} : { assigneeIds: assignees, status: publish ? 'Published' : 'Draft' }),
       })}>
@@ -152,8 +156,14 @@ export function TaskForm({ board, task, onClose, onSave }: {
             {board.teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
         </Field>
-        <Field label="Срок выполнения"><input type="datetime-local" className={control} value={dueAt} onChange={e => setDueAt(e.target.value)} /></Field>
       </div>
+      <div className="grid sm:grid-cols-2 gap-4">
+        <Field label="Начало"><input type="datetime-local" className={control} value={startsAt} min={eventMin} max={eventMax} onChange={e => setStartsAt(e.target.value)} /></Field>
+        <Field label="Окончание (срок)"><input type="datetime-local" className={control} value={dueAt} min={eventMin} max={eventMax} onChange={e => setDueAt(e.target.value)} /></Field>
+      </div>
+      {dateError
+        ? <p role="alert" className="text-sm text-danger-700">{dateError}</p>
+        : <p className="meta">Необязательно. Время по Тирасполю, в пределах мероприятия: {formatDateTime(board.event.startsAt)} – {formatDateTime(board.event.endsAt)}.</p>}
       <PersonSelect label="Ответственный" value={responsibleId} onChange={setResponsibleId} people={board.people} />
       {!task && <ParticipantChecklist label="Исполнители" participants={board.participants} selected={assignees} onChange={setAssignees} />}
       {!task && (

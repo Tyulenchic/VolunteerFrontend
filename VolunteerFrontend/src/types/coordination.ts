@@ -29,7 +29,7 @@ export interface Task {
   id: string; title: string; description: string | null; direction: string | null;
   city?: string | null; district?: string | null;
   teamId: string | null; teamName: string | null; responsibleId: string | null; responsibleName: string | null;
-  dueAt: string | null; status: TaskStatus; overdue: boolean;
+  startsAt?: string | null; dueAt: string | null; status: TaskStatus; overdue: boolean;
   taskStatus: TaskLifecycle; volunteersNeeded: number | null; freeSeats: number | null; overLimit: boolean;
   assignments: (Assignment & { userId: string; userName: string })[];
 }
@@ -57,7 +57,7 @@ export interface Board {
 export interface BringItem { id?: string; name: string; quantity: string | null; }
 
 export interface MyTask extends Assignment {
-  taskId: string; title: string; description: string | null; direction: string | null; dueAt: string | null; overdue: boolean;
+  taskId: string; title: string; description: string | null; direction: string | null; startsAt?: string | null; dueAt: string | null; overdue: boolean;
   teamName: string | null; responsibleName: string | null; eventId: string; eventTitle: string; eventStartsAt: string; open: boolean;
   taskStatus?: TaskLifecycle; removed?: boolean; city?: string | null; district?: string | null;
 }

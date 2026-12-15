@@ -82,3 +82,16 @@ export const formatDate = (iso: string) => new Date(iso).toLocaleDateString('ru-
 /** ISO с сервера → значение поля datetime-local по времени Тирасполя, и обратно. */
 export const toLocalInput = (iso: string | null): string => toDatetimeLocal(iso);
 export const fromLocalInput = (value: string): string | null => fromDatetimeLocal(value);
+
+/**
+ * Начало и окончание задачи: каждое необязательно, начало не позже окончания, оба — в пределах мероприятия
+ * (то же правило проверяет сервер). Null — ошибок нет.
+ */
+export function taskDatesError(event: { startsAt: string; endsAt: string }, startsAt: string | null, dueAt: string | null): string | null {
+  const t = (iso: string) => new Date(iso).getTime();
+  if (startsAt && dueAt && t(startsAt) > t(dueAt)) return 'Начало задачи не может быть позже её окончания.';
+  const range = `с ${formatDateTime(event.startsAt)} до ${formatDateTime(event.endsAt)}`;
+  if (startsAt && (t(startsAt) < t(event.startsAt) || t(startsAt) > t(event.endsAt))) return `Начало задачи должно быть в пределах мероприятия: ${range}.`;
+  if (dueAt && (t(dueAt) < t(event.startsAt) || t(dueAt) > t(event.endsAt))) return `Окончание задачи должно быть в пределах мероприятия: ${range}.`;
+  return null;
+}

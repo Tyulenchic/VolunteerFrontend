@@ -53,6 +53,7 @@ export function MyTasksPage() {
                         {placeOf(t) && <> · {placeOf(t)}</>}
                         {t.teamName && <> · команда «{t.teamName}»</>}
                         {t.responsibleName && <> · ответственный: {t.responsibleName}</>}
+                        {t.startsAt && <> · начало {formatDateTime(t.startsAt)}</>}
                         {t.dueAt && <> · срок {formatDateTime(t.dueAt)}</>}
                       </p>
                     </div>

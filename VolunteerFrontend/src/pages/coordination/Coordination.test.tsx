@@ -108,6 +108,24 @@ describe("CoordinationPage", () => {
     await waitFor(() => expect(invite).toHaveBeenCalledWith("e1", ["u3"]));
   });
 
+  it("does not save a task whose dates fall outside the event", async () => {
+    const create = vi.spyOn(coordinationApi, "createTask").mockResolvedValue();
+    wrap(<CoordinationPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /Новая задача/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Название задачи"), { target: { value: "Убрать после" } });
+    // The event runs 13:00–17:00 Tiraspol time.
+    fireEvent.change(within(dialog).getByLabelText("Окончание (срок)"), { target: { value: "2026-06-02T18:00" } });
+    expect(within(dialog).getByRole("alert").textContent).toMatch(/Окончание задачи должно быть в пределах мероприятия/);
+    expect((within(dialog).getByRole("button", { name: "Сохранить" }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(within(dialog).getByLabelText("Начало"), { target: { value: "2026-06-02T13:30" } });
+    fireEvent.change(within(dialog).getByLabelText("Окончание (срок)"), { target: { value: "2026-06-02T16:00" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Сохранить" }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith("e1", expect.objectContaining({ startsAt: "2026-06-02T10:30:00.000Z", dueAt: "2026-06-02T13:00:00.000Z" })));
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
   it("shows how much of a resource has been received", async () => {
     wrap(<CoordinationPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Ресурсы (1)" }));

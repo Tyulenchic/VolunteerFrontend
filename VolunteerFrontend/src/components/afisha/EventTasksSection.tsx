@@ -29,7 +29,7 @@ export function EventTasksSection({ eventId }: { eventId: string }) {
                   </span>
                 </div>
                 <p className="vol-meta">
-                  {[t.direction, placeOf(t), t.teamName && `команда «${t.teamName}»`, t.dueAt && `срок ${formatDateTime(t.dueAt)}`].filter(Boolean).join(' · ')}
+                  {[t.direction, placeOf(t), t.teamName && `команда «${t.teamName}»`, t.startsAt && `начало ${formatDateTime(t.startsAt)}`, t.dueAt && `срок ${formatDateTime(t.dueAt)}`].filter(Boolean).join(' · ')}
                 </p>
                 {t.description && <p className="vol-text-sm mt-1 whitespace-pre-line">{t.description}</p>}
               </li>
