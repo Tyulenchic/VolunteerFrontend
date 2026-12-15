@@ -28,3 +28,5 @@ Thumbs.db
 /playwright-report/
 /blob-report/
 /e2e/.auth/
+/playwright-report-prod/
+/test-results-prod/
