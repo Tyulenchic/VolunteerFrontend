@@ -1,6 +1,6 @@
 import { fromDatetimeLocal, toDatetimeLocal } from './datetimeLocal';
 import type { Tone } from '../components/ui/StatusBadge';
-import type { AssignmentStatus, HelpCategory, HelpRequestStatus, NeedStatus, TaskStatus } from '../types/coordination';
+import type { AssignmentStatus, HelpCategory, HelpRequestStatus, NeedStatus, TaskLifecycle, TaskStatus } from '../types/coordination';
 
 type Look = { label: string; tone: Tone };
 
@@ -18,6 +18,23 @@ export const TASK_LOOK: Record<TaskStatus, Look> = {
   InProgress: { label: 'В работе', tone: 'brand' },
   Review: { label: 'Ждёт проверки', tone: 'pending' },
   Done: { label: 'Выполнена', tone: 'success' },
+};
+
+export const TASK_LIFECYCLE_LOOK: Record<TaskLifecycle, Look> = {
+  Draft: { label: 'Черновик', tone: 'draft' },
+  Published: { label: 'Опубликована', tone: 'brand' },
+  InProgress: { label: 'В работе', tone: 'pending' },
+  Completed: { label: 'Выполнена', tone: 'success' },
+  Cancelled: { label: 'Отменена', tone: 'neutral' },
+};
+
+/** Куда можно перевести задачу (те же правила проверяет сервер) и как назвать кнопку. */
+export const TASK_MOVES: Record<TaskLifecycle, { to: TaskLifecycle; label: string }[]> = {
+  Draft: [{ to: 'Published', label: 'Опубликовать' }, { to: 'Cancelled', label: 'Отменить' }],
+  Published: [{ to: 'InProgress', label: 'Начать' }, { to: 'Completed', label: 'Выполнена' }, { to: 'Draft', label: 'В черновик' }, { to: 'Cancelled', label: 'Отменить' }],
+  InProgress: [{ to: 'Completed', label: 'Выполнена' }, { to: 'Published', label: 'Не начата' }, { to: 'Cancelled', label: 'Отменить' }],
+  Completed: [{ to: 'InProgress', label: 'Открыть снова' }],
+  Cancelled: [{ to: 'Draft', label: 'Восстановить' }],
 };
 
 export const NEED_LOOK: Record<NeedStatus, Look> = {
@@ -57,18 +74,10 @@ export const DISTRICTS = ['Тирасполь', 'Бендеры', 'Слобод�
 export const placeOf = (x: { city?: string | null; district?: string | null }) =>
   [x.city, x.district].map(v => v?.trim()).filter((v, i, a) => v && a.indexOf(v) === i).join(', ');
 
-export const formatHours = (value: number) => `${value.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} ч`;
-
 export const formatDateTime = (iso: string) =>
   new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
 export const formatDate = (iso: string) => new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-
-/** «2,5» и «2.5» — одно и то же число часов; всё остальное — не число. */
-export function parseHours(text: string): number | null {
-  const value = Number(text.trim().replace(',', '.'));
-  return text.trim() !== '' && Number.isFinite(value) && value > 0 && value <= 200 ? value : null;
-}
 
 /** ISO с сервера → значение поля datetime-local по времени Тирасполя, и обратно. */
 export const toLocalInput = (iso: string | null): string => toDatetimeLocal(iso);

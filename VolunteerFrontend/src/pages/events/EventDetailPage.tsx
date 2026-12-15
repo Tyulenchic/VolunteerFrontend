@@ -19,6 +19,7 @@ import { CancelParticipationDialog } from '../../components/CancelParticipationD
 import { mapApiError, isNotFoundError } from '../../utils/apiError';
 import { PublicError } from '../../components/PublicStates';
 import { loginState } from '../../utils/redirect';
+import { EventTasksSection } from '../../components/afisha/EventTasksSection';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -256,6 +257,7 @@ export function EventDetailPage() {
                       <p key={i}>{line}</p>
                   ))}
                 </div>
+                <div className="mt-8"><EventTasksSection eventId={event.id} /></div>
               </section>
 
               {/* Facts + action: compact, sticky only when there is room */}

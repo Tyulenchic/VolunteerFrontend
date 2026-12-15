@@ -132,13 +132,14 @@ export function TaskForm({ board, task, onClose, onSave }: {
   const [city, setCity] = useState(task?.city ?? '');
   const [district, setDistrict] = useState(task?.district ?? '');
   const [assignees, setAssignees] = useState<string[]>([]);
+  const [publish, setPublish] = useState(false);
   return (
     <FormModal title={task ? 'Изменить задачу' : 'Новая задача'} submitLabel="Сохранить" onClose={onClose} disabled={!title.trim()}
       onSubmit={() => onSave({
         title: title.trim(), description: description.trim() || null, direction: direction.trim() || null,
         teamId: teamId || null, responsibleId: responsibleId || null, dueAt: fromLocalInput(dueAt),
         city: city.trim() || null, district: district.trim() || null,
-        ...(task ? {} : { assigneeIds: assignees }),
+        ...(task ? {} : { assigneeIds: assignees, status: publish ? 'Published' : 'Draft' }),
       })}>
       <Field label="Название задачи"><input className={control} value={title} onChange={e => setTitle(e.target.value)} maxLength={200} required /></Field>
       <Field label="Что нужно сделать"><textarea className={control} rows={3} value={description} onChange={e => setDescription(e.target.value)} maxLength={2000} /></Field>
@@ -155,6 +156,12 @@ export function TaskForm({ board, task, onClose, onSave }: {
       </div>
       <PersonSelect label="Ответственный" value={responsibleId} onChange={setResponsibleId} people={board.people} />
       {!task && <ParticipantChecklist label="Исполнители" participants={board.participants} selected={assignees} onChange={setAssignees} />}
+      {!task && (
+        <label className="flex items-start gap-2 text-sm text-ink-700">
+          <input type="checkbox" className="mt-0.5" checked={publish} onChange={e => setPublish(e.target.checked)} />
+          <span>Опубликовать сразу<span className="block meta">Иначе задача сохранится черновиком: её увидят только организаторы и администраторы, исполнители узнают о ней после публикации.</span></span>
+        </label>
+      )}
     </FormModal>
   );
 }

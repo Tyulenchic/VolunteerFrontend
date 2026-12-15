@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { myCoordinationApi } from "../../api/coordination";
 import { NotificationProvider } from "../../context/NotificationContext";
 import type { MyWork } from "../../types/coordination";
 import { notificationTarget } from "../../utils/notifications";
-import { parseHours } from "../../utils/coordination";
 import { MyTasksPage } from "../my/MyTasksPage";
 import { HelpPage } from "./HelpPage";
 
@@ -79,37 +78,26 @@ const work: MyWork = {
   confirmedHours: 4, pendingHours: 0, teams: [{ id: "tm", name: "Склад", direction: null, eventId: "e1", eventTitle: "Сбор вещей", isLeader: true, leaderName: "Аннина Анна", members: ["Аннина Анна"] }],
   tasks: [{
     id: "a1", taskId: "t1", title: "Разобрать вещи", description: null, direction: null, dueAt: null, overdue: false, teamName: null, responsibleName: null,
-    eventId: "e1", eventTitle: "Сбор вещей", eventStartsAt: "2026-06-02T10:00:00Z", open: true, status: "Assigned", reportedHours: null, confirmedHours: null,
+    eventId: "e1", eventTitle: "Сбор вещей", eventStartsAt: "2026-06-02T10:00:00Z", open: true, status: "Assigned", taskStatus: "Published", reportedHours: null, confirmedHours: null,
     report: null, reviewComment: null, submittedAt: null, reviewedAt: null,
   }],
 };
 
 describe("MyTasksPage", () => {
-  it("shows hours and teams, and sends a report with the time spent", async () => {
-    vi.spyOn(myCoordinationApi, "work").mockResolvedValue(work);
-    const submit = vi.spyOn(myCoordinationApi, "submit").mockResolvedValue();
+  it("shows the volunteer's published tasks and teams, without hours or reports", async () => {
+    vi.spyOn(myCoordinationApi, "work").mockResolvedValue({ ...work, tasks: [...work.tasks, { ...work.tasks[0], id: "a2", title: "Старая задача", removed: true }] });
     wrap(<MyTasksPage />);
 
-    expect(await screen.findByText("4 ч")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Разобрать вещи" })).toBeTruthy();
+    expect(screen.getByText("Опубликована")).toBeTruthy();
+    expect(screen.queryByText("Старая задача")).toBeNull();
     expect(screen.getByText("Вы — ответственный за команду.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Отчитаться" }));
-    const dialog = await screen.findByRole("dialog");
-    const send = within(dialog).getByRole("button", { name: "Отправить" }) as HTMLButtonElement;
-    expect(send.disabled).toBe(true);
-    fireEvent.change(within(dialog).getByLabelText("Отработано часов"), { target: { value: "2,5" } });
-    fireEvent.click(send);
-
-    await waitFor(() => expect(submit).toHaveBeenCalledWith("a1", 2.5, ""));
+    expect(screen.queryByRole("button", { name: "Отчитаться" })).toBeNull();
+    expect(screen.queryByText(/ч$/)).toBeNull();
   });
 });
 
 describe("coordination helpers", () => {
-  it("reads hours with a comma or a dot and refuses the rest", () => {
-    expect(parseHours("2,5")).toBe(2.5);
-    expect(parseHours(" 3 ")).toBe(3);
-    for (const bad of ["", "0", "-1", "201", "два", "1,2,3"]) expect(parseHours(bad), bad).toBeNull();
-  });
-
   it("leads a notification to the page of the person's role", () => {
     const n = (type: string, data: object) => ({ type, data: JSON.stringify(data) });
     const volunteer = { isAdmin: false, isOrganizer: false };

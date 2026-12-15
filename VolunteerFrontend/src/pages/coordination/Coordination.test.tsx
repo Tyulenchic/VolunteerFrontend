@@ -27,8 +27,9 @@ const board: Board = {
   teams: [],
   tasks: [{
     id: "t1", title: "Собрать мусор", description: null, direction: "Экология", teamId: null, teamName: null, responsibleId: null, responsibleName: null,
-    dueAt: null, status: "Review", overdue: false,
-    assignments: [{ id: "a1", userId: "u1", userName: "Аннина Анна", status: "Submitted", reportedHours: 2.5, confirmedHours: null, report: "12 мешков", reviewComment: null, submittedAt: null, reviewedAt: null }],
+    dueAt: null, status: "Assigned", overdue: false, city: "Тирасполь", district: "Слободзейский район",
+    taskStatus: "Published", volunteersNeeded: null, freeSeats: null, overLimit: false,
+    assignments: [{ id: "a1", userId: "u1", userName: "Аннина Анна", status: "Assigned", reportedHours: null, confirmedHours: null, report: null, reviewComment: null, submittedAt: null, reviewedAt: null }],
   }],
   needs: [{ id: "n1", name: "Мешки", unit: "шт", quantityNeeded: 100, quantityReceived: 40, status: "Partial", note: null, responsibleId: null, responsibleName: null }],
 };
@@ -47,31 +48,23 @@ describe("CoordinationPage", () => {
     vi.spyOn(coordinationApi, "board").mockResolvedValue(board);
   });
 
-  it("shows tasks of the first event with the volunteer's report", async () => {
+  it("shows the task with its status, place and assignees, without hours", async () => {
     wrap(<CoordinationPage />);
     expect(await screen.findByRole("heading", { name: "Собрать мусор" })).toBeTruthy();
-    expect(screen.getByText("Отчёт: 12 мешков")).toBeTruthy();
-    expect(screen.getByText("заявлено 2,5 ч")).toBeTruthy();
+    expect(screen.getByText("Опубликована")).toBeTruthy();
+    expect(screen.getByText(/Тирасполь, Слободзейский район/)).toBeTruthy();
+    expect(within(screen.getByRole("list", { name: "Исполнители задачи Собрать мусор" })).getByText("Аннина Анна")).toBeTruthy();
+    expect(screen.queryByText(/часов|часы|засчитан|Принять часы/)).toBeNull();
     expect(coordinationApi.board).toHaveBeenCalledWith("e1");
   });
 
-  it("accepts the reported hours, which the coordinator may correct", async () => {
-    const accept = vi.spyOn(coordinationApi, "accept").mockResolvedValue();
+  it("moves the task by its status buttons", async () => {
+    const move = vi.spyOn(coordinationApi, "taskStatus").mockResolvedValue();
     wrap(<CoordinationPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Принять часы" }));
-
-    const dialog = await screen.findByRole("dialog");
-    const hours = within(dialog).getByLabelText(/Отработано часов/) as HTMLInputElement;
-    expect(hours.value).toBe("2.5");
-    fireEvent.change(hours, { target: { value: "300" } });
-    expect((within(dialog).getByRole("button", { name: "Засчитать" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(hours, { target: { value: "1,5" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Засчитать" }));
-
-    await waitFor(() => expect(accept).toHaveBeenCalledWith("a1", 1.5, ""));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    // список мероприятий перечитан: счётчик «на проверке» не остаётся старым
-    await waitFor(() => expect(coordinationApi.events).toHaveBeenCalledTimes(2));
+    const group = await screen.findByRole("group", { name: "Статус задачи: Собрать мусор" });
+    expect(within(group).getAllByRole("button").map(b => b.textContent)).toEqual(["Начать", "Выполнена", "В черновик", "Отменить"]);
+    fireEvent.click(within(group).getByRole("button", { name: "Выполнена" }));
+    await waitFor(() => expect(move).toHaveBeenCalledWith("t1", "Completed"));
   });
 
   it("creates a task with the chosen assignees", async () => {
@@ -84,7 +77,7 @@ describe("CoordinationPage", () => {
     fireEvent.click(within(dialog).getByLabelText("Борисов Борис"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Сохранить" }));
 
-    await waitFor(() => expect(create).toHaveBeenCalledWith("e1", expect.objectContaining({ title: "Раздать воду", assigneeIds: ["u2"], dueAt: null, teamId: null })));
+    await waitFor(() => expect(create).toHaveBeenCalledWith("e1", expect.objectContaining({ title: "Раздать воду", assigneeIds: ["u2"], dueAt: null, teamId: null, status: "Draft" })));
   });
 
   it("shows how much of a resource has been received", async () => {

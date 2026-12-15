@@ -75,7 +75,6 @@ export function SiteOverview({ site }: { site: SystemStatusDto['site'] }) {
     ['Мероприятия', site.publishedEvents, `опубликовано; черновиков ${site.draftEvents}, завершено ${site.completedEvents}`],
     ['Заявки на участие', site.pendingApplications, 'ждут решения'],
     ['Заявки на помощь', site.newHelpRequests, `новых; в работе ${site.helpRequestsInWork}`],
-    ['Отчёты по задачам', site.tasksToReview, `ждут проверки; принято ${site.confirmedHours} ч`],
     ['Организации', site.organizations, 'действующих'],
   ];
   return (

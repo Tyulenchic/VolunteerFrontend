@@ -4,7 +4,6 @@ import { coordinationApi } from '../../api/coordination';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
-import { Field } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { EmptyState, ErrorState } from '../../components/ui/PageStates';
 import { Segmented } from '../../components/ui/Segmented';
@@ -12,19 +11,17 @@ import { ListSkeleton } from '../../components/ui/Skeleton';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useNotification } from '../../context/NotificationContext';
 import { useLatestRequest } from '../../hooks/useListHelpers';
-import type { Board, CoordinationEvent, Need, Task, Team } from '../../types/coordination';
+import type { Board, BringItem, CoordinationEvent, Need, Task, TaskLifecycle, Team } from '../../types/coordination';
 import { adminErrorMessage } from '../../utils/adminErrors';
-import { ASSIGNMENT_LOOK, NEED_LOOK, TASK_LOOK, formatDateTime, formatHours, parseHours, placeOf } from '../../utils/coordination';
+import { NEED_LOOK, TASK_LIFECYCLE_LOOK, TASK_MOVES, formatDateTime, placeOf } from '../../utils/coordination';
 import { EventPicker, PICKER_PAGE, type PickedEvent } from './EventPicker';
-import { FormModal, NeedForm, TaskForm, TeamForm } from './forms';
+import { NeedForm, TaskForm, TeamForm } from './forms';
 
-type Tab = 'tasks' | 'teams' | 'needs' | 'people';
+type Tab = 'tasks' | 'teams' | 'needs' | 'bring' | 'people';
 type Dialog =
   | { kind: 'team'; team: Team | null }
   | { kind: 'task'; task: Task | null }
-  | { kind: 'need'; need: Need | null }
-  | { kind: 'accept'; id: string; who: string; hours: number | null }
-  | { kind: 'return'; id: string; who: string };
+  | { kind: 'need'; need: Need | null };
 
 /**
  * Что открыть, если мероприятие не выбрано в адресе: ближайшее опубликованное, которое ещё не закончилось;
@@ -63,7 +60,7 @@ export function CoordinationPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Задачи и команды" description="Распределите волонтёров по задачам и направлениям, назначьте ответственных и примите отработанные часы." />
+      <PageHeader title="Задачи и команды" description="Распределите волонтёров по командам и задачам, назначьте ответственных и ведите задачу от черновика до выполнения." />
       {eventsError ? <ErrorState message={eventsError} onRetry={loadEvents} />
         : !events ? <ListSkeleton />
         : events.length === 0 && !eventId ? <EmptyState icon="fa-calendar-days" title="Мероприятий пока нет" hint="Создайте мероприятие — после этого здесь можно будет собирать команды и раздавать задачи." />
@@ -139,6 +136,7 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
           { value: 'tasks', label: `Задачи (${board.tasks.length})` },
           { value: 'teams', label: `Команды (${board.teams.length})` },
           { value: 'needs', label: `Ресурсы (${board.needs.length})` },
+          { value: 'bring', label: `Взять с собой (${board.bringItems?.length ?? 0})` },
           { value: 'people', label: `Участники (${board.participants.length})` },
         ]} />
         {editable && tab === 'tasks' && <Button size="sm" onClick={() => setDialog({ kind: 'task', task: null })}><i className="fas fa-plus" aria-hidden /> Новая задача</Button>}
@@ -155,8 +153,7 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
             onAssign={userId => run(() => coordinationApi.assign(task.id, { userIds: [userId] }), 'Исполнитель назначен')}
             onAssignTeam={() => run(() => coordinationApi.assign(task.id, { wholeTeam: true }), 'Команда назначена на задачу')}
             onUnassign={(id, who) => remove(`Снять ${who} с задачи?`, () => coordinationApi.unassign(id), 'Исполнитель снят')}
-            onAccept={(id, who, hours) => setDialog({ kind: 'accept', id, who, hours })}
-            onReturn={(id, who) => setDialog({ kind: 'return', id, who })} />
+            onStatus={to => run(() => coordinationApi.taskStatus(task.id, to), `Задача: ${TASK_LIFECYCLE_LOOK[to].label.toLowerCase()}`)} />
         )))}
 
       {tab === 'teams' && (board.teams.length === 0
@@ -225,6 +222,11 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
           </Card>
         ))}
 
+      {tab === 'bring' && (
+        <BringListEditor key={JSON.stringify(board.bringItems ?? [])} items={board.bringItems ?? []} editable={editable}
+          onSave={items => run(() => coordinationApi.saveBringItems(eventId, items), 'Список сохранён')} />
+      )}
+
       {tab === 'people' && (board.participants.length === 0
         ? <EmptyState icon="fa-users" title="Одобренных участников нет" hint="Участники появятся после одобрения заявок на мероприятие." />
         : (
@@ -233,7 +235,7 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
               {board.participants.map(p => (
                 <li key={p.userId} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
                   <Link to={`/users/${p.userId}`} className="font-medium text-ink-900 hover:underline no-underline">{p.name}</Link>
-                  <span className="meta">{p.status === 'AttendanceConfirmed' ? 'присутствие подтверждено' : 'заявка одобрена'} · принято {formatHours(p.hours)}</span>
+                  <span className="meta">{p.status === 'AttendanceConfirmed' ? 'присутствие подтверждено' : 'заявка одобрена'}</span>
                 </li>
               ))}
             </ul>
@@ -246,28 +248,32 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
         onSave={input => run(() => dialog.task ? coordinationApi.updateTask(dialog.task.id, input) : coordinationApi.createTask(eventId, input), 'Задача сохранена')} />}
       {dialog?.kind === 'need' && <NeedForm board={board} need={dialog.need} onClose={() => setDialog(null)}
         onSave={input => run(() => dialog.need ? coordinationApi.updateNeed(dialog.need.id, input) : coordinationApi.createNeed(eventId, input), 'Потребность сохранена')} />}
-      {dialog?.kind === 'accept' && <AcceptForm who={dialog.who} reported={dialog.hours} onClose={() => setDialog(null)}
-        onSave={(hours, comment) => run(() => coordinationApi.accept(dialog.id, hours, comment), 'Часы засчитаны')} />}
-      {dialog?.kind === 'return' && <ReturnForm who={dialog.who} onClose={() => setDialog(null)}
-        onSave={comment => run(() => coordinationApi.sendBack(dialog.id, comment), 'Отчёт возвращён на доработку')} />}
     </div>
   );
 }
 
-function TaskCard({ task, board, editable, onEdit, onDelete, onAssign, onAssignTeam, onUnassign, onAccept, onReturn }: {
+function TaskCard({ task, board, editable, onEdit, onDelete, onAssign, onAssignTeam, onUnassign, onStatus }: {
   task: Task; board: Board; editable: boolean;
   onEdit: () => void; onDelete: () => void; onAssign: (userId: string) => void; onAssignTeam: () => void;
-  onUnassign: (id: string, who: string) => void; onAccept: (id: string, who: string, hours: number | null) => void; onReturn: (id: string, who: string) => void;
+  onUnassign: (id: string, who: string) => void; onStatus: (to: TaskLifecycle) => void;
 }) {
   const free = board.participants.filter(p => !task.assignments.some(a => a.userId === p.userId));
+  const look = TASK_LIFECYCLE_LOOK[task.taskStatus] ?? TASK_LIFECYCLE_LOOK.Draft;
+  const closed = task.taskStatus === 'Completed' || task.taskStatus === 'Cancelled';
+  const full = task.freeSeats === 0;
   return (
     <Card className="p-5 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="card-title">{task.title}</h2>
-            <StatusBadge tone={TASK_LOOK[task.status].tone}>{TASK_LOOK[task.status].label}</StatusBadge>
+            <StatusBadge tone={look.tone}>{look.label}</StatusBadge>
             {task.overdue && <StatusBadge tone="error">Просрочена</StatusBadge>}
+            {task.volunteersNeeded !== null && (
+              <StatusBadge tone={task.overLimit ? 'warning' : full ? 'success' : 'neutral'}>
+                {task.assignments.length} из {task.volunteersNeeded}
+              </StatusBadge>
+            )}
           </div>
           <p className="meta">
             {task.direction ?? 'Без направления'}
@@ -276,6 +282,7 @@ function TaskCard({ task, board, editable, onEdit, onDelete, onAssign, onAssignT
             {' · '}ответственный: {task.responsibleName ?? 'не назначен'}
             {task.dueAt && <> · срок {formatDateTime(task.dueAt)}</>}
           </p>
+          {task.taskStatus === 'Draft' && <p className="meta mt-0.5"><i className="far fa-eye-slash mr-1" aria-hidden />Черновик видят только организаторы и администраторы. Исполнители узнают о задаче, когда вы её опубликуете.</p>}
           {task.description && <p className="text-sm text-ink-500 mt-1 whitespace-pre-line">{task.description}</p>}
         </div>
         {editable && (
@@ -286,67 +293,74 @@ function TaskCard({ task, board, editable, onEdit, onDelete, onAssign, onAssignT
         )}
       </div>
 
+      {editable && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label={`Статус задачи: ${task.title}`}>
+          {TASK_MOVES[task.taskStatus]?.map(m => (
+            <Button key={m.to} size="sm" variant={m.to === 'Published' || m.to === 'Completed' ? 'success' : m.to === 'Cancelled' ? 'ghost' : 'secondary'}
+              onClick={() => onStatus(m.to)}>{m.label}</Button>
+          ))}
+        </div>
+      )}
+
       {task.assignments.length > 0 && (
-        <ul className="divide-y divide-line rounded-lg border border-line">
+        <ul className="flex flex-wrap gap-2" aria-label={`Исполнители задачи ${task.title}`}>
           {task.assignments.map(a => (
-            <li key={a.id} className="flex flex-wrap items-start gap-3 px-3 py-2.5">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium text-ink-900">{a.userName}</span>
-                  <StatusBadge tone={ASSIGNMENT_LOOK[a.status].tone}>{ASSIGNMENT_LOOK[a.status].label}</StatusBadge>
-                  {a.status === 'Accepted' && a.confirmedHours !== null && <span className="meta">засчитано {formatHours(a.confirmedHours)}</span>}
-                  {a.status === 'Submitted' && a.reportedHours !== null && <span className="meta">заявлено {formatHours(a.reportedHours)}</span>}
-                </div>
-                {a.report && <p className="text-xs text-ink-500 mt-0.5">Отчёт: {a.report}</p>}
-                {a.reviewComment && <p className="text-xs text-ink-400 mt-0.5">Комментарий: {a.reviewComment}</p>}
-              </div>
-              {editable && (
-                <div className="flex flex-wrap gap-2">
-                  {a.status !== 'Accepted' && <Button size="sm" variant="success" onClick={() => onAccept(a.id, a.userName, a.reportedHours)}>Принять часы</Button>}
-                  {(a.status === 'Submitted' || a.status === 'Accepted') && <Button size="sm" variant="secondary" onClick={() => onReturn(a.id, a.userName)}>На доработку</Button>}
-                  {a.status !== 'Accepted' && <Button size="sm" variant="ghost" onClick={() => onUnassign(a.id, a.userName)}>Снять</Button>}
-                </div>
-              )}
+            <li key={a.id} className="inline-flex items-center gap-2 rounded-full border border-line px-3 py-1 text-sm text-ink-700">
+              {a.userName}
+              {editable && <button type="button" aria-label={`Снять с задачи: ${a.userName}`} onClick={() => onUnassign(a.id, a.userName)}><i className="fas fa-xmark" aria-hidden /></button>}
             </li>
           ))}
         </ul>
       )}
 
-      {editable && (
+      {editable && !closed && (
         <div className="flex flex-wrap gap-2">
-          {free.length > 0 && (
+          {free.length > 0 && !full && (
             <select aria-label={`Назначить исполнителя: ${task.title}`} className="px-3 py-2 text-sm" value="" onChange={e => { if (e.target.value) onAssign(e.target.value); }}>
               <option value="">Назначить исполнителя…</option>
               {free.map(p => <option key={p.userId} value={p.userId}>{p.name}</option>)}
             </select>
           )}
-          {task.teamId && <Button size="sm" variant="secondary" onClick={onAssignTeam}>Назначить всю команду</Button>}
+          {board.participants.length === 0 && <p className="meta">Исполнителей можно будет назначить, когда появятся одобренные участники мероприятия.</p>}
+          {task.teamId && !full && <Button size="sm" variant="secondary" onClick={onAssignTeam}>Назначить всю команду</Button>}
         </div>
       )}
     </Card>
   );
 }
 
-function AcceptForm({ who, reported, onClose, onSave }: { who: string; reported: number | null; onClose: () => void; onSave: (hours: number, comment: string) => Promise<void> }) {
-  const [hours, setHours] = useState(reported === null ? '' : String(reported));
-  const [comment, setComment] = useState('');
-  const value = parseHours(hours);
-  return (
-    <FormModal title="Принять работу" submitLabel="Засчитать" onClose={onClose} disabled={value === null}
-      onSubmit={async () => { if (value !== null) await onSave(value, comment); }}>
-      <p className="text-sm text-ink-500">{who}</p>
-      <Field label="Отработано часов" hint="От 0,1 до 200. Например: 2,5"><input inputMode="decimal" className="w-full px-3 py-2 text-sm" value={hours} onChange={e => setHours(e.target.value)} /></Field>
-      <Field label="Комментарий (необязательно)"><textarea className="w-full px-3 py-2 text-sm" rows={2} maxLength={1000} value={comment} onChange={e => setComment(e.target.value)} /></Field>
-    </FormModal>
-  );
-}
+const MAX_BRING = 50;
 
-function ReturnForm({ who, onClose, onSave }: { who: string; onClose: () => void; onSave: (comment: string) => Promise<void> }) {
-  const [comment, setComment] = useState('');
+/** «Что взять с собой»: список целиком сохраняется одной кнопкой и сразу виден на странице мероприятия. */
+function BringListEditor({ items, editable, onSave }: { items: BringItem[]; editable: boolean; onSave: (items: { name: string; quantity: string | null }[]) => Promise<void> }) {
+  const [rows, setRows] = useState(() => items.map(i => ({ name: i.name, quantity: i.quantity ?? '' })));
+  const [busy, setBusy] = useState(false);
+  const set = (i: number, patch: Partial<{ name: string; quantity: string }>) => setRows(r => r.map((row, k) => (k === i ? { ...row, ...patch } : row)));
+  const clean = rows.filter(r => r.name.trim() !== '').map(r => ({ name: r.name.trim(), quantity: r.quantity.trim() || null }));
+  const changed = JSON.stringify(clean) !== JSON.stringify(items.map(i => ({ name: i.name, quantity: i.quantity })));
   return (
-    <FormModal title="Вернуть на доработку" submitLabel="Вернуть" onClose={onClose} disabled={!comment.trim()} onSubmit={() => onSave(comment)}>
-      <p className="text-sm text-ink-500">{who}</p>
-      <Field label="Что нужно доработать"><textarea className="w-full px-3 py-2 text-sm" rows={3} maxLength={1000} value={comment} onChange={e => setComment(e.target.value)} /></Field>
-    </FormModal>
+    <Card className="p-5 space-y-3">
+      <p className="meta">Список виден всем на странице мероприятия под описанием. Например: перчатки, вода, удобная обувь.</p>
+      {rows.length === 0 && <p className="meta">Список пуст.</p>}
+      <ul className="space-y-2">
+        {rows.map((r, i) => (
+          <li key={i} className="flex flex-wrap gap-2">
+            <input aria-label={`Что взять, строка ${i + 1}`} className="min-w-0 flex-1 px-3 py-2 text-sm" value={r.name} maxLength={150} disabled={!editable}
+              onChange={e => set(i, { name: e.target.value })} placeholder="Что взять" />
+            <input aria-label={`Сколько, строка ${i + 1}`} className="w-36 px-3 py-2 text-sm" value={r.quantity} maxLength={50} disabled={!editable}
+              onChange={e => set(i, { quantity: e.target.value })} placeholder="Сколько (необязательно)" />
+            {editable && <Button size="sm" variant="ghost" aria-label={`Убрать строку ${i + 1}`} onClick={() => setRows(rs => rs.filter((_, k) => k !== i))}><i className="fas fa-xmark" aria-hidden /></Button>}
+          </li>
+        ))}
+      </ul>
+      {editable && (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" disabled={rows.length >= MAX_BRING} onClick={() => setRows(rs => [...rs, { name: '', quantity: '' }])}>
+            <i className="fas fa-plus" aria-hidden /> Добавить строку
+          </Button>
+          <Button size="sm" loading={busy} disabled={!changed} onClick={async () => { setBusy(true); try { await onSave(clean); } finally { setBusy(false); } }}>Сохранить список</Button>
+        </div>
+      )}
+    </Card>
   );
 }

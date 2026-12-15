@@ -16,7 +16,7 @@ import { useHiddenColumns, type ColumnDef } from '../../hooks/useHiddenColumns';
 import { useDebounced, useLatestRequest, usePaging } from '../../hooks/useListHelpers';
 import type { Volunteer, VolunteerDetail } from '../../types/coordination';
 import { adminErrorMessage } from '../../utils/adminErrors';
-import { ASSIGNMENT_LOOK, formatDate, formatHours } from '../../utils/coordination';
+import { formatDate } from '../../utils/coordination';
 import { ExportButtons } from './ExportButtons';
 import { useCoordinatorOrganizations } from './useCoordinatorOrganizations';
 
@@ -29,10 +29,9 @@ const COLUMNS: ColumnDef[] = [
   { key: 'applications', label: 'Заявок' },
   { key: 'attended', label: 'Участий' },
   { key: 'tasks', label: 'Задач' },
-  { key: 'hours', label: 'Часов' },
 ];
 
-/** База волонтёров координатора: контакты, организации, участие и отработанные часы. */
+/** База волонтёров координатора: контакты, организации, участие и задачи. */
 export function VolunteerBasePage() {
   const { notify } = useNotification();
   const begin = useLatestRequest();
@@ -116,7 +115,6 @@ export function VolunteerBasePage() {
                     {shown('applications') && <td className="px-4 py-3">{v.applications}</td>}
                     {shown('attended') && <td className="px-4 py-3">{v.attended}</td>}
                     {shown('tasks') && <td className="px-4 py-3">{v.tasksDone}</td>}
-                    {shown('hours') && <td className="px-4 py-3 whitespace-nowrap">{formatHours(v.hours)}</td>}
                     <td className="px-4 py-3 w-px text-right whitespace-nowrap"><Button size="sm" variant="secondary" onClick={() => setOpened(v)}>История</Button></td>
                   </tr>
                 ))}
@@ -148,7 +146,7 @@ function History({ volunteer, onClose }: { volunteer: Volunteer; onClose: () => 
                 {detail.history.map(h => (
                   <li key={h.eventId} className="flex flex-wrap justify-between gap-2 py-2">
                     <span className="text-ink-900">{h.title}</span>
-                    <span className="meta">{formatDate(h.startsAt)} · {PARTICIPATION[h.status] ?? h.status} · {formatHours(h.hours)}</span>
+                    <span className="meta">{formatDate(h.startsAt)} · {PARTICIPATION[h.status] ?? h.status}</span>
                   </li>
                 ))}
               </ul>
@@ -161,7 +159,7 @@ function History({ volunteer, onClose }: { volunteer: Volunteer; onClose: () => 
                 {detail.tasks.map((t, i) => (
                   <li key={i} className="flex flex-wrap justify-between gap-2 py-2">
                     <span className="text-ink-900">{t.title} <span className="meta">«{t.eventTitle}»</span></span>
-                    <span className="meta">{ASSIGNMENT_LOOK[t.status].label}{t.hours !== null && ` · ${formatHours(t.hours)}`}</span>
+                    {t.direction && <span className="meta">{t.direction}</span>}
                   </li>
                 ))}
               </ul>

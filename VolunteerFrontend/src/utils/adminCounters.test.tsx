@@ -66,7 +66,7 @@ describe("navBadges", () => {
   it("shows new help requests, task work to check and unread messages", () => {
     const c = { helpRequests: { new: 1 }, coordination: { reviews: 5 }, feedback: { unread: 3 } };
     expect(navBadges("/admin/help-requests", c)).toEqual([{ count: 1, tone: "action", label: "1 новая заявка на помощь ждёт решения" }]);
-    expect(navBadges("/admin/coordination", c)).toEqual([{ count: 5, tone: "action", label: "5 задач сданы и ждут проверки" }]);
+    expect(navBadges("/admin/coordination", c)).toEqual([]); // часы и отчёты по задачам убраны: проверять нечего
     expect(navBadges("/admin/feedback", c)).toEqual([{ count: 3, tone: "action", label: "Непрочитанных обращений: 3" }]);
     expect(navBadges("/admin/help-requests", counters)).toEqual([]);
   });

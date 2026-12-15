@@ -66,9 +66,6 @@ export function navBadges(to: string, c: AdminNavCounters): NavBadge[] {
     case '/admin/help-requests':
       add(c.helpRequests?.new, 'action', `${c.helpRequests?.new} ${plural(c.helpRequests?.new ?? 0, 'новая заявка на помощь ждёт', 'новые заявки на помощь ждут', 'новых заявок на помощь ждут')} решения`);
       break;
-    case '/admin/coordination':
-      add(c.coordination?.reviews, 'action', `${c.coordination?.reviews} ${plural(c.coordination?.reviews ?? 0, 'задача сдана', 'задачи сданы', 'задач сданы')} и ${plural(c.coordination?.reviews ?? 0, 'ждёт', 'ждут', 'ждут')} проверки`);
-      break;
     case '/admin/participations':
       add(c.participations?.pending, 'action', `${c.participations?.pending} ${plural(c.participations?.pending ?? 0, 'заявка ждёт', 'заявки ждут', 'заявок ждут')} решения`);
       break;

@@ -187,7 +187,7 @@ export function AdminAnalyticsPage() {
             <TopList title="Популярные мероприятия" empty="Данных пока нет"
               items={analytics.topEvents.map(e => ({ id: e.id, name: e.title, meta: `${e.participantsCount} участников` }))} />
             <TopList title="Активные волонтёры" empty="Данных пока нет"
-              items={analytics.topVolunteers.map(v => ({ id: v.id, name: v.name, meta: `${v.eventsAttended} мероприятий · ${v.hoursVolunteered} ч` }))} />
+              items={analytics.topVolunteers.map(v => ({ id: v.id, name: v.name, meta: `${v.eventsAttended} мероприятий` }))} />
             <TopList title="Активные организаторы" empty="Данных пока нет"
               items={analytics.topOrganizers.map(o => ({ id: o.id, name: o.name, meta: `${o.eventsCreated} мероприятий · ${o.totalParticipants} участников` }))} />
           </div>

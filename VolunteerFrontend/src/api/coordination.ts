@@ -2,7 +2,7 @@ import { apiClient } from './client';
 import { downloadFile } from '../utils/downloadFile';
 import type {
   Board, CoordinationEvent, HelpRequest, HelpRequestForm, HelpRequestStatus, HelpRequestStatusCounts, MyWork, ReportData, Volunteer,
-  VolunteerDetail,
+  TaskLifecycle, VolunteerDetail,
 } from '../types/coordination';
 import type { Paged } from '../types/organization';
 
@@ -13,6 +13,8 @@ export interface TeamInput {
 export interface TaskInput {
   title: string; description: string | null; direction: string | null; teamId: string | null;
   responsibleId: string | null; dueAt: string | null; assigneeIds?: string[];
+  /** Только для новой задачи: черновик (по умолчанию) или сразу опубликованная. */
+  status?: 'Draft' | 'Published';
   city?: string | null; district?: string | null;
 }
 export interface NeedInput {
@@ -45,11 +47,10 @@ export const coordinationApi = {
   assign: async (taskId: string, input: { userIds?: string[]; wholeTeam?: boolean }) =>
     (await apiClient.post<{ assigned: number }>(`${BASE}/tasks/${taskId}/assignments`, input)).data.assigned,
   unassign: async (assignmentId: string) => { await apiClient.delete(`${BASE}/assignments/${assignmentId}`); },
-  accept: async (assignmentId: string, hours: number, comment: string) => {
-    await apiClient.post(`${BASE}/assignments/${assignmentId}/accept`, { hours, comment: comment.trim() || null });
-  },
-  sendBack: async (assignmentId: string, comment: string) => {
-    await apiClient.post(`${BASE}/assignments/${assignmentId}/return`, { comment: comment.trim() });
+  taskStatus: async (taskId: string, status: TaskLifecycle) => { await apiClient.post(`${BASE}/tasks/${taskId}/status`, { status }); },
+
+  saveBringItems: async (eventId: string, items: { name: string; quantity: string | null }[]) => {
+    await apiClient.put(`${BASE}/events/${eventId}/bring-items`, { items });
   },
 
   createNeed: async (eventId: string, input: NeedInput) => { await apiClient.post(`${BASE}/events/${eventId}/needs`, input); },

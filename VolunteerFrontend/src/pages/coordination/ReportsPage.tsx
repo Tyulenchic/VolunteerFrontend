@@ -8,7 +8,7 @@ import { useNotification } from '../../context/NotificationContext';
 import { useLatestRequest } from '../../hooks/useListHelpers';
 import type { ReportData } from '../../types/coordination';
 import { adminErrorMessage } from '../../utils/adminErrors';
-import { formatDate, formatHours } from '../../utils/coordination';
+import { formatDate } from '../../utils/coordination';
 import { ExportButtons } from './ExportButtons';
 import { useCoordinatorOrganizations } from './useCoordinatorOrganizations';
 
@@ -47,7 +47,6 @@ export function ReportsPage() {
   const tiles: [string, string, string][] = report ? [
     ['Мероприятий', String(report.events.total), `завершено ${report.events.completed}, отменено ${report.events.cancelled}`],
     ['Волонтёров участвовало', String(report.volunteers), `заявок ${report.applications.total}, одобрено ${report.applications.accepted}`],
-    ['Отработано', formatHours(report.hours.confirmed), `на проверке ${formatHours(report.hours.pending)}`],
     ['Задач выполнено', `${report.tasks.done} из ${report.tasks.total}`, `просрочено ${report.tasks.overdue}`],
     ['Ресурсы обеспечены', `${report.resources.fulfilled} из ${report.resources.total}`, 'позиций потребностей'],
     ['Заявки на помощь', String(report.helpRequests.total), `выполнено ${report.helpRequests.completed}, новых ${report.helpRequests.new}`],
@@ -79,12 +78,12 @@ export function ReportsPage() {
               </Card>
             ))}
           </div>
-          <Table title="По мероприятиям" head={['Мероприятие', 'Дата', 'Участников', 'Присутствовали', 'Задачи', 'Часов', 'Ресурсы']}
-            rows={report.byEvent.map(e => [e.eventId, e.title, formatDate(e.startsAt), e.participants, e.attended, `${e.tasksDone} из ${e.tasks}`, formatHours(e.hours), `${e.needsFulfilled} из ${e.needs}`])} />
-          <Table title="По волонтёрам" head={['Волонтёр', 'Мероприятий', 'Присутствовал(а)', 'Задач выполнено', 'Часов']}
-            rows={report.byVolunteer.map(v => [v.userId, v.name, v.events, v.attended, v.tasksDone, formatHours(v.hours)])} />
-          <Table title="По направлениям деятельности" head={['Направление', 'Задач', 'Выполнено', 'Часов']}
-            rows={report.byDirection.map(d => [d.direction, d.direction, d.tasks, d.tasksDone, formatHours(d.hours)])} />
+          <Table title="По мероприятиям" head={['Мероприятие', 'Дата', 'Участников', 'Присутствовали', 'Задачи', 'Ресурсы']}
+            rows={report.byEvent.map(e => [e.eventId, e.title, formatDate(e.startsAt), e.participants, e.attended, `${e.tasksDone} из ${e.tasks}`, `${e.needsFulfilled} из ${e.needs}`])} />
+          <Table title="По волонтёрам" head={['Волонтёр', 'Мероприятий', 'Присутствовал(а)', 'Задач выполнено']}
+            rows={report.byVolunteer.map(v => [v.userId, v.name, v.events, v.attended, v.tasksDone])} />
+          <Table title="По направлениям деятельности" head={['Направление', 'Задач', 'Выполнено']}
+            rows={report.byDirection.map(d => [d.direction, d.direction, d.tasks, d.tasksDone])} />
         </>
       )}
     </div>
