@@ -83,15 +83,28 @@ export const formatDate = (iso: string) => new Date(iso).toLocaleDateString('ru-
 export const toLocalInput = (iso: string | null): string => toDatetimeLocal(iso);
 export const fromLocalInput = (value: string): string | null => fromDatetimeLocal(value);
 
+export const TASK_DAYS_BEFORE_EVENT = 30;
+export const TASK_DAYS_AFTER_EVENT = 7;
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Когда задача может начаться и закончиться: от 30 дней до начала мероприятия до 7 дней после его окончания. */
+export function taskWindow(event: { startsAt: string; endsAt: string }): { from: string; to: string } {
+  return {
+    from: new Date(new Date(event.startsAt).getTime() - TASK_DAYS_BEFORE_EVENT * DAY).toISOString(),
+    to: new Date(new Date(event.endsAt).getTime() + TASK_DAYS_AFTER_EVENT * DAY).toISOString(),
+  };
+}
+
 /**
- * Начало и окончание задачи: каждое необязательно, начало не позже окончания, оба — в пределах мероприятия
- * (то же правило проверяет сервер). Null — ошибок нет.
+ * Начало и окончание задачи: каждое необязательно, начало не позже окончания, оба — не раньше чем за 30 дней до
+ * мероприятия и не позже чем через 7 дней после него (то же правило проверяет сервер). Null — ошибок нет.
  */
 export function taskDatesError(event: { startsAt: string; endsAt: string }, startsAt: string | null, dueAt: string | null): string | null {
   const t = (iso: string) => new Date(iso).getTime();
   if (startsAt && dueAt && t(startsAt) > t(dueAt)) return 'Начало задачи не может быть позже её окончания.';
-  const range = `с ${formatDateTime(event.startsAt)} до ${formatDateTime(event.endsAt)}`;
-  if (startsAt && (t(startsAt) < t(event.startsAt) || t(startsAt) > t(event.endsAt))) return `Начало задачи должно быть в пределах мероприятия: ${range}.`;
-  if (dueAt && (t(dueAt) < t(event.startsAt) || t(dueAt) > t(event.endsAt))) return `Окончание задачи должно быть в пределах мероприятия: ${range}.`;
+  const { from, to } = taskWindow(event);
+  const rule = `не раньше чем за ${TASK_DAYS_BEFORE_EVENT} дней до мероприятия и не позже чем через ${TASK_DAYS_AFTER_EVENT} дней после него: с ${formatDateTime(from)} до ${formatDateTime(to)}`;
+  if (startsAt && (t(startsAt) < t(from) || t(startsAt) > t(to))) return `Начало задачи должно быть ${rule}.`;
+  if (dueAt && (t(dueAt) < t(from) || t(dueAt) > t(to))) return `Окончание задачи должно быть ${rule}.`;
   return null;
 }

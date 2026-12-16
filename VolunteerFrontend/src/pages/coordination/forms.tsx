@@ -4,7 +4,7 @@ import { Button } from '../../components/ui/Button';
 import { Field } from '../../components/ui/Input';
 import type { NeedInput, TaskInput, TeamInput } from '../../api/coordination';
 import type { Board, Need, Task, Team } from '../../types/coordination';
-import { CITIES, DIRECTIONS, DISTRICTS, formatDateTime, fromLocalInput, taskDatesError, toLocalInput } from '../../utils/coordination';
+import { CITIES, DIRECTIONS, DISTRICTS, formatDateTime, fromLocalInput, TASK_DAYS_AFTER_EVENT, TASK_DAYS_BEFORE_EVENT, taskDatesError, taskWindow, toLocalInput } from '../../utils/coordination';
 
 const control = 'w-full px-3 py-2 text-sm';
 
@@ -131,8 +131,9 @@ export function TaskForm({ board, task, onClose, onSave }: {
   const [startsAt, setStartsAt] = useState(toLocalInput(task?.startsAt ?? null));
   const [dueAt, setDueAt] = useState(toLocalInput(task?.dueAt ?? null));
   const dateError = taskDatesError(board.event, fromLocalInput(startsAt), fromLocalInput(dueAt));
-  const eventMin = toLocalInput(board.event.startsAt);
-  const eventMax = toLocalInput(board.event.endsAt);
+  const range = taskWindow(board.event);
+  const eventMin = toLocalInput(range.from);
+  const eventMax = toLocalInput(range.to);
   const [city, setCity] = useState(task?.city ?? '');
   const [district, setDistrict] = useState(task?.district ?? '');
   const [assignees, setAssignees] = useState<string[]>([]);
@@ -163,7 +164,7 @@ export function TaskForm({ board, task, onClose, onSave }: {
       </div>
       {dateError
         ? <p role="alert" className="text-sm text-danger-700">{dateError}</p>
-        : <p className="meta">Необязательно. Время по Тирасполю, в пределах мероприятия: {formatDateTime(board.event.startsAt)} – {formatDateTime(board.event.endsAt)}.</p>}
+        : <p className="meta">Необязательно. Время по Тирасполю. Мероприятие: {formatDateTime(board.event.startsAt)} – {formatDateTime(board.event.endsAt)}; задача может начаться за {TASK_DAYS_BEFORE_EVENT} дней до него и закончиться через {TASK_DAYS_AFTER_EVENT} дней после.</p>}
       <PersonSelect label="Ответственный" value={responsibleId} onChange={setResponsibleId} people={board.people} />
       {!task && <ParticipantChecklist label="Исполнители" participants={board.participants} selected={assignees} onChange={setAssignees} />}
       {!task && (
