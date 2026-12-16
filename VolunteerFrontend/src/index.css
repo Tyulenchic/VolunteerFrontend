@@ -17,12 +17,12 @@ html { --fs: 16px; --k: 1; font-size: calc(var(--fs) * var(--k)); }
    :where — нулевая специфичность: любые grid-cols-* (в том числе sm:/lg:) по-прежнему главнее. */
 @layer base {
   :where(.grid) { grid-template-columns: minmax(0, 1fr); }
-  /* Поля публичных страниц (вход, регистрация, формы) светлые всегда: без этого браузер с принудительной тёмной
-     темой или тёмной системной схемой рисует их чёрными на белой карточке. В админке свои правила ниже. */
+  /* Поля публичных страниц (вход, регистрация, формы) — цвета темы сайта (src/theme.css): без явного цвета браузер
+     с принудительной тёмной темой рисует их чёрными на белой карточке. В админке свои правила ниже. */
   :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=submit]):not([type=button]), textarea, select) {
-    background-color: #fff; color: #111827; color-scheme: light;
+    background-color: var(--vol-surface); color: var(--vol-fg); color-scheme: var(--vol-scheme, light);
   }
-  :where(input, textarea)::placeholder { color: #9ca3af; }
+  :where(input, textarea)::placeholder { color: rgb(var(--c-gray-400)); }
 }
 
 /* Page container: one rem-based width (76rem, same as the shared header) on every page and screen.
@@ -63,7 +63,7 @@ body { margin: 0; }
    ═══════════════════════════════════════════════════════════════ */
 :root { --ease: cubic-bezier(.2,.7,.2,1); --dur-fast: 120ms; }
 
-.admin-shell, .admin-modal { font-family: "Inter", system-ui, sans-serif; color: theme('colors.ink.900'); color-scheme: dark; }
+.admin-shell, .admin-modal { font-family: "Inter", system-ui, sans-serif; color: theme('colors.ink.900'); color-scheme: var(--admin-scheme, dark); }
 .admin-shell ::selection, .admin-modal ::selection { background: theme('colors.brand.500 / 35%'); }
 
 /* type scale: page title / section / card / body / secondary / meta */
@@ -108,7 +108,7 @@ body { margin: 0; }
 /* Старые кнопки страниц входа и регистрации покрашены классами (bg-primary text-white): то же свечение. */
 :is(button, a).bg-primary.text-white:not(:disabled) { box-shadow: 0 0 0 3px rgba(37, 99, 235, .22), 0 4px 14px rgba(37, 99, 235, .35); }
 .btn-primary:active:not(:disabled) { background: #1E40AF; }
-.btn-secondary { background: #fff; color: theme('colors.gray.700'); border-color: theme('colors.gray.400'); }
+.btn-secondary { background: var(--vol-surface); color: theme('colors.gray.700'); border-color: theme('colors.gray.400'); }
 .btn-secondary:hover:not(:disabled) { background: theme('colors.gray.100'); border-color: theme('colors.gray.600'); color: theme('colors.gray.900'); }
 .btn-danger { background: theme('colors.danger.500'); color: #fff; }
 .btn-danger:hover:not(:disabled) { background: theme('colors.danger.800'); }
@@ -119,7 +119,7 @@ body { margin: 0; }
 .btn-ghost { background: transparent; color: theme('colors.gray.600'); }
 .btn-ghost:hover:not(:disabled) { background: theme('colors.gray.100'); color: theme('colors.gray.900'); }
 /* outline — синоним secondary; light — светлая кнопка на тёмной/фото-секции */
-.btn-outline { background: #fff; color: theme('colors.gray.900'); border: 1.5px solid theme('colors.gray.400'); }
+.btn-outline { background: var(--vol-surface); color: theme('colors.gray.900'); border: 1.5px solid theme('colors.gray.400'); }
 .btn-outline:hover:not(:disabled) { border-color: theme('colors.pal.brand'); color: theme('colors.pal.brand'); }
 .btn-light { background: #fff; color: theme('colors.pal.brand'); box-shadow: 0 10px 26px rgba(2,12,32,.3); }
 .btn-light:hover:not(:disabled) { background: color-mix(in srgb, theme('colors.pal.brand') 10%, #fff); }
@@ -225,7 +225,7 @@ body { margin: 0; }
 /* ═══════════════════════════════════════════════════════════════
    Events page ("afisha"). Values come from docs/design/events-reference.html;
    class names are prefixed vol- so they cannot collide with the rest of the site or the admin panel.
-   Light theme only.
+   Light and dark theme: colours come from --vol-* (src/theme.css).
    ═══════════════════════════════════════════════════════════════ */
 /* Палитра приходит из tailwind.config.js (theme('colors.pal.*')) — единственный источник фирменных цветов.
    --vol-* — семантические роли публичного сайта; производные оттенки считаются от палитры, а не задаются заново. */
@@ -241,23 +241,8 @@ body { margin: 0; }
   --pal-red: theme('colors.pal.red');
   --pal-gold: theme('colors.pal.gold');
 
-  --vol-bg: var(--pal-bg);
-  --vol-surface: var(--pal-white);
-  --vol-fg: var(--pal-ink);
-  --vol-head: var(--pal-ink);
-  --vol-muted: theme('colors.gray.600');   /* вторичный текст: 6.6:1 на фоне страницы */
-  --vol-faint: theme('colors.gray.500');   /* метаданные: 5.0:1 на фоне страницы */
-  --vol-line: theme('colors.gray.200');    /* разделители и границы карточек (декоративные) */
-  --vol-rule: theme('colors.gray.300');    /* пунктиры и тонкие линии (декоративные) */
-  --vol-ctrl: theme('colors.gray.400');    /* граница полей и кнопок: ≥3:1 к белому и к фону страницы (WCAG 1.4.11) */
-  --vol-accent: var(--pal-brand);
-  --vol-accent-fg: var(--pal-white);
-  --vol-accent-soft: color-mix(in srgb, var(--pal-brand) 10%, var(--pal-white));
-  --vol-green: var(--pal-green);
-  --vol-green-soft: color-mix(in srgb, var(--pal-green) 10%, var(--pal-white));
-  --vol-warn: color-mix(in srgb, var(--pal-red) 72%, black); /* ошибка/«мало мест» как текст: тёмный оттенок #F34045, 6:1 на белом */
+  /* --vol-bg, --vol-surface, --vol-fg, --vol-muted … меняются с темой и заданы в src/theme.css */
   --vol-sky: var(--pal-sky2);              /* акцент на тёмных поверхностях (контраст с #0B2038 — 7.6:1) */
-  --vol-decor: var(--pal-sky);             /* декор: контуры, маркер, фоновые формы */
   --vol-emerald: var(--pal-emerald);       /* отдельный тематический контейнер */
 
   --section-y: clamp(4rem, 2.5rem + 6vw, 8rem);              /* вертикальный интервал крупных секций */
@@ -266,7 +251,7 @@ body { margin: 0; }
 /* The prototype is designed on a 15px root (see --fs at the top). Applied only while the events page is mounted, so every other page keeps 16px. */
 
 .vol-page {
-  color-scheme: light;
+  color-scheme: var(--vol-scheme, light);
   background-color: var(--vol-bg);
   color: var(--vol-fg);
   font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
@@ -290,7 +275,7 @@ body { margin: 0; }
   .press:hover, .press:active, .press-flat:active, .btn:hover, .btn:active, .vol-page button:active { translate: none !important; scale: none !important; }
 }
 .vol-label { @apply text-label; text-transform: uppercase; }
-.vol-glass { background: rgba(255, 255, 255, 0.94); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.vol-glass { background: var(--vol-glass); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 /* sticky filter/tab bar of the public pages: page colour, slightly translucent, so the side art is not cut by a white band */
 .vol-bar { background: color-mix(in srgb, var(--vol-bg) 92%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 
@@ -751,3 +736,30 @@ html { scroll-behavior: smooth; }
 .evp-count { min-width: 1.5rem; padding: .05rem .4rem; border-radius: 9999px; text-align: center; letter-spacing: 0; color: theme('colors.ink.400'); background: theme('colors.surface.3'); }
 .cat-foot .evp-keys { float: right; display: inline-flex; gap: .25rem; }
 @media (prefers-reduced-motion: reduce) { .evp-toggle-chev { transition: none; } }
+
+/* ═══════════════════════════════════════════════════════════════
+   Темы. Цвета — переменные src/theme.css; здесь только то, что не выражается ими.
+   Сайт: html[data-theme]. Админка и кабинет организатора: html[data-admin-theme] (внутри .admin-shell / .admin-modal).
+   ═══════════════════════════════════════════════════════════════ */
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="dark"] body { background-color: var(--vol-bg); color: var(--vol-fg); }
+/* bg-white на публичных страницах — карточки и формы: в тёмной теме это поверхность темы (text-white не трогаем). */
+:root[data-theme="dark"] :is(.bg-white, .hover\:bg-white:hover):not(:is(.admin-shell, .admin-modal) *) { background-color: var(--vol-surface); }
+:root[data-theme="dark"] :is(.bg-white\/95, .bg-white\/90, .bg-white\/80, .bg-white\/60):not(:is(.admin-shell, .admin-modal) *) { background-color: color-mix(in srgb, var(--vol-surface) 88%, transparent); }
+:root[data-theme="dark"] .vol-photo-btn:not(.is-round) { background: color-mix(in srgb, var(--vol-surface) 92%, transparent); }
+:root[data-theme="dark"] :is(.vol-profile-btn, .lift:hover) { box-shadow: none; }
+
+/* Светлая админка: акценты, подобранные под тёмный фон, заменяются на тёмно-синие. */
+:root[data-admin-theme="light"] :is(.admin-shell, .admin-modal) :is(.select-mode-btn, .bulk-count, .cat-create, .evp-trigger-icon) { color: theme('colors.brand.700'); }
+:root[data-admin-theme="light"] :is(.admin-shell, .admin-modal) .select-mode-btn:hover { color: theme('colors.brand.800'); }
+:root[data-admin-theme="light"] .cat-create.is-active { color: theme('colors.brand.800'); }
+:root[data-admin-theme="light"] .cat-panel { box-shadow: 0 18px 48px rgba(11, 32, 56, .18); }
+:root[data-admin-theme="light"] :is(.admin-shell, .admin-modal) .hover\:bg-white\/5:hover { background-color: rgb(11 32 56 / .05); }
+:root[data-admin-theme="light"] :is(.admin-shell, .admin-modal) .bg-white\/10 { background-color: rgb(11 32 56 / .06); }
+:root[data-admin-theme="light"] :is(.admin-shell, .admin-modal) .shadow-card { box-shadow: 0 1px 2px rgba(11, 32, 56, .08); }
+:root[data-admin-theme="light"] :is(.admin-shell, .admin-modal) .shadow-pop { box-shadow: 0 24px 64px rgba(11, 32, 56, .22); }
+
+/* Переключатель темы (ThemeToggle): солнце/луна, лёгкий поворот при наведении. */
+.theme-toggle i { transition: transform .3s var(--ease); }
+.theme-toggle:hover i { transform: rotate(-15deg); }
+@media (prefers-reduced-motion: reduce) { .theme-toggle i { transition: none; } }

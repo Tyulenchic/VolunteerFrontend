@@ -15,6 +15,15 @@ const pal = {
   gold:    '#F7D47A', // тепло, достижения (декор или с тёмным текстом)
 };
 
+// ── Темы ─────────────────────────────────────────────────────────────────────────────────
+// Цвета, которые меняются вместе с темой, заданы CSS-переменными (src/theme.css, генерирует scripts/gen-theme.cjs).
+// Значения переменных — каналы «r g b», поэтому прозрачность (bg-gray-100/50, theme('colors.surface.DEFAULT / 72%')) работает.
+const v = (name) => `rgb(var(--c-${name}) / <alpha-value>)`;
+const scale = (name, keys) => Object.fromEntries(keys.map(k => [k, v(k === 'DEFAULT' ? name : `${name}-${k}`)]));
+const SHADES = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'];
+const CHROMA = ['red', 'orange', 'amber', 'yellow', 'lime', 'green', 'emerald', 'teal', 'cyan', 'sky', 'blue', 'indigo', 'violet', 'purple', 'fuchsia', 'pink', 'rose'];
+const chroma = Object.fromEntries(CHROMA.map(n => [n, scale(n, SHADES)]));
+
 // ── Единая шкала (типографика, отступы, радиусы, тени) ─────────────────────────────────────
 // Публичные страницы: text-h1 … text-meta (те же размеры, что у .vol-h1 … .vol-meta в index.css — классы
 // собраны из этих токенов через @apply). Кабинеты (админка, организатор): text-ws-*.
@@ -53,48 +62,42 @@ export default {
     extend: {
       colors: {
         pal,
+        ...chroma,
 
-        // ── public site ──
-        primary: pal.brand,
-        'primary-dark': '#1D4ED8', // hover основной синей кнопки (оттенок фирменного)
-        secondary: '#1e40af',
-        accent: '#f59e0b',
+        // ── public site ── (значения светлой и тёмной темы — в src/theme.css)
+        primary: v('primary'),
+        'primary-dark': v('primary-dark'), // hover основной синей кнопки (оттенок фирменного)
+        secondary: v('secondary'),
+        accent: v('accent'),
 
         // Нейтрали страниц на Tailwind-классах (gray-*): сдвинуты в холодный оттенок палитры, чтобы страницы
         // без токенов vol-* выглядели так же, как страницы с ними. Для текста: 500 = 5.0:1 на #F1F6FD, 600 = 6.6:1.
-        gray: {
-          50: '#F1F6FD', 100: '#E8EEF8', 200: '#E2E8F2', 300: '#CBD5E4', 400: '#76839A',
-          500: '#5E6A82', 600: '#4A5873', 700: '#2F3C57', 800: '#1B2A44', 900: '#0B2038',
-        },
+        gray: scale('gray', ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900']),
 
-        // ── Admin design tokens (dark workspace). Names are semantic, values are dark-theme:
+        // ── Admin design tokens. Тёмная и светлая тема админки — src/theme.css (html[data-admin-theme]).
         //    ink-900 = primary text, ink-500 = secondary, ink-400 = muted, ink-300 = disabled.
         //    surface = cards, surface-2 = raised panels, surface-3 = hover/selected.
         //    <tone>-50 = tinted background, -200 = tinted border, -700 = text on tint, -600 = solid.
         //    ctrl = граница полей и кнопок (≥3:1 к поверхностям, WCAG 1.4.11).
-        //    brand-600 (#494CD1) — только заливка кнопок с белым текстом; как цвет мелкого текста на тёмном он
-        //    не проходит контраст (2.9:1), для текста и акцентов используйте brand-500/700 (#65ADE8 и светлее).
-        brand: {
-          50: '#0B1230', 100: '#121A44', 200: '#2A2F7A', 300: '#4A62C4', 400: '#5A9AD8', 500: '#65ADE8',
-          600: '#494CD1', 700: '#8CC3EE', 800: '#2D3290', 900: '#0A0E26', 950: '#020611',
-        },
-        // Events page (afisha) palette. CSS variables are defined in index.css (:root, --vol-*).
+        //    brand-600 — только заливка кнопок с белым текстом; для текста и акцентов — brand-500/700.
+        brand: scale('brand', SHADES),
+        // Events page (afisha) palette. CSS variables are defined in theme.css / index.css (--vol-*).
         vol: {
           bg: 'var(--vol-bg)', surface: 'var(--vol-surface)', fg: 'var(--vol-fg)', muted: 'var(--vol-muted)', faint: 'var(--vol-faint)',
           line: 'var(--vol-line)', rule: 'var(--vol-rule)', ctrl: 'var(--vol-ctrl)', accent: 'var(--vol-accent)', 'accent-fg': 'var(--vol-accent-fg)',
           'accent-soft': 'var(--vol-accent-soft)', green: 'var(--vol-green)', sky: 'var(--vol-sky)', warn: 'var(--vol-warn)',
           head: 'var(--vol-head)', 'green-soft': 'var(--vol-green-soft)', emerald: 'var(--vol-emerald)', decor: 'var(--vol-decor)',
         },
-        canvas: '#020611',
-        surface: { DEFAULT: '#0A1020', 2: '#101828', 3: '#172033' },
-        line: { DEFAULT: '#1E2740', strong: '#2C3756' },
-        ctrl: '#667391',
-        ink: { 900: '#F4FEFF', 700: '#CBD5E6', 500: '#A3AFC6', 400: '#8C98B0', 300: '#66728C' },
-        success: { 50: '#10241a', 100: '#143323', 200: '#1f5a3a', 600: '#00801C', 700: '#6fd09a', 800: '#006B17' },
-        warning: { 50: '#2a2110', 100: '#3a2d12', 200: '#6b501a', 600: '#d9962a', 700: '#f0bf68' },
-        danger:  { 50: '#2a1416', 100: '#3a1b1e', 200: '#6b2b30', 500: '#C53A3A', 600: '#d94b4b', 700: '#f08585', 800: '#A82F2F' },
-        // «информация» и «завершено» — голубой акцент админки (бирюзовые оттенки в системе не используются)
-        info:    { 50: '#0A1A2C', 100: '#0E2540', 200: '#1F4A73', 600: '#65ADE8', 700: '#9CCBF2' },
+        canvas: v('canvas'),
+        surface: scale('surface', ['DEFAULT', '2', '3']),
+        line: scale('line', ['DEFAULT', 'strong']),
+        ctrl: v('ctrl'),
+        ink: scale('ink', ['900', '700', '500', '400', '300']),
+        success: scale('success', ['50', '100', '200', '600', '700', '800']),
+        warning: scale('warning', ['50', '100', '200', '600', '700']),
+        danger:  scale('danger', ['50', '100', '200', '500', '600', '700', '800']),
+        // «информация» и «завершено» — голубой акцент админки
+        info:    scale('info', ['50', '100', '200', '600', '700']),
       },
       fontFamily: {
         sans: ['Inter', 'Segoe UI', 'system-ui', 'sans-serif'],

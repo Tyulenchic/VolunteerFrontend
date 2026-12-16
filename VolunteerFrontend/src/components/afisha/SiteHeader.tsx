@@ -6,6 +6,7 @@ import { useNotification } from '../../context/NotificationContext';
 import { UserNotificationBell } from '../notifications/UserNotificationBell';
 import { VolIcon, VolLogo } from './VolIcon';
 import { Avatar } from '../ui/Avatar';
+import { ThemeToggle } from '../ui/ThemeToggle';
 import { useOwnAvatarThumb } from '../../hooks/useOwnAvatarThumb';
 
 const NAV = [
@@ -122,6 +123,7 @@ export function SiteHeader() {
         </nav>
 
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+          <ThemeToggle scope="site" className="press-flat vol-tap-2 relative grid h-9 w-9 place-items-center rounded-control text-vol-muted hover:bg-vol-accent-soft hover:text-vol-fg" />
           {user ? (
             <>
               <UserNotificationBell />

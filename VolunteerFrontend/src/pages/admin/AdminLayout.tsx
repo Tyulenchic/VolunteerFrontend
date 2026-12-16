@@ -7,6 +7,7 @@ import { AdminScopeContext } from '../../components/ui/AdminScope';
 import { Avatar } from '../../components/ui/Avatar';
 import { ConfirmProvider } from '../../components/ui/ConfirmDialog';
 import { NotificationBell } from '../../components/ui/NotificationBell';
+import { ThemeToggle } from '../../components/ui/ThemeToggle';
 import { AdminNavCountersContext, navBadges, useAdminNavCounters, type NavBadge } from '../../utils/adminCounters';
 import { HiddenSectionsPanel, matchNav, useHiddenNav, type FlatNavItem } from '../../components/admin/AdminNavTools';
 import type { AdminSectionKey } from '../../utils/adminSections';
@@ -392,6 +393,7 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
                 <span className="font-semibold text-ink-900 truncate">{current.title}</span>
               </nav>
               <div className="ml-auto flex items-center gap-1">
+                <ThemeToggle scope="admin" className="icon-btn !w-9 !h-9" />
                 <NotificationBell source={organizer ? 'organizer' : 'admin'} />
               </div>
             </header>

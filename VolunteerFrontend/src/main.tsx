@@ -18,13 +18,18 @@ import "@fontsource/montserrat/cyrillic-700.css";
 import "@fontsource/montserrat/latin-700.css";
 import "@fontsource/montserrat/cyrillic-800.css";
 import "@fontsource/montserrat/latin-800.css";
+import "./theme.css";
 import "./index.css";
 import App from "./App.tsx";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { installSiteTimeZone } from "./utils/siteTime";
+import { installThemes } from "./utils/theme";
 
 // Время на сайте — по Тирасполю, на каком бы компьютере его ни открыли.
 installSiteTimeZone();
+
+// Тема сайта и отдельная тема админки: выбор из localStorage, иначе системная (см. utils/theme.ts).
+installThemes();
 
 // Ошибки вне React (обработчики событий, таймеры, промисы без catch) иначе пропадают бесследно.
 window.addEventListener("error", (e) => console.error("[window] Необработанная ошибка:", e.message, e.filename, e.lineno));
