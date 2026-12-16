@@ -117,12 +117,6 @@ export function isDbAccessRequired(err: unknown): boolean {
 }
 
 export const databaseApi = {
-  /** Проверка пароль+код выключена сервером (только демо-стенд; на рабочем сайте всегда false). */
-  async status(): Promise<{ checkDisabled: boolean }> {
-    const res = await apiClient.get<{ checkDisabled: boolean }>(`${API_BASE}/status`);
-    return res.data;
-  },
-
   async challenge(password: string): Promise<DbAccessChallenge> {
     const res = await apiClient.post<DbAccessChallenge>(`${API_BASE}/challenge`, { password });
     return res.data;

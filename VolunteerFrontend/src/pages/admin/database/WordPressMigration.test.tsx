@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { databaseApi, type WordPressReport, type WpRow } from "../../../api/databaseBrowser";
+import { databaseApi, dbAccess, type WordPressReport, type WpRow } from "../../../api/databaseBrowser";
 import { NotificationProvider } from "../../../context/NotificationContext";
 import { AdminDatabasePage } from "../AdminDatabasePage";
 
@@ -11,7 +11,8 @@ vi.mock("../../../context/AuthContext", () => ({
 
 beforeEach(() => {
   cleanup();
-  vi.spyOn(databaseApi, "status").mockResolvedValue({ checkDisabled: true });
+  // Access already confirmed with the password and the code.
+  vi.spyOn(dbAccess, "expiresAt").mockReturnValue(Date.now() + 60 * 60 * 1000);
   vi.spyOn(databaseApi, "getTables").mockResolvedValue([]);
 });
 afterEach(() => { vi.restoreAllMocks(); });
