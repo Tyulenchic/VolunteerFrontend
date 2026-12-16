@@ -9,7 +9,7 @@ export function TaskWishList({ tasks, selected, onChange }: { tasks: PublicTask[
   return (
     <fieldset className="space-y-2">
       <legend className="vol-h3 mb-1">Какие задачи вы готовы выполнять?</legend>
-      <p className="vol-meta">Необязательно. Организатор увидит ваш выбор и может распределить вас на другую задачу.</p>
+      <p className="vol-meta">Необязательно. Когда вас примут участником, вы попадёте на отмеченные задачи, если там останутся места. Организатор видит ваш выбор.</p>
       <ul className="space-y-2">
         {open.map(t => {
           const full = t.freeSeats === 0;
