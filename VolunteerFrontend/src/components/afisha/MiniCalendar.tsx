@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { siteParts } from '../../utils/siteTime';
 import type { EventResponseDto } from '../../types/event';
 import { MONTH_NOM, MONTH_SHORT, WD_SHORT, dayKey, pad, parseDay, plural, timeOf } from '../../utils/afisha';
 import { VolIcon } from './VolIcon';
@@ -12,7 +13,8 @@ interface Props {
 }
 
 export function MiniCalendar({ days, onPick, next }: Props) {
-  const today = new Date();
+  const now = siteParts(Date.now());
+  const today = new Date(now.y, now.m - 1, now.d); // сегодняшний день по Тирасполю как календарная дата
   const [view, setView] = useState({ y: today.getFullYear(), m: today.getMonth() });
   const offset = (new Date(view.y, view.m, 1).getDay() + 6) % 7;
   const dim = new Date(view.y, view.m + 1, 0).getDate();

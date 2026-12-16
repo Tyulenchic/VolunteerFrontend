@@ -1,0 +1,178 @@
+import { useCallback, useEffect, useState } from 'react';
+import { coordinationApi } from '../../api/coordination';
+import { Button } from '../../components/ui/Button';
+import { Card } from '../../components/ui/Card';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
+import { Field, SearchInput } from '../../components/ui/Input';
+import { PageHeader } from '../../components/ui/PageHeader';
+import { EmptyState, ErrorState } from '../../components/ui/PageStates';
+import { Pagination } from '../../components/ui/Pagination';
+import { Segmented } from '../../components/ui/Segmented';
+import { ListSkeleton } from '../../components/ui/Skeleton';
+import { StatusBadge } from '../../components/ui/StatusBadge';
+import { useAuth } from '../../context/AuthContext';
+import { useNotification } from '../../context/NotificationContext';
+import { useDebounced, useLatestRequest, usePaging } from '../../hooks/useListHelpers';
+import type { HelpRequest, HelpRequestStatus, HelpRequestStatusCounts } from '../../types/coordination';
+import { adminErrorMessage } from '../../utils/adminErrors';
+import { HELP_CATEGORIES, HELP_LOOK, formatDate } from '../../utils/coordination';
+import { FormModal } from './forms';
+import { useCoordinatorOrganizations, type OrganizationOption } from './useCoordinatorOrganizations';
+
+const TAKE = 20;
+type Filter = HelpRequestStatus | 'All';
+const STATUSES: HelpRequestStatus[] = ['New', 'Accepted', 'InProgress', 'Completed', 'Rejected', 'Cancelled', 'Ignored'];
+type Dialog = { request: HelpRequest; kind: 'accept' | 'Completed' | 'Rejected' };
+
+/** Заявки на помощь: новые можно взять от имени организации, принятые — довести до конца. */
+export function HelpRequestsDeskPage() {
+  const { notify } = useNotification();
+  const { isAdmin } = useAuth();
+  const begin = useLatestRequest();
+  const [status, setStatus] = useState<Filter>('All');
+  const [search, setSearch] = useState('');
+  const query = useDebounced(search);
+  const [skip, setSkip] = usePaging(`${status}|${query}`);
+  const [items, setItems] = useState<HelpRequest[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [counts, setCounts] = useState<HelpRequestStatusCounts | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const orgs = useCoordinatorOrganizations();
+  const confirm = useConfirm();
+
+  const load = useCallback(async () => {
+    const isCurrent = begin();
+    setError(null);
+    try {
+      const page = await coordinationApi.helpRequests({ status: status === 'All' ? undefined : status, search: query, skip, take: TAKE });
+      if (!isCurrent()) return;
+      setItems(page.items); setTotal(page.totalCount); setCounts(page.statusCounts ?? null);
+    } catch (err) {
+      if (isCurrent()) setError(adminErrorMessage(err, 'Не удалось загрузить заявки.'));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, query, skip]);
+  useEffect(() => { void load(); }, [load]);
+
+  const run = async (action: () => Promise<unknown>, done: string) => {
+    try {
+      await action();
+      notify(done);
+      setDialog(null);
+    } catch (err) {
+      notify(adminErrorMessage(err, 'Не удалось выполнить действие.'), 'error');
+    }
+    await load();
+  };
+
+  const ignore = async (r: HelpRequest) => {
+    if (await confirm({ title: 'Игнорировать заявку', message: `«${r.title}» будет закрыта без ответа: автору ничего не отправится. Заявка останется в списке «Закрыта без ответа», администратор может её вернуть.`, confirmLabel: 'Игнорировать' })) {
+      await run(() => coordinationApi.helpRequestStatus(r.id, 'Ignored', ''), 'Заявка закрыта без ответа');
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Заявки на помощь" description="Контакты и адрес новой заявки открываются организации после того, как она берёт заявку." />
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented<Filter> label="Статус заявки" value={status} onChange={setStatus} options={[
+          { value: 'All', label: 'Все', count: counts?.All, countTone: 'muted', countLabel: `Всего заявок: ${counts?.All ?? 0}` },
+          ...STATUSES.map(v => ({
+            value: v as Filter, label: HELP_LOOK[v].label, count: counts?.[v],
+            // Новые ждут, пока их кто-нибудь возьмёт, поэтому их число выделено, как в меню админки.
+            countTone: v === 'New' ? 'action' as const : 'muted' as const,
+            countLabel: `Заявок «${HELP_LOOK[v].label}»: ${counts?.[v] ?? 0}`,
+          })),
+        ]} />
+        <SearchInput label="Поиск по теме и городу" placeholder="Тема или город" value={search} onChange={setSearch} />
+      </div>
+
+      {error ? <ErrorState message={error} onRetry={load} />
+        : !items ? <ListSkeleton />
+        : items.length === 0 ? <EmptyState icon="fa-hand-holding-heart" title="Заявок нет" />
+        : (
+          <Card>
+            <ul className="divide-y divide-line">
+              {items.map(r => (
+                <li key={r.id} className="flex flex-wrap items-start gap-4 px-5 py-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-ink-900">{r.title}</span>
+                      <StatusBadge tone={HELP_LOOK[r.status].tone}>{HELP_LOOK[r.status].label}</StatusBadge>
+                      {r.fromGuest && <StatusBadge tone="completed">Без регистрации</StatusBadge>}
+                    </div>
+                    <p className="meta">{HELP_CATEGORIES[r.category]} · {r.city} · подана {formatDate(r.createdAt)}{r.neededBy && <> · нужно к {formatDate(r.neededBy)}</>}</p>
+                    <p className="text-sm text-ink-500 mt-1 whitespace-pre-line">{r.description}</p>
+                    {r.contactsHidden
+                      ? <p className="meta mt-1"><i className="fas fa-lock" aria-hidden /> Контакты скрыты до принятия заявки</p>
+                      : <p className="text-sm text-ink-700 mt-1">{r.contactName}, {r.contactPhone}{r.contactEmail && <> · {r.contactEmail}</>}{r.address && <> · {r.address}</>}</p>}
+                    {!r.canEmail && <p className="meta mt-1"><i className="fas fa-phone" aria-hidden /> E-mail не указан: об ответе сообщите по телефону</p>}
+                    {r.organizationName && <p className="meta mt-1">Взяла: {r.organizationName}{r.responsibleName && <> · ответственный: {r.responsibleName}</>}{r.eventTitle && <> · мероприятие «{r.eventTitle}»</>}</p>}
+                    {r.resolutionComment && <p className="meta mt-1">Итог: {r.resolutionComment}</p>}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {r.status === 'New' && <Button size="sm" onClick={() => setDialog({ request: r, kind: 'accept' })}>Взять заявку</Button>}
+                    {r.status === 'Accepted' && <Button size="sm" variant="info" onClick={() => run(() => coordinationApi.helpRequestStatus(r.id, 'InProgress', ''), 'Заявка в работе')}>Начать выполнение</Button>}
+                    {(r.status === 'Accepted' || r.status === 'InProgress') && <Button size="sm" variant="success" onClick={() => setDialog({ request: r, kind: 'Completed' })}>Выполнена</Button>}
+                    {(r.status === 'Accepted' || r.status === 'InProgress' || (r.status === 'New' && isAdmin)) && <Button size="sm" variant="danger" onClick={() => setDialog({ request: r, kind: 'Rejected' })}>Отклонить</Button>}
+                    {(r.status === 'Accepted' || r.status === 'InProgress' || (r.status === 'New' && isAdmin)) && <Button size="sm" variant="ghost" onClick={() => ignore(r)}>Игнорировать</Button>}
+                    {r.status === 'Ignored' && isAdmin && <Button size="sm" variant="secondary" onClick={() => run(() => coordinationApi.helpRequestStatus(r.id, 'New', ''), 'Заявка возвращена в новые')}>Вернуть</Button>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+      {total > TAKE && <Pagination skip={skip} take={TAKE} total={total} onChange={setSkip} />}
+
+      {dialog?.kind === 'accept' && <AcceptRequest title={dialog.request.title} orgs={orgs} onClose={() => setDialog(null)}
+        onSave={organizationId => run(() => coordinationApi.acceptHelpRequest(dialog.request.id, organizationId), 'Заявка принята')} />}
+      {dialog && dialog.kind !== 'accept' && <CloseRequest request={dialog.request} status={dialog.kind} onClose={() => setDialog(null)}
+        onSave={comment => run(() => coordinationApi.helpRequestStatus(dialog.request.id, dialog.kind as HelpRequestStatus, comment), dialog.kind === 'Completed' ? 'Заявка выполнена' : 'Заявка отклонена')} />}
+    </div>
+  );
+}
+
+function AcceptRequest({ title, orgs, onClose, onSave }: { title: string; orgs: OrganizationOption[]; onClose: () => void; onSave: (organizationId: string) => Promise<void> }) {
+  const [chosen, setChosen] = useState('');
+  const organizationId = chosen || orgs[0]?.id || '';
+  return (
+    <FormModal title="Взять заявку" submitLabel="Взять" onClose={onClose} disabled={!organizationId} onSubmit={() => onSave(organizationId)}>
+      <p className="text-sm text-ink-500">«{title}»</p>
+      {orgs.length === 0 ? <p className="meta">Нет организации, от имени которой можно взять заявку.</p> : (
+        <Field label="От имени организации">
+          <select className="w-full px-3 py-2 text-sm" value={organizationId} onChange={e => setChosen(e.target.value)}>
+            {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </select>
+        </Field>
+      )}
+    </FormModal>
+  );
+}
+
+/** Закрытие заявки. При отказе показывается письмо, которое получит автор, а без e-mail — текст, чтобы прочитать по телефону. */
+function CloseRequest({ request, status, onClose, onSave }: { request: HelpRequest; status: 'Completed' | 'Rejected'; onClose: () => void; onSave: (comment: string) => Promise<void> }) {
+  const [comment, setComment] = useState('');
+  const rejected = status === 'Rejected';
+  const about = request.fromGuest ? `ваша заявка на помощь от ${formatDate(request.createdAt)}` : `ваша заявка «${request.title}»`;
+  return (
+    <FormModal title={rejected ? 'Отклонить заявку' : 'Заявка выполнена'} submitLabel={rejected ? 'Отклонить' : 'Отметить выполненной'}
+      onClose={onClose} disabled={rejected && !comment.trim()} onSubmit={() => onSave(comment)}>
+      <p className="text-sm text-ink-500">«{request.title}»</p>
+      <Field label={rejected ? 'Причина отказа' : 'Что сделано (необязательно)'} hint="Это увидит автор заявки.">
+        <textarea className="w-full px-3 py-2 text-sm" rows={3} maxLength={1000} value={comment} onChange={e => setComment(e.target.value)} />
+      </Field>
+      {rejected && (
+        <section aria-label="Ответ автору" className="rounded-lg border border-line p-3 text-sm text-ink-700 space-y-1.5">
+          <p className="font-medium text-ink-900">
+            {request.canEmail ? 'Автору уйдёт письмо:' : 'Письмо отправить некуда. Позвоните и прочитайте:'}
+          </p>
+          <p>Здравствуйте! К сожалению, мы не сможем помочь: {about} отклонена.</p>
+          <p>Причина: {comment.trim() || '…'}</p>
+          {!request.canEmail && request.contactPhone && <p className="meta">Телефон: {request.contactPhone}</p>}
+        </section>
+      )}
+    </FormModal>
+  );
+}

@@ -20,8 +20,9 @@ export const eventsApi = {
   },
 
   // ── Volunteer actions ─────────────────────────────────────────────────────
-  apply: async (eventId: string): Promise<ParticipationResponseDto> => {
-    const { data } = await apiClient.post<ParticipationResponseDto>(`/api/events/${eventId}/apply`);
+  /** taskIds — задачи, которые волонтёр хотел бы выполнять: только пожелание, его видят организаторы. */
+  apply: async (eventId: string, taskIds: string[] = []): Promise<ParticipationResponseDto> => {
+    const { data } = await apiClient.post<ParticipationResponseDto>(`/api/events/${eventId}/apply`, taskIds.length > 0 ? { taskIds } : undefined);
     return data;
   },
   withdraw: async (participationId: string): Promise<void> => {

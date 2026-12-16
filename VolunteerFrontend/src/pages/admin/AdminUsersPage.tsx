@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminApi } from '../../api/admin';
 import { useNotification } from '../../context/NotificationContext';
@@ -10,23 +10,30 @@ import { DossierModal } from '../../components/admin/DossierModal';
 import { AccountRecoveryPanel } from '../../components/admin/AccountRecoveryPanel';
 import { EmailSupportPanel } from '../../components/admin/EmailSupportPanel';
 import { AdminAccessPanel } from '../../components/admin/AdminAccessPanel';
+import { AdminRightsTab } from '../../components/admin/AdminRightsTab';
+import { RoleAssignPanel } from '../../components/admin/RoleAssignPanel';
+import { adminRoleLabel } from '../../utils/adminSections';
 import { useAuth } from '../../context/AuthContext';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { ActionMenu } from '../../components/ui/ActionMenu';
 import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { ColumnsToggle } from '../../components/ui/ColumnsToggle';
+import { useHiddenColumns, type ColumnDef } from '../../hooks/useHiddenColumns';
 import { EmptyState, ErrorState } from '../../components/ui/PageStates';
-import { useDebounced, useLatestRequest, usePaging } from '../../hooks/useListHelpers';
-import { Pagination } from '../../components/ui/Pagination';
+import { useDebounced } from '../../hooks/useListHelpers';
+import { useAdminList } from '../../hooks/useAdminList';
+import { useSelection } from '../../hooks/useSelection';
+import { useBulkAction } from '../../hooks/useBulkAction';
+import { useWindowedRows } from '../../hooks/useWindowedRows';
+import { BulkBar, ListFooter, RowSelect, Spacer, allows, selectedOf, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
 import { Segmented } from '../../components/ui/Segmented';
 import { ListSkeleton } from '../../components/ui/Skeleton';
 import { StatusBadge, type Tone } from '../../components/ui/StatusBadge';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { SearchInput } from '../../components/ui/Input';
 import type { AdminUserDetailDto, AdminUserListItemDto } from '../../types/admin';
-
-const TAKE = 20;
 
 const USER_SORTS = {
   newest: { label: 'Сначала новые', sort: 'createdAt', order: 'desc' },
@@ -36,6 +43,14 @@ const USER_SORTS = {
   lastLogin: { label: 'По последнему входу', sort: 'lastLoginAt', order: 'desc' },
 } as const satisfies Record<string, { label: string; sort: string; order: 'asc' | 'desc' }>;
 type UserSort = keyof typeof USER_SORTS;
+
+const USER_COLUMNS: ColumnDef[] = [
+  { key: 'user', label: 'Пользователь' },
+  { key: 'role', label: 'Роль' },
+  { key: 'status', label: 'Статус' },
+  { key: 'createdAt', label: 'Регистрация' },
+  { key: 'activity', label: 'Активность' },
+];
 
 /** Состояние учётной записи: заблокирована, почта не подтверждена (вход невозможен, в публичных списках нет) или всё в порядке. */
 const accountStatus = (u: { isActive: boolean; emailConfirmed?: boolean }): { label: string; tone: Tone } =>
@@ -103,7 +118,7 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
             <p className="text-ink-900 text-lg font-bold">{name}</p>
             <p className="text-ink-500 text-sm">{user.email}</p>
             <div className="flex items-center gap-2 mt-1">
-            <StatusBadge tone={ROLE_TONE[user.role] ?? 'neutral'}>{ROLE_LABEL[user.role]}</StatusBadge>
+            <StatusBadge tone={ROLE_TONE[user.role] ?? 'neutral'}>{user.role === 'Admin' ? adminRoleLabel(sections) : ROLE_LABEL[user.role]}</StatusBadge>
               <StatusBadge tone={accountStatus(user).tone}>{accountStatus(user).label}</StatusBadge>
             </div>
           </div>
@@ -166,6 +181,11 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
           <AdminAccessPanel userId={user.id} initial={sections} onSaved={setSections} />
         )}
 
+        {/* Роль: организатор с организацией или администратор с полным доступом либо ограниченными правами. */}
+        {!user.isDeleted && user.isActive && isSystemAdmin && user.id !== me?.id && (
+          <RoleAssignPanel userId={user.id} name={name} role={user.role} onDone={() => { onRefresh(); onClose(); }} />
+        )}
+
         {!user.isDeleted && isSystemAdmin && user.id !== me?.id && (
           <AccountRecoveryPanel userId={user.id} email={user.email} isActive={user.isActive} onDone={() => { onRefresh(); onClose(); }} />
         )}
@@ -215,26 +235,40 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
           )}
 
            <div className="space-y-2">
-             {user.role === 'Volunteer' && (
-                 <p className="meta">Организатором пользователя назначают в разделе «Организации»: роль выдаётся вместе с организацией.</p>
-             )}
-
-             {user.role !== 'Admin' && isSystemAdmin && (
+             {user.role === 'Organizer' && !user.isDeleted && isSystemAdmin && user.id !== me?.id && (
                  <button
                      onClick={() =>
                          do_(
-                             'role-admin',
-                             () => adminApi.changeUserRole(user.id, 'Admin'),
-                             'Роль изменена на Администратор',
-                             { title: 'Сделать администратором?', message: `${name} получит полный доступ к админ-панели: пользователям, базе данных и журналу.`, confirmLabel: 'Сделать администратором' }
+                             'role-organizer-revoke',
+                             () => adminApi.changeUserRole(user.id, 'Volunteer'),
+                             'Роль организатора снята',
+                             { title: 'Снять роль организатора?', message: `${name} станет волонтёром и перестанет быть организатором во всех организациях.`, confirmLabel: 'Снять роль', danger: true }
                          )
                      }
                      disabled={actionLoading !== null}
-                     className="btn btn-primary w-full"
+                     className="btn btn-danger w-full"
                  >
-                   {actionLoading === 'role-admin' ? 'Загрузка...' : 'Сделать администратором'}
+                   {actionLoading === 'role-organizer-revoke' ? 'Загрузка...' : 'Снять роль организатора'}
                  </button>
              )}
+
+             {user.role === 'Admin' && !user.isDeleted && isSystemAdmin && user.id !== me?.id && (
+                 <button
+                     onClick={() =>
+                         do_(
+                             'role-revoke',
+                             () => adminApi.changeUserRole(user.id, 'Volunteer'),
+                             'Права администратора сняты',
+                             { title: 'Снять права администратора?', message: `${name} потеряет доступ к админ-панели и станет волонтёром. Права организатора в организациях тоже будут сняты.`, confirmLabel: 'Снять права', danger: true }
+                         )
+                     }
+                     disabled={actionLoading !== null}
+                     className="btn btn-danger w-full"
+                 >
+                   {actionLoading === 'role-revoke' ? 'Загрузка...' : 'Снять права администратора'}
+                 </button>
+             )}
+
            </div>
 
            {isSystemAdmin && (
@@ -285,48 +319,49 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
   );
 }
 
+/**
+ * «Пользователи»: список людей и, у главного администратора, вкладка «Права» — кому какие права в админ-панели.
+ */
 export function AdminUsersPage() {
   const { isSystemAdmin } = useAuth();
+  const [tab, setTab] = useState<'users' | 'rights'>('users');
+  const showRights = isSystemAdmin && tab === 'rights';
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Пользователи" description={showRights
+        ? 'Кому какие права в админ-панели: модератор, аналитик, контент-администратор, координатор или полный доступ.'
+        : 'Поиск, роли и блокировка учётных записей. Импорт и экспорт — в разделе «База данных».'} />
+      {isSystemAdmin && (
+        <Segmented<'users' | 'rights'> label="Вкладка" value={tab} onChange={setTab}
+          options={[{ value: 'users', label: 'Все пользователи' }, { value: 'rights', label: 'Права' }]} />
+      )}
+      {showRights ? <AdminRightsTab /> : <UsersList />}
+    </div>
+  );
+}
+
+function UsersList() {
+  const { user: me, isSystemAdmin } = useAuth();
   const confirm = useConfirm();
   const { notify } = useNotification();
-  const [users, setUsers] = useState<AdminUserListItemDto[]>([]);
-  const [total, setTotal] = useState(0);
   const [searchInput, setSearchInput] = useState('');
   const search = useDebounced(searchInput);
   const [role, setRole] = useState<string>('');
   const [isActive, setIsActive] = useState<boolean | null>(null);
   const [unconfirmedOnly, setUnconfirmedOnly] = useState(false);
   const [sort, setSort] = useState<UserSort>('newest');
-  const [skip, setSkip] = usePaging(`${search}|${role}|${isActive}|${unconfirmedOnly}|${sort}`);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const beginRequest = useLatestRequest();
   const [selectedUser, setSelectedUser] = useState<AdminUserDetailDto | null>(null);
-
-  const load = useCallback(async () => {
-    const isCurrent = beginRequest();
-    setLoading(true);
-    setFailed(false);
-    try {
-      const res = await adminApi.getUsers(skip, TAKE, search, role || undefined, isActive ?? undefined, unconfirmedOnly ? false : undefined, USER_SORTS[sort].sort, USER_SORTS[sort].order);
-      if (!isCurrent()) return;
-      setUsers(res.Items || []);
-      setTotal(res.Total || 0);
-    } catch (e) {
-      if (!isCurrent()) return;
-      console.error('Error loading users:', e);
-      setUsers([]);
-      setTotal(0);
-      setFailed(true);
-    } finally {
-      if (isCurrent()) setLoading(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [skip, search, role, isActive, unconfirmedOnly, sort]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Сортировка входит в ключ: «все результаты» не меняются от порядка, но страницы и выделение начинаются заново.
+  const filterKey = `${search}|${role}|${isActive}|${unconfirmedOnly}|${sort}`;
+  const list = useAdminList<AdminUserListItemDto>({
+    listKey: 'users', filterKey, getId: u => u.id,
+    fetchPage: (skip, take) => adminApi.getUsers(skip, take, search, role || undefined, isActive ?? undefined, unconfirmedOnly ? false : undefined, USER_SORTS[sort].sort, USER_SORTS[sort].order)
+      .then(r => ({ items: r.Items || [], total: r.Total || 0 })),
+  });
+  const { items: users, loading, failed, reload: load } = list;
+  const selection = useSelection(filterKey, list.total);
+  const bulk = useBulkAction('users', selection, list);
+  const [windowRef, windowed] = useWindowedRows<HTMLTableSectionElement>(users.length, { enabled: list.all, estimate: 65 });
 
   const openDetail = async (userId: string) => {
     try {
@@ -342,25 +377,39 @@ export function AdminUsersPage() {
     if (!(await confirm({ title: 'Удалить пользователя?', message: `Это удалит пользователя ${user.fullName}. Действие нельзя отменить.`, confirmLabel: 'Удалить' }))) return;
     try {
       await adminApi.deleteUser(user.id);
-      if (users.length === 1 && skip > 0) setSkip(Math.max(0, skip - TAKE)); else load();
+      load();
     } catch (e) {
       console.error('Error deleting user:', e);
       notify(adminErrorMessage(e, 'Не удалось удалить пользователя'), 'error');
     }
   };
 
+  const cols = useHiddenColumns('adminUsers', USER_COLUMNS);
+  const { shown } = cols;
+  const colSpan = cols.shownCount + 1 + (selection.isSelectionMode ? 1 : 0);
   const statusValue = isActive === null ? 'all' : isActive ? 'active' : 'blocked';
   const filtered = !!(searchInput || role || isActive !== null || unconfirmedOnly);
   const resetFilters = () => { setSearchInput(''); setRole(''); setIsActive(null); setUnconfirmedOnly(false); };
+  // Свою учётную запись выбрать нельзя; администраторов — только системному администратору (те же правила на сервере).
+  const canSelect = (u: AdminUserListItemDto) => u.id !== me?.id && (isSystemAdmin || u.role !== 'Admin');
+  const sel = selectedOf(selection, list, u => u.id);
+  const bulkActions: BulkAction[] = [
+    { key: 'block', group: 'status', label: 'Заблокировать', icon: 'fa-lock', danger: true, hidden: !allows(sel, u => u.isActive), onRun: () => bulk.run({ action: 'block', title: 'Заблокировать пользователей?', message: 'Они не смогут войти, их входы завершатся, каждый получит письмо. Ваша учётная запись будет пропущена.', confirmLabel: 'Заблокировать', danger: true, doneLabel: 'Заблокировано' }) },
+    { key: 'unblock', group: 'status', label: 'Разблокировать', icon: 'fa-lock-open', hidden: !allows(sel, u => !u.isActive), onRun: () => bulk.run({ action: 'unblock', title: 'Разблокировать пользователей?', message: 'Они снова смогут входить на сайт.', confirmLabel: 'Разблокировать', doneLabel: 'Разблокировано' }) },
+    { key: 'delete', label: 'Удалить', icon: 'fa-trash', danger: true, hidden: !isSystemAdmin, onRun: () => bulk.run({ action: 'delete', title: 'Удалить пользователей?', message: 'Учётные записи будут удалены без возможности восстановления. Ваша учётная запись будет пропущена.', confirmLabel: 'Удалить', danger: true, doneLabel: 'Удалено' }) },
+  ];
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Пользователи" description="Поиск, роли и блокировка учётных записей." />
-
       <div className="flex flex-wrap items-center gap-3">
         <SearchInput label="Поиск пользователя" placeholder="Имя или email…" value={searchInput} onChange={setSearchInput} />
         <Segmented label="Роль" value={role} onChange={setRole}
           options={[{ value: '', label: 'Все' }, { value: 'Volunteer', label: 'Волонтёры' }, { value: 'Organizer', label: 'Организаторы' }, { value: 'Admin', label: 'Админы' }]} />
+        {isSystemAdmin && (
+          <Link to="/admin/volunteers" className="btn btn-secondary no-underline">
+            <i className="fas fa-address-book" aria-hidden /> База волонтёров
+          </Link>
+        )}
         <Segmented label="Статус" value={statusValue} onChange={v => setIsActive(v === 'all' ? null : v === 'active')}
           options={[{ value: 'all', label: 'Любой' }, { value: 'active', label: 'Не заблокированные' }, { value: 'blocked', label: 'Заблокированные' }]} />
         <label className="inline-flex items-center gap-2 text-sm text-ink-700">
@@ -370,9 +419,11 @@ export function AdminUsersPage() {
         <select aria-label="Сортировка" value={sort} onChange={e => setSort(e.target.value as UserSort)} className="px-3 py-2 text-sm">
           {(Object.keys(USER_SORTS) as UserSort[]).map(key => <option key={key} value={key}>{USER_SORTS[key].label}</option>)}
         </select>
+        <div className="ml-auto"><ColumnsToggle state={cols} /></div>
       </div>
 
-      <Card className="overflow-hidden">
+      <Card className="overflow-clip">
+        {!failed && (users.length > 0 || selection.isSelectionMode) && <BulkBar selection={selection} pageIds={users.filter(canSelect).map(u => u.id)} list={list} actions={bulkActions} busy={bulk.busy} />}
         {loading && users.length === 0 ? (
           <ListSkeleton rows={8} />
         ) : failed ? (
@@ -387,18 +438,21 @@ export function AdminUsersPage() {
             <table className="rtable w-full text-sm">
               <thead>
                 <tr>
-                  <th className="px-4 text-left">Пользователь</th>
-                  <th className="px-4 text-left">Роль</th>
-                  <th className="px-4 text-left">Статус</th>
-                  <th className="px-4 text-left hidden md:table-cell">Регистрация</th>
-                  <th className="px-4 text-left hidden 2xl:table-cell">Активность</th>
-                  <th className="px-4 text-right"><span className="sr-only">Действия</span></th>
+                  {selection.isSelectionMode && <th className="pl-4 pr-0 w-8"><span className="sr-only">Выбор</span></th>}
+                  {shown('user') && <th className="px-4 text-left">Пользователь</th>}
+                  {shown('role') && <th className="px-4 text-left">Роль</th>}
+                  {shown('status') && <th className="px-4 text-left">Статус</th>}
+                  {shown('createdAt') && <th className="px-4 text-left hidden md:table-cell">Регистрация</th>}
+                  {shown('activity') && <th className="px-4 text-left hidden 2xl:table-cell">Активность</th>}
+                  <th className="px-4 text-right w-px whitespace-nowrap"><span className="sr-only">Действия</span></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
-                {users.map(user => (
-                  <tr key={user.id}>
-                    <td className="px-4 py-3 rt-full">
+              <tbody ref={windowRef} className="divide-y divide-line">
+                <Spacer as="tr" colSpan={colSpan} height={windowed.padTop} />
+                {users.slice(windowed.start, windowed.end).map(user => (
+                  <tr key={user.id} className={selectedRowCls(canSelect(user) && selection.isSelected(user.id))}>
+                    {selection.isSelectionMode && <td className="pl-4 pr-0 py-3"><RowSelect selection={selection} id={user.id} label={user.fullName || user.email} disabled={!canSelect(user)} /></td>}
+                    {shown('user') && <td className="px-4 py-3 rt-grow">
                       <div className="flex items-center gap-3 min-w-0">
                         <Avatar name={user.fullName || user.email} src={user.avatarUrl} size="md" />
                         <div className="min-w-0">
@@ -406,11 +460,11 @@ export function AdminUsersPage() {
                           <p className="meta truncate max-w-[12rem] sm:max-w-[16rem]">{user.email}</p>
                         </div>
                       </div>
-                    </td>
-                    <td className="px-4 py-3"><StatusBadge tone={ROLE_TONE[user.role] ?? 'neutral'}>{ROLE_LABEL[user.role] ?? user.role}</StatusBadge></td>
-                    <td className="px-4 py-3"><StatusBadge tone={accountStatus(user).tone}>{accountStatus(user).label}</StatusBadge></td>
-                    <td className="px-4 py-3 hidden md:table-cell text-ink-500 whitespace-nowrap">{new Date(user.createdAt).toLocaleDateString('ru-RU')}</td>
-                    <td className="px-4 py-3 hidden 2xl:table-cell meta whitespace-nowrap">заявок {user.participationsCount} · посещено {user.attendedEventsCount} · вход: {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleDateString('ru-RU') : 'не входил'}</td>
+                    </td>}
+                    {shown('role') && <td className="px-4 py-3"><StatusBadge tone={ROLE_TONE[user.role] ?? 'neutral'}>{user.role === 'Admin' && user.adminSections !== undefined ? adminRoleLabel(user.adminSections) : ROLE_LABEL[user.role] ?? user.role}</StatusBadge></td>}
+                    {shown('status') && <td className="px-4 py-3"><StatusBadge tone={accountStatus(user).tone}>{accountStatus(user).label}</StatusBadge></td>}
+                    {shown('createdAt') && <td className="px-4 py-3 hidden md:table-cell text-ink-500 whitespace-nowrap">{new Date(user.createdAt).toLocaleDateString('ru-RU')}</td>}
+                    {shown('activity') && <td className="px-4 py-3 hidden 2xl:table-cell meta whitespace-nowrap">заявок {user.participationsCount} · посещено {user.attendedEventsCount} · вход: {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleDateString('ru-RU') : 'не входил'}</td>}
                     <td className="px-4 py-3 rt-end">
                       <div className="flex items-center justify-end gap-1">
                         <Button variant="secondary" size="sm" onClick={() => openDetail(user.id)}>Профиль</Button>
@@ -419,12 +473,14 @@ export function AdminUsersPage() {
                     </td>
                   </tr>
                 ))}
+                <Spacer as="tr" colSpan={colSpan} height={windowed.padBottom} />
               </tbody>
             </table>
           </div>
         )}
-        <Pagination skip={skip} take={TAKE} total={total} onChange={setSkip} />
+        <ListFooter list={list} />
       </Card>
+
 
       {selectedUser && (
         <Modal title="Информация о пользователе" isOpen={!!selectedUser} onClose={() => setSelectedUser(null)}>

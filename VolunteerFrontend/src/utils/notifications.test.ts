@@ -15,6 +15,8 @@ describe('переходы по уведомлениям', () => {
 
   it('новость, запись организации и решение о вступлении ведут к своему предмету', () => {
     expect(notificationTarget({ type: 'NewsPublished', data: json({ newsId: 'n1' }) }, volunteer)).toBe('/news/n1');
+    expect(notificationTarget({ type: 'EventInvitation', data: json({ eventId: 'e1', invitationId: 'i1' }) }, volunteer)).toBe('/invitations/i1');
+    expect(notificationTarget({ type: 'EventInvitationAnswered', data: json({ eventId: 'e1' }) }, volunteer)).toBe('/events/e1');
     expect(notificationTarget({ type: 'NewOrganizationPost', data: json({ organizationId: 'o1', postId: 'p1', eventId: 'e9' }) }, volunteer))
       .toBe('/organizations/o1');
     expect(notificationTarget({ type: 'MembershipApproved', data: json({ organizationId: 'o2' }) }, volunteer)).toBe('/organizations/o2');
@@ -30,6 +32,7 @@ describe('переходы по уведомлениям', () => {
     expect(notificationTarget({ type: 'FeedbackReceived', data: null }, admin)).toBe('/admin/feedback');
     expect(notificationTarget({ type: 'AvatarPendingModeration', data: null }, admin)).toBe('/admin/moderation');
     expect(notificationTarget({ type: 'CoverPendingModeration', data: null }, admin)).toBe('/admin/moderation?tab=covers');
+    expect(notificationTarget({ type: 'BookletScanUploaded', data: null }, admin)).toBe('/admin/booklets?tab=scans');
   });
 
   it('без данных и с повреждёнными данными перехода нет, но и ошибки нет', () => {

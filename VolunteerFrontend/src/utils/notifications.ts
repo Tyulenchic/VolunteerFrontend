@@ -1,6 +1,7 @@
 import type { UserNotification } from '../api/notifications';
+import { siteParts } from './siteTime';
 
-interface TargetIds { eventId?: string; organizationId?: string; postId?: string; newsId?: string; }
+interface TargetIds { eventId?: string; organizationId?: string; postId?: string; newsId?: string; taskId?: string; helpRequestId?: string; invitationId?: string; }
 
 /** Идентификаторы из JSON уведомления; повреждённые или пустые данные дают пустой объект, а не ошибку. */
 export function parseNotificationData(data: string | null): TargetIds {
@@ -17,6 +18,7 @@ export function parseNotificationData(data: string | null): TargetIds {
 const STAFF_ROUTES: Record<string, { admin?: string; organizer?: string }> = {
   AvatarPendingModeration: { admin: '/admin/moderation' },
   CoverPendingModeration: { admin: '/admin/moderation?tab=covers' },
+  BookletScanUploaded: { admin: '/admin/booklets?tab=scans' },
   FeedbackReceived: { admin: '/admin/feedback' },
   UserComplaintReceived: { admin: '/admin/moderation?tab=reports' },
   NewOrganizationApplication: { admin: '/admin/organizations', organizer: '/organizer/applications' },
@@ -34,9 +36,31 @@ export function notificationTarget(n: Pick<UserNotification, 'type' | 'data'>, r
     if (route) return route;
   }
   const ids = parseNotificationData(n.data);
+  const staffPage = role.isAdmin ? '/admin' : role.isOrganizer ? '/organizer' : null;
   switch (n.type) {
+    case 'TaskAssigned':
+    case 'TaskChanged':
+    case 'TaskAccepted':
+    case 'TaskReturned':
+    case 'TaskDueSoon':
+    case 'TeamAssigned':
+      return '/my-tasks';
+    case 'TaskSubmitted':
+      return staffPage && ids.eventId ? `${staffPage}/coordination?eventId=${ids.eventId}` : '/my-tasks';
+    case 'TaskOverdue':
+      // Исполнителю — его задачи; тому, кто отвечает за мероприятие, — доска мероприятия.
+      return staffPage && ids.eventId ? `${staffPage}/coordination?eventId=${ids.eventId}` : '/my-tasks';
+    case 'ResponsibleAssigned':
+      if (staffPage) return ids.helpRequestId ? `${staffPage}/help-requests` : ids.eventId ? `${staffPage}/coordination?eventId=${ids.eventId}` : null;
+      return ids.helpRequestId ? '/help' : '/my-tasks';
+    case 'HelpRequestCreated':
+      return staffPage ? `${staffPage}/help-requests` : null;
+    case 'HelpRequestUpdated':
+      return '/help';
     case 'NewsPublished':
       return ids.newsId ? `/news/${ids.newsId}` : null;
+    case 'EventInvitation':
+      return ids.invitationId ? `/invitations/${ids.invitationId}` : ids.eventId ? `/events/${ids.eventId}` : null;
     case 'NewOrganizationPost':
     case 'MembershipApproved':
     case 'MembershipRejected':
@@ -63,6 +87,19 @@ export function notificationIcon(type: string): { icon: string; color: string } 
     case 'MembershipRejected': return { icon: 'fa-people-group', color: 'text-red-600 bg-red-50' };
     case 'FeedbackReceived': return { icon: 'fa-envelope', color: 'text-blue-600 bg-blue-50' };
     case 'SuspiciousLoginAttempt': return { icon: 'fa-shield-halved', color: 'text-red-600 bg-red-50' };
+    case 'EventInvitation': return { icon: 'fa-envelope-open-text', color: 'text-green-600 bg-green-50' };
+    case 'TaskAssigned':
+    case 'TaskChanged': return { icon: 'fa-list-check', color: 'text-blue-600 bg-blue-50' };
+    case 'TaskSubmitted': return { icon: 'fa-clipboard-check', color: 'text-amber-600 bg-amber-50' };
+    case 'TaskAccepted': return { icon: 'fa-circle-check', color: 'text-green-600 bg-green-50' };
+    case 'TaskReturned': return { icon: 'fa-rotate-left', color: 'text-amber-600 bg-amber-50' };
+    case 'TaskDueSoon':
+    case 'EventReminder': return { icon: 'fa-clock', color: 'text-amber-600 bg-amber-50' };
+    case 'TaskOverdue': return { icon: 'fa-triangle-exclamation', color: 'text-red-600 bg-red-50' };
+    case 'TeamAssigned':
+    case 'ResponsibleAssigned': return { icon: 'fa-people-group', color: 'text-indigo-600 bg-indigo-50' };
+    case 'HelpRequestCreated':
+    case 'HelpRequestUpdated': return { icon: 'fa-hand-holding-heart', color: 'text-blue-600 bg-blue-50' };
     default: return { icon: 'fa-bell', color: 'text-gray-600 bg-gray-100' };
   }
 }
@@ -79,5 +116,5 @@ export function timeAgo(iso: string, now: Date = new Date()): string {
   const days = Math.floor(hours / 24);
   if (days === 1) return 'вчера';
   if (days < 7) return `${days} дн назад`;
-  return then.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: then.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+  return then.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: siteParts(then).y === siteParts(now).y ? undefined : 'numeric' });
 }

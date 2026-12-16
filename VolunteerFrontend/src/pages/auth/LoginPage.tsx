@@ -36,7 +36,7 @@ export function LoginPage() {
       <SideArt />
       <div className="relative z-10 bg-white rounded-2xl shadow-xl w-full max-w-md p-8">
         <div className="text-center mb-8">
-          <img src={logo} alt="Волонтёры ПМР" className="mx-auto mb-4 h-28 w-auto" />
+          <img src={logo} alt="Волонтёры ПМР" className="mx-auto mb-4 h-32 w-32 rounded-full" />
           <h1 className="vol-compact">Вход в систему</h1>
           <p className="text-gray-600 mt-1">Добро пожаловать обратно!</p>
         </div>

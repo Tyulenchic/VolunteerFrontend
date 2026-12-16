@@ -91,3 +91,9 @@ export function adminErrorMessage(err: unknown, fallback: string): string {
   if (text === 'Произошла ошибка. Попробуйте ещё раз.') return fallback;
   return plain(text);
 }
+
+/** Причина отказа из ответа сервера (например, пропущенная запись массового действия) — понятными словами. */
+export function plainReason(text: string): string {
+  for (const [re, friendly] of RULES) if (re.test(text)) return friendly;
+  return plain(text);
+}

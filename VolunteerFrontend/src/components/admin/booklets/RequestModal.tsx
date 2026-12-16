@@ -8,29 +8,40 @@ import { useAuthBlobUrl } from '../../SecureImage';
 import { Button } from '../../ui/Button';
 import { ErrorState } from '../../ui/PageStates';
 import { ListSkeleton } from '../../ui/Skeleton';
+import { useAuth } from '../../../context/AuthContext';
+import { todayIso } from '../../../utils/todayIso';
 import { BookletAccountCard } from './BookletAccountCard';
+import { BookletNumberField, numberLabel, useBookletNumberCheck } from './BookletNumberField';
 
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
 
 /**
- * Заявка волонтёра на бумажную книжку: заполненная форма, предупреждения о двойниках и решение. Номер необязателен:
- * если его не вписать, сервер возьмёт подходящий (V-00 и прежний id аккаунта, если свободен, иначе следующий).
+ * Заявка волонтёра на бумажную книжку: заполненная форма, предупреждения о двойниках и решение. Номер сразу
+ * подставлен значением: V- и числовой ID аккаунта (у людей со старого сайта — их прежний ID). Его можно исправить:
+ * вписываются только цифры, а занятый чужой книжкой номер помечается предупреждением, и выдать его нельзя.
  */
 export function RequestModal({ requestId, onClose, onDone }: { requestId: string; onClose: () => void; onDone: () => void }) {
   const { notify } = useNotification();
   const [item, setItem] = useState<BookletRequestDetailsDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [number, setNumber] = useState('');
-  const [issuedAt, setIssuedAt] = useState('');
+  const [issuedAt, setIssuedAt] = useState(todayIso);
   const [note, setNote] = useState('');
   const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState(false);
   const photo = useAuthBlobUrl(item?.photoUrl);
+  const { user: admin } = useAuth();
+  const check = useBookletNumberCheck(number);
+  const adminName = admin ? ([admin.lastName, admin.firstName].filter(Boolean).join(' ') || admin.email) : null;
 
   useEffect(() => {
     let alive = true;
     bookletAdminApi.request(requestId)
-      .then(r => { if (alive) setItem(r); })
+      .then(r => {
+        if (!alive) return;
+        setItem(r);
+        if (r.status === 'Pending') setNumber(String(r.suggestedNumber));
+      })
       .catch(e => { if (alive) setError(adminErrorMessage(e, 'Не удалось загрузить заявку.')); });
     return () => { alive = false; };
   }, [requestId]);
@@ -83,18 +94,22 @@ export function RequestModal({ requestId, onClose, onDone }: { requestId: string
 
           {pending && !rejecting && (
             <div className="grid sm:grid-cols-2 gap-3">
-              <label className="block text-ink-500">Номер книжки
-                <input value={number} onChange={e => setNumber(e.target.value)} placeholder={item.suggestedLabel} aria-describedby="rq-number-hint" className="mt-1 w-full px-3 py-2 text-sm" />
-                <span id="rq-number-hint" className="block text-xs text-ink-400 mt-1">
-                  V-00 и число. Если не вписать, будет {item.suggestedLabel}
-                  {item.account?.legacyWpId != null && item.account.suggestedLabel ? ` (по id ${item.account.legacyWpId} со старого сайта)` : ''}.
-                </span>
-              </label>
+              <BookletNumberField value={number} onChange={setNumber} check={check}
+                hint={item.account?.userNumber != null && item.account.suggestedFree
+                  ? `Подставлен номер по ID ${item.account.userNumber}. Его можно исправить.`
+                  : item.account?.userNumber != null
+                    ? `Номер по ID ${item.account.userNumber} занят книжкой другого человека, подставлен следующий свободный.`
+                    : 'Подставлен следующий свободный номер.'} />
               <label className="block text-ink-500">Дата выдачи
                 <input type="date" value={issuedAt} onChange={e => setIssuedAt(e.target.value)} className="mt-1 w-full px-3 py-2 text-sm" />
                 <span className="block text-xs text-ink-400 mt-1">Можно оставить пустой и вписать при выдаче.</span>
               </label>
             </div>
+          )}
+          {pending && !rejecting && adminName && (
+            <p className="rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-500">
+              Книжку заполняет и выдаёт: <strong className="text-ink-900">{adminName}</strong>. Это сохранится в карточке книжки и в журнале действий.
+            </p>
           )}
           {pending && rejecting && (
             <label className="block text-ink-500">Причина (её увидит волонтёр)
@@ -107,7 +122,7 @@ export function RequestModal({ requestId, onClose, onDone }: { requestId: string
             {pending && !rejecting && <Button variant="danger" onClick={() => setRejecting(true)} disabled={busy}>Отклонить…</Button>}
             {pending && rejecting && <Button variant="secondary" onClick={() => setRejecting(false)} disabled={busy}>Назад</Button>}
             {pending && rejecting && <Button variant="danger" loading={busy} onClick={() => void run(() => bookletAdminApi.reject(item.id, note.trim()), 'Заявка отклонена')}>Отклонить заявку</Button>}
-            {pending && !rejecting && <Button loading={busy} onClick={() => void run(() => bookletAdminApi.issue(item.id, number.trim() || null, issuedAt || null), 'Книжка выдана')}>Выдать книжку</Button>}
+            {pending && !rejecting && <Button loading={busy} disabled={check.status === 'taken' || check.status === 'invalid'} onClick={() => void run(() => bookletAdminApi.issue(item.id, numberLabel(number), issuedAt || null), 'Книжка выдана')}>Выдать книжку</Button>}
           </div>
         </div>
       )}

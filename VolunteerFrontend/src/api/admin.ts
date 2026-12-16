@@ -22,6 +22,7 @@ import { downloadFile, type DossierFormat } from '../utils/downloadFile';
 
 const API_BASE = '/api/admin';
 
+
 export interface ParticipationActionDto {
   comment?: string | null;
 }
@@ -29,10 +30,14 @@ export interface ParticipationActionDto {
 /** Числа для меню админки; разделы, закрытые администратору, сервер не присылает. */
 export interface AdminNavCounters {
   events?: { drafts: number; completed: number };
+  /** Новые заявки на помощь (статус «Новая»): ждут, чтобы их взяли или отклонили. Входит в раздел мероприятий. */
+  helpRequests?: { new: number };
+  /** Сданная волонтёрами работа по задачам, которую нужно принять или вернуть. Входит в раздел мероприятий. */
+  coordination?: { reviews: number };
   participations?: { pending: number };
   news?: { drafts: number };
   moderation?: { avatars: number; covers?: number; reports: number };
-  booklets?: { pending: number };
+  booklets?: { pending: number; scans?: number };
   feedback?: { unread: number };
 }
 
@@ -91,8 +96,12 @@ export const adminApi = {
     await apiClient.post(`${API_BASE}/users/${userId}/unblock`, { reason });
   },
 
-  async changeUserRole(userId: string, newRole: 'Volunteer' | 'Organizer' | 'Admin') {
-    await apiClient.post(`${API_BASE}/users/${userId}/change-role`, { newRole });
+  /**
+   * Смена роли. Для администратора можно сразу передать разделы (`adminSections`, null — полный доступ), для организатора —
+   * организацию (`organizationId`): роль выдаётся вместе с ней.
+   */
+  async changeUserRole(userId: string, newRole: 'Volunteer' | 'Organizer' | 'Admin', options: { adminSections?: string[] | null; organizationId?: string } = {}) {
+    await apiClient.post(`${API_BASE}/users/${userId}/change-role`, { newRole, ...options });
   },
 
   /** Ссылка сброса пароля уходит на почту аккаунта; основание обращения пишется в журнал. */
@@ -176,11 +185,12 @@ export const adminApi = {
   // ==================== EVENTS ====================
 
   async getEvents(skip = 0, take = 20, search?: string, status?: string, sort?: string, order?: 'asc' | 'desc') {
-    const res = await apiClient.get<{ items: AdminEventListDto[]; total: number }>(
+    const res = await apiClient.get<{ items: AdminEventListDto[]; total: number; statusCounts?: Partial<Record<AdminEventListDto['status'], number>> }>(
         `${API_BASE}/events`,
         { params: { skip, take, search, status, sort, order } }
     );
-    return { Items: res.data.items, Total: res.data.total };
+    // statusCounts — сколько мероприятий каждого статуса во всём фильтре (для выделения «всех результатов»).
+    return { Items: res.data.items, Total: res.data.total, StatusCounts: res.data.statusCounts ?? {} };
   },
 
   async createEvent(data: any) {
@@ -287,6 +297,16 @@ export const adminApi = {
   /** Завершённое мероприятие — в архив: запись остаётся, посетителям не показывается. */
   async archiveEvent(eventId: string) {
     await apiClient.post(`/api/events/${eventId}/archive`);
+  },
+
+  /** Опубликованное — обратно в черновики: скрывается с сайта, заявки и участники сохраняются. */
+  async unpublishEvent(eventId: string) {
+    await apiClient.post(`/api/events/${eventId}/unpublish`);
+  },
+
+  /** Из архива — в статус, который был до архива (завершено или отменено). */
+  async restoreEvent(eventId: string) {
+    await apiClient.post(`/api/events/${eventId}/restore`);
   },
 
   // ==================== PARTICIPATIONS ====================
@@ -405,6 +425,11 @@ export const adminApi = {
       params: { monthsBack },
     });
     return res.data;
+  },
+
+  /** CSV регистраций по месяцам: файл (UTF-8 с BOM, «;») собирает сервер, браузер только сохраняет его. */
+  exportAnalyticsCsv(monthsBack = 12) {
+    return downloadFile(`${API_BASE}/analytics/export`, { monthsBack: String(monthsBack) }, 'analytics.csv');
   },
 
   // ==================== NOTIFICATIONS ====================

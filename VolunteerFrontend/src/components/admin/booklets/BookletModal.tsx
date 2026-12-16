@@ -9,10 +9,12 @@ import { useAuthBlobUrl } from '../../SecureImage';
 import { Button } from '../../ui/Button';
 import { ErrorState } from '../../ui/PageStates';
 import { ListSkeleton } from '../../ui/Skeleton';
+import { BookletScanGallery } from '../../profile/BookletScans';
+import { todayIso } from '../../../utils/todayIso';
+import { BookletNumberField, numberLabel, useBookletNumberCheck } from './BookletNumberField';
 
 /**
- * Одна книжка: данные для печати, печать PDF, номер (меняет только системный администратор) и аккаунт, к которому
- * она привязана. Изменение данных создаёт новую версию, и PDF собирается заново.
+ * Одна книжка: данные, номер (меняет только системный администратор) и аккаунт, к которому она привязана.
  */
 export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: string; onClose: () => void; onChanged: () => void }) {
   const { isSystemAdmin } = useAuth();
@@ -28,11 +30,13 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
   const [number, setNumber] = useState('');
   const [accountId, setAccountId] = useState('');
   const photo = useAuthBlobUrl(item?.photoUrl);
+  const check = useBookletNumberCheck(number, item?.id);
 
   const fill = (b: BookletDetailsDto) => {
     setItem(b);
     setLastName(b.lastName); setFirstName(b.firstName); setMiddleName(b.middleName ?? '');
-    setBirthYear(String(b.birthYear)); setIssuedAt(b.issuedAt ?? ''); setNumber(b.label);
+    // Дата выдачи ещё не стоит — подставляем сегодняшнюю; она запишется после «Сохранить данные».
+    setBirthYear(String(b.birthYear)); setIssuedAt(b.issuedAt ?? todayIso()); setNumber(String(b.number));
   };
 
   useEffect(() => {
@@ -55,11 +59,6 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
     finally { setBusy(false); }
   };
 
-  const openPdf = async () => {
-    try { await bookletAdminApi.openPdf(bookletId); }
-    catch (e) { setError(adminErrorMessage(e, 'Не удалось подготовить PDF.')); }
-  };
-
   const edited = item !== null && (lastName !== item.lastName || firstName !== item.firstName || middleName !== (item.middleName ?? '')
     || birthYear !== String(item.birthYear) || issuedAt !== (item.issuedAt ?? ''));
 
@@ -68,12 +67,6 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
       {!item && !error ? <ListSkeleton /> : !item ? <ErrorState message={error ?? ''} /> : (
         <div className="space-y-5 text-sm">
           {error && <div role="alert" className="p-3 bg-danger-50 text-danger-700 border border-danger-200 rounded-lg">{error}</div>}
-
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => void openPdf()}><i className="fas fa-print" aria-hidden />Печать</Button>
-            <Button size="sm" variant="secondary" onClick={() => void run(() => bookletAdminApi.downloadPdf(item.id, item.label), 'PDF скачан', false)}><i className="fas fa-file-pdf" aria-hidden />Скачать PDF</Button>
-            <span className="meta self-center">Версия {item.version}: при изменении данных PDF собирается заново. Подпись и печать (М.П.) в PDF остаются пустыми.</span>
-          </div>
 
           <div className="flex gap-4">
             {photo && <img src={photo} alt="Фото владельца книжки" className="w-24 aspect-[3/4] object-cover rounded-lg border border-line" />}
@@ -85,6 +78,9 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
               <label className="text-ink-500">Дата выдачи<input type="date" value={issuedAt} onChange={e => setIssuedAt(e.target.value)} className="mt-1 w-full px-3 py-2 text-sm" /></label>
             </div>
           </div>
+          {!item.issuedAt && issuedAt === todayIso() && (
+            <p className="meta">Дата выдачи подставлена сегодняшняя. Нажмите «Сохранить данные», чтобы она записалась в книжку.</p>
+          )}
           <div className="flex justify-end">
             <Button loading={busy} disabled={!edited} onClick={() => void run(() => bookletAdminApi.update(item.id, {
               lastName: lastName.trim(), firstName: firstName.trim(), middleName: middleName.trim() || null, birthYear: Number(birthYear), issuedAt: issuedAt || null,
@@ -94,12 +90,21 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
           <fieldset className="border-t border-line pt-4 space-y-2">
             <legend className="font-semibold text-ink-900">Номер</legend>
             {isSystemAdmin ? (
-              <div className="flex flex-wrap items-end gap-2">
-                <label className="text-ink-500">V-00 и число<input value={number} onChange={e => setNumber(e.target.value)} className="mt-1 block px-3 py-2 text-sm" aria-describedby="bk-num-hint" /></label>
-                <Button variant="secondary" loading={busy} disabled={number.trim() === item.label} onClick={() => void run(() => bookletAdminApi.changeNumber(item.id, number.trim()), 'Номер изменён')}>Изменить номер</Button>
-                <p id="bk-num-hint" className="meta w-full">Номер уникален и не используется повторно: занятый номер сохранить нельзя. Изменение записывается в журнал.</p>
+              <div className="flex flex-wrap items-start gap-3">
+                <div className="min-w-[14rem] flex-1">
+                  <BookletNumberField value={number} onChange={setNumber} check={check}
+                    hint="Номер уникален и не используется повторно: занятый номер сохранить нельзя. Изменение записывается в журнал." />
+                </div>
+                <Button variant="secondary" loading={busy} className="mt-6"
+                  disabled={numberLabel(number) === null || numberLabel(number) === item.label || check.status === 'taken'}
+                  onClick={() => void run(() => bookletAdminApi.changeNumber(item.id, numberLabel(number) ?? ''), 'Номер изменён')}>Изменить номер</Button>
               </div>
             ) : <p className="meta">Номер {item.label}. Менять номер может только системный администратор.</p>}
+            <p className="meta">
+              {item.issuedBy
+                ? <>Заполнил и выдал: <strong className="text-ink-900">{item.issuedBy.name}</strong> ({item.issuedBy.email}), {new Date(item.createdAt).toLocaleDateString('ru-RU')}.</>
+                : 'Выдавшего администратора нет: книжка загружена из файла.'}
+            </p>
           </fieldset>
 
           <fieldset className="border-t border-line pt-4 space-y-2">
@@ -107,10 +112,17 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
             {item.userId ? (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-ink-700">{item.accountName || '—'} · {item.accountEmail}</span>
+                <code className="rounded bg-surface-3 px-1.5 py-0.5 text-[12px] text-ink-500" title="ID пользователя">{item.userId}</code>
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => bookletAdminApi.reassign(item.id, null), 'Книжка снята с аккаунта')}>Снять с аккаунта</Button>
               </div>
             ) : (
               <p className="text-ink-500">{item.accountDeleted ? 'Аккаунт удалён: номер и данные сохранены.' : 'Книжка не привязана к аккаунту.'}</p>
+            )}
+            {!!item.scans?.length && (
+              <div className="space-y-2 pt-1">
+                <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">Скан бумажной книжки от владельца ({item.scans.length} стр.)</p>
+                <BookletScanGallery scans={item.scans} admin />
+              </div>
             )}
             {item.freeAccounts.length > 0 && (
               <div className="space-y-1">

@@ -5,7 +5,7 @@ export type BookletRequestStatus = 'Pending' | 'Issued' | 'Rejected';
 export interface BookletDto {
   id: string;
   number: number;
-  /** Номер в стандартном виде: V-00414. */
+  /** Номер в стандартном виде: V- и пять цифр (V-00414, V-01234). */
   label: string;
   lastName: string;
   firstName: string;
@@ -24,6 +24,19 @@ export interface BookletDto {
   accountName?: string | null;
   /** Аккаунт удалён: книжка хранит номер и данные и ждёт новый аккаунт этого человека. */
   accountDeleted?: boolean;
+  /** Администратор, который заполнил и выдал книжку (null — загружена из файла). Только администраторам. */
+  issuedBy?: { id: string; name: string; email: string } | null;
+}
+
+/** Ответ на вопрос «что за номер я вписал»: как он запишется, свободен ли и чья книжка его занимает. */
+export interface BookletNumberCheck {
+  valid: boolean;
+  number: number | null;
+  label: string | null;
+  free: boolean;
+  holder: { id: string; label: string; name: string; issuedAt: string | null } | null;
+  /** Следующий номер выше всех выданных. */
+  nextFreeLabel: string;
 }
 
 export interface BookletRequestDto {
@@ -52,6 +65,18 @@ export interface BookletState {
   request: BookletRequestDto | null;
   /** Форма открыта: книжки ещё нет, заявки нет (или прошлая заявка отклонена). */
   canRequest: boolean;
+  /** Страницы бумажной книжки, которую человек уже получил раньше (скан или фото). */
+  scans?: BookletScan[];
+  /** Сколько страниц можно загрузить. */
+  maxScans?: number;
+}
+
+/** Страница скана бумажной книжки. Адреса не публичные: открываются только с токеном (владелец и админы книжек). */
+export interface BookletScan {
+  id: string;
+  url: string;
+  thumbnailUrl: string;
+  uploadedAt: string;
 }
 
 export interface BookletAccountRef { id: string; email: string; name: string }
@@ -68,20 +93,28 @@ export interface BookletAccount {
   birthYear: number | null;
   phone: string | null;
   role: string;
-  /** id на старом сайте (WordPress): из него складывается номер V-00…; null — аккаунт создан на новом сайте. */
+  /** Числовой ID аккаунта: у людей со старого сайта — их прежний ID, у остальных выдаётся при регистрации. */
+  userNumber: number | null;
+  /** id на старом сайте (WordPress); null — аккаунт создан на новом сайте. */
   legacyWpId: number | null;
   userLogin: string | null;
   /** Номер, который человек сам вписал в профиль. */
   profileBookNumber: string | null;
   /** Уже выданная книжка этого аккаунта. */
   bookletLabel: string | null;
-  /** V-00 и старый id, если такой номер ещё свободен. */
+  /** Номер книжки по этому ID (V-01234). */
   suggestedLabel: string | null;
+  /** Свободен ли он: его могла занять книжка другого человека. */
+  suggestedFree: boolean;
+  /** Сканы бумажной книжки, которые прислал человек: по ним сверяют номер и данные. */
+  scans?: BookletScan[];
 }
 
 export interface BookletRequestDetailsDto extends BookletRequestDto {
   /** Аккаунт, подавший заявку (null — аккаунт удалён). */
   account?: BookletAccount | null;
+  /** Сканы бумажной книжки этого человека, если он их прислал. */
+  scans?: BookletScan[];
   sameBooklets: BookletDto[];
   sameAccounts: BookletAccountRef[];
   suggestedNumber: number;
@@ -91,6 +124,8 @@ export interface BookletRequestDetailsDto extends BookletRequestDto {
 export interface BookletDetailsDto extends BookletDto {
   sameBooklets: BookletDto[];
   freeAccounts: BookletAccountRef[];
+  /** Сканы бумажной книжки, присланные владельцем аккаунта. */
+  scans?: BookletScan[];
 }
 
 export interface BookletRequestPage { items: BookletRequestDto[]; total: number; pending: number }
@@ -104,7 +139,7 @@ export interface DuplicateAccount {
 
 /** Что перенесено на основной аккаунт при склейке. */
 export interface AccountMergeResult {
-  primaryId: string; primaryEmail: string; booklet: string | null; bookletRequest: boolean;
+  primaryId: string; primaryEmail: string; booklet: string | null; bookletRequest: boolean; bookletScans?: number;
   participations: number; memberships: number; organizationApplications: number; feedback: number;
 }
 

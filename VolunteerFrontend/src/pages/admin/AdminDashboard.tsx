@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminApi } from '../../api/admin';
+import { siteParts } from '../../utils/siteTime';
 import { useNotification } from '../../context/NotificationContext';
 import { adminErrorMessage } from '../../utils/adminErrors';
 import { auditAction } from '../../utils/auditActions';
@@ -201,8 +202,8 @@ export function AdminDashboard() {
                   className="group rounded-card border border-line bg-surface no-underline shadow-card transition-colors hover:border-line-strong p-4 flex flex-col gap-3">
                   <div className="flex items-start gap-3">
                     <div className="w-12 shrink-0 rounded-control bg-brand-50 text-brand-700 text-center py-1.5 leading-none">
-                      <div className="text-lg font-bold font-heading">{d.getDate()}</div>
-                      <div className="text-[10px] font-semibold uppercase tracking-wide mt-1">{MONTHS[d.getMonth()]}</div>
+                      <div className="text-lg font-bold font-heading">{siteParts(d).d}</div>
+                      <div className="text-[10px] font-semibold uppercase tracking-wide mt-1">{MONTHS[siteParts(d).m - 1]}</div>
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-ink-900 line-clamp-2 group-hover:text-brand-700">{ev.title}</p>

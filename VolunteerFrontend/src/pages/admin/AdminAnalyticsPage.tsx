@@ -9,6 +9,8 @@ import { EmptyState, ErrorState } from '../../components/ui/PageStates';
 import { Skeleton } from '../../components/ui/Skeleton';
 import type { AdminAnalyticsDto } from '../../types/admin';
 import { categoryLabel } from '../../utils/eventCategories';
+import { adminErrorMessage } from '../../utils/adminErrors';
+import { useNotification } from '../../context/NotificationContext';
 
 const formatMonth = (dateString: string) => {
   try {
@@ -130,6 +132,7 @@ export function AdminAnalyticsPage() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [monthsBack, setMonthsBack] = useState(12);
+  const { notify } = useNotification();
 
   const beginRequest = useLatestRequest();
   const load = useCallback(async () => {
@@ -151,18 +154,11 @@ export function AdminAnalyticsPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  const handleExportCSV = () => {
+  // Файл собирает сервер (UTF-8 с одним BOM, «;», CRLF): так Excel сразу видит кириллицу.
+  const handleExportCSV = async () => {
     if (!analytics) return;
-    const header = 'Месяц,Всего регистраций,Волонтёров,Организаторов\n';
-    const rows = analytics.registrationTrends
-      .map((r) => `${formatMonth(r.month)},${r.totalRegistrations},${r.volunteerRegistrations},${r.organizerRegistrations}`)
-      .join('\n');
-    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `analytics-${new Date().toISOString().split('T')[0]}.csv`;
-    link.click();
-    URL.revokeObjectURL(link.href);
+    try { await adminApi.exportAnalyticsCsv(monthsBack); }
+    catch (e) { notify(adminErrorMessage(e, 'Не удалось выгрузить файл.'), 'error'); }
   };
 
   const actions: ReactNode = (
@@ -173,7 +169,7 @@ export function AdminAnalyticsPage() {
         <option value={12}>12 месяцев</option>
         <option value={24}>24 месяца</option>
       </select>
-      <Button variant="secondary" onClick={handleExportCSV} disabled={!analytics}><i className="fas fa-download" />CSV</Button>
+      <Button variant="secondary" onClick={() => void handleExportCSV()} disabled={!analytics}><i className="fas fa-download" />CSV</Button>
     </>
   );
 
@@ -191,7 +187,7 @@ export function AdminAnalyticsPage() {
             <TopList title="Популярные мероприятия" empty="Данных пока нет"
               items={analytics.topEvents.map(e => ({ id: e.id, name: e.title, meta: `${e.participantsCount} участников` }))} />
             <TopList title="Активные волонтёры" empty="Данных пока нет"
-              items={analytics.topVolunteers.map(v => ({ id: v.id, name: v.name, meta: `${v.eventsAttended} мероприятий · ${v.hoursVolunteered} ч` }))} />
+              items={analytics.topVolunteers.map(v => ({ id: v.id, name: v.name, meta: `${v.eventsAttended} мероприятий` }))} />
             <TopList title="Активные организаторы" empty="Данных пока нет"
               items={analytics.topOrganizers.map(o => ({ id: o.id, name: o.name, meta: `${o.eventsCreated} мероприятий · ${o.totalParticipants} участников` }))} />
           </div>

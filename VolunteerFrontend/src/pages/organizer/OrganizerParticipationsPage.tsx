@@ -104,7 +104,7 @@ export function OrganizerParticipationsPage() {
                     </p>
                     <p className="meta mt-0.5">
                       {p.organizationName && <>{p.organizationName} · </>}
-                      <a href={`mailto:${p.userEmail}`} className="hover:underline">{p.userEmail}</a>
+                      {p.userEmail ? <a href={`mailto:${p.userEmail}`} className="hover:underline">{p.userEmail}</a> : 'контакты скрыты'}
                       {p.userPhone && <> · {p.userPhone}</>} · подана {fmt(p.createdAt)}
                     </p>
                     {p.adminComment && <p className="mt-1.5 text-[13px] text-ink-400">Комментарий: {p.adminComment}</p>}

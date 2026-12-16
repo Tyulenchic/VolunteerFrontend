@@ -96,12 +96,15 @@ export interface AdminEventListDto {
   id: string;
   title: string;
   startsAt: string;
+  endsAt: string;
   location: string;
   totalParticipations: number;
   approvedParticipations: number;
   freeSlots?: number;
   createdAt: string;
   createdBy: string;
+  /** Миниатюра обложки (null — фото не добавлено). */
+  coverImageUrl?: string | null;
   /** Запланированная публикация черновика (ISO, UTC). */
   scheduledPublishAt?: string | null;
   status: 'Draft' | 'Published' | 'Cancelled' | 'Completed' | 'Archived';

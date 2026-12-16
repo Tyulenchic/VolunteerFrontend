@@ -6,6 +6,9 @@ import { EventImage } from '../../components/EventImage';
 import { Breadcrumbs } from '../../components/afisha/Breadcrumbs';
 import { NotFoundState } from '../../components/afisha/NotFoundState';
 import { Heading } from '../../components/ui/Heading';
+import { PublicError } from '../../components/PublicStates';
+import { isNotFoundError } from '../../utils/apiError';
+import { useBackToList } from '../../utils/listReturn';
 
 const fmtDate = (s: string) =>
   new Date(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -27,26 +30,41 @@ const CATEGORY_LABELS: Record<string, string> = {
 
 export function NewsDetailPage() {
   const { id } = useParams<{ id: string }>();
+  // «Все новости» и «Новости» в крошках возвращают к тому списку (страница, поиск, категория), из которого открыли новость.
+  const back = useBackToList('/news');
   
   const [news, setNews] = useState<NewsResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // 'notfound' — сервер ответил 404; 'error' — сбой связи или сервера, тогда предлагаем повторить.
+  const [error, setError] = useState<'notfound' | 'error' | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!id) return;
+    let alive = true;
     setLoading(true);
     setError(null);
 
     newsApi.getById(id)
-      .then(setNews)
-      .catch(() => { setError('Новость не найдена'); })
-      .finally(() => setLoading(false));
-  }, [id]);
+      .then(n => { if (alive) setNews(n); })
+      .catch(e => { if (alive) { setNews(null); setError(isNotFoundError(e) ? 'notfound' : 'error'); } })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [id, attempt]);
 
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <Spinner />
+      </div>
+    );
+  }
+
+  if (error === 'error') {
+    return (
+      <div className="wrap min-h-[60vh] py-12 text-center">
+        <PublicError message="Не удалось загрузить новость. Проверьте подключение и попробуйте ещё раз." onRetry={() => setAttempt(a => a + 1)} />
+        <Link to={back.to} onClick={back.onClick} className="text-primary hover:underline inline-block">← Все новости</Link>
       </div>
     );
   }
@@ -62,7 +80,7 @@ export function NewsDetailPage() {
 
   return (
     <>
-      <Breadcrumbs items={[{ to: '/', label: 'Главная' }, { to: '/news', label: 'Новости' }]} current={news.title} />
+      <Breadcrumbs items={[{ to: '/', label: 'Главная' }, { to: back.to, label: 'Новости', onClick: back.onClick }]} current={news.title} />
 
       <article className="wrap pb-section pt-4 sm:pt-6">
         <div className="mx-auto max-w-3xl">
@@ -86,7 +104,7 @@ export function NewsDetailPage() {
           </div>
 
           <footer className="mt-block flex flex-col items-start justify-between gap-4 border-t border-vol-line pt-6 sm:flex-row sm:items-center">
-            <Link to="/news" className="press-flat inline-flex min-h-11 items-center gap-2 font-semibold text-vol-accent no-underline hover:text-primary-dark">
+            <Link to={back.to} onClick={back.onClick} className="press-flat inline-flex min-h-11 items-center gap-2 font-semibold text-vol-accent no-underline hover:text-primary-dark">
               <i className="fas fa-arrow-left" aria-hidden />Все новости
             </Link>
             <div className="flex items-center gap-2">
