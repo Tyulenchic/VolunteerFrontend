@@ -34,7 +34,7 @@ export const canUseSection = (sections: readonly string[] | null | undefined, ke
  * хранится список разделов, поэтому любой набор можно потом подправить галочками.
  */
 export const ADMIN_ROLE_PRESETS: readonly { key: string; label: string; hint: string; sections: readonly AdminSectionKey[] }[] = [
-  { key: 'content', label: 'Контент-менеджер', hint: 'Мероприятия, новости, видеоотчёты и тексты сайта', sections: ['dashboard', 'events', 'news', 'videos', 'content'] },
+  { key: 'content', label: 'Контент-администратор', hint: 'Мероприятия, новости, видеоотчёты и тексты сайта', sections: ['dashboard', 'events', 'news', 'videos', 'content'] },
   { key: 'moderator', label: 'Модератор', hint: 'Модерация аватаров и жалоб, обращения, пользователи и блокировка', sections: ['dashboard', 'users', 'feedback', 'moderation'] },
   { key: 'coordinator', label: 'Координатор волонтёров', hint: 'Мероприятия, заявки волонтёров, организации и книжки', sections: ['dashboard', 'events', 'participations', 'organizations', 'booklets'] },
   { key: 'analyst', label: 'Аналитик', hint: 'Только просмотр: дашборд и аналитика', sections: ['dashboard', 'analytics'] },

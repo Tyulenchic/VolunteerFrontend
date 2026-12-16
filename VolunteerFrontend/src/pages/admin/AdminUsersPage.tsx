@@ -10,6 +10,7 @@ import { DossierModal } from '../../components/admin/DossierModal';
 import { AccountRecoveryPanel } from '../../components/admin/AccountRecoveryPanel';
 import { EmailSupportPanel } from '../../components/admin/EmailSupportPanel';
 import { AdminAccessPanel } from '../../components/admin/AdminAccessPanel';
+import { AdminRightsTab } from '../../components/admin/AdminRightsTab';
 import { RoleAssignPanel } from '../../components/admin/RoleAssignPanel';
 import { adminRoleLabel } from '../../utils/adminSections';
 import { useAuth } from '../../context/AuthContext';
@@ -318,7 +319,28 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
   );
 }
 
+/**
+ * «Пользователи»: список людей и, у главного администратора, вкладка «Права» — кому какие права в админ-панели.
+ */
 export function AdminUsersPage() {
+  const { isSystemAdmin } = useAuth();
+  const [tab, setTab] = useState<'users' | 'rights'>('users');
+  const showRights = isSystemAdmin && tab === 'rights';
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Пользователи" description={showRights
+        ? 'Кому какие права в админ-панели: модератор, аналитик, контент-администратор, координатор или полный доступ.'
+        : 'Поиск, роли и блокировка учётных записей. Импорт и экспорт — в разделе «База данных».'} />
+      {isSystemAdmin && (
+        <Segmented<'users' | 'rights'> label="Вкладка" value={tab} onChange={setTab}
+          options={[{ value: 'users', label: 'Все пользователи' }, { value: 'rights', label: 'Права' }]} />
+      )}
+      {showRights ? <AdminRightsTab /> : <UsersList />}
+    </div>
+  );
+}
+
+function UsersList() {
   const { user: me, isSystemAdmin } = useAuth();
   const confirm = useConfirm();
   const { notify } = useNotification();
@@ -379,8 +401,6 @@ export function AdminUsersPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Пользователи" description="Поиск, роли и блокировка учётных записей. Импорт и экспорт — в разделе «База данных»." />
-
       <div className="flex flex-wrap items-center gap-3">
         <SearchInput label="Поиск пользователя" placeholder="Имя или email…" value={searchInput} onChange={setSearchInput} />
         <Segmented label="Роль" value={role} onChange={setRole}
