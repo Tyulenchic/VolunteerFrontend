@@ -8,7 +8,7 @@ import { refreshHttp } from "../auth/session";
  * Подменяются адаптеры axios, поэтому проходят реальные перехватчики apiClient и реальный single-flight.
  */
 export type RouteResult = { status: number; data?: unknown } | "network" | "timeout";
-export type RouteHandler = (req: { params: Record<string, unknown>; path: Record<string, string>; authorization?: string }) => RouteResult | Promise<RouteResult>;
+export type RouteHandler = (req: { params: Record<string, unknown>; path: Record<string, string>; authorization?: string; body?: unknown }) => RouteResult | Promise<RouteResult>;
 
 /** "/api/events/:id" против "/api/events/abc" → { id: "abc" }; null, если не совпало. */
 function matchPath(pattern: string, url: string): Record<string, string> | null {
@@ -92,7 +92,8 @@ export class FakeServer {
       const [routeMethod, pattern] = key.split(" ");
       const match = routeMethod === method ? matchPath(pattern, url) : null;
       if (!match) continue;
-      const r = await handler({ params: (config.params ?? {}) as Record<string, unknown>, path: match, authorization: auth });
+      const body = typeof config.data === "string" && config.data !== "" ? JSON.parse(config.data) : config.data;
+      const r = await handler({ params: (config.params ?? {}) as Record<string, unknown>, path: match, authorization: auth, body });
       if (r === "network") return Promise.reject(new AxiosError("Network Error", AxiosError.ERR_NETWORK, config));
       if (r === "timeout") return Promise.reject(new AxiosError(`timeout of ${config.timeout ?? 0}ms exceeded`, AxiosError.ECONNABORTED, config));
       return this.respond(config, r.status, r.data);
@@ -117,7 +118,7 @@ export class FakeServer {
       this.seq++;
       this.validAccess = `A${this.seq}`;
       this.validRefresh = `R${this.seq}`;
-      return this.respond(config, 200, { accessToken: this.validAccess, refreshToken: this.validRefresh });
+      return this.respond(config, 200, { accessToken: this.validAccess, refreshToken: this.validRefresh, accessTokenExpiresAt: "2099-01-01T00:00:00Z" });
     }
 
     if (url === "/api/auth/logout") {
