@@ -1,41 +1,95 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { adminApi } from "../api/admin";
+import { FakeServer, type RouteResult } from "../test/fakeServer";
+import { PhpWorld, php403, php500, phpUser } from "../test/phpBackend";
 import { announceFeedbackRead, navBadges, useAdminNavCounters } from "./adminCounters";
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
+/**
+ * Счётчики в меню админки. Сервер — модель PHP AdminController::navCounters + AdminNavCountersService:
+ * отдаёт только разделы, доступные администратору; feedback.unread — непрочитанное этим администратором.
+ */
+
+let server: FakeServer;
+let world: PhpWorld;
+let db: { draftEvents: number; completedEvents: number; pending: number; draftNews: number; avatars: number; covers: number; reports: number; booklets: number; unread: number };
+let fault: RouteResult | null;
+const admin = phpUser(100, { role: "Admin" });
+
+beforeEach(() => {
+  cleanup();
+  localStorage.clear();
+  server = new FakeServer();
+  world = new PhpWorld(server);
+  admin.adminSections = null;
+  world.signIn(admin);
+  fault = null;
+  db = { draftEvents: 0, completedEvents: 0, pending: 2, draftNews: 0, avatars: 0, covers: 0, reports: 0, booklets: 0, unread: 3 };
+  server.routes.set("GET /api/admin/nav-counters", ({ authorization }) => {
+    if (fault) return fault;
+    if (authorization !== `Bearer ${server.validAccess}`) return { status: 401, data: { error: "Требуется вход в систему.", code: "Unauthorized" } };
+    const can = (s: string) => admin.adminSections === null || admin.adminSections.includes(s);
+    const all: Record<string, Record<string, number>> = {
+      events: { drafts: db.draftEvents, completed: db.completedEvents },
+      participations: { pending: db.pending },
+      news: { drafts: db.draftNews },
+      moderation: { avatars: db.avatars, covers: db.covers, reports: db.reports },
+      booklets: { pending: db.booklets },
+    };
+    const out: Record<string, Record<string, number>> = {};
+    for (const [k, v] of Object.entries(all)) if (can(k)) out[k] = v;
+    if (can("feedback")) out.feedback = { unread: db.unread };
+    return { status: 200, data: out };
+  });
+});
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+const asked = () => server.requestLog.filter(r => r.includes("/api/admin/nav-counters")).length;
 
 describe("useAdminNavCounters", () => {
   it("asks the server once and again after a change, then shows the new numbers", async () => {
-    const get = vi.spyOn(adminApi, "getNavCounters").mockResolvedValue({ feedback: { unread: 3 }, participations: { pending: 2 } });
     const { result } = renderHook(() => useAdminNavCounters(true));
     await waitFor(() => expect(result.current.feedback?.unread).toBe(3));
+    expect(result.current.participations?.pending).toBe(2);
 
-    get.mockResolvedValue({ feedback: { unread: 0 }, participations: { pending: 1 } });
+    db.unread = 0; db.pending = 1;
     act(() => announceFeedbackRead());
 
     await waitFor(() => expect(result.current.participations?.pending).toBe(1));
     expect(result.current.feedback?.unread).toBe(0);
   });
 
-  it("does not ask the server in the organizer's cabinet", () => {
-    const get = vi.spyOn(adminApi, "getNavCounters").mockResolvedValue({ feedback: { unread: 5 } });
+  it("does not ask the server in the organizer's cabinet", async () => {
     const { result } = renderHook(() => useAdminNavCounters(false));
 
+    await new Promise(r => setTimeout(r, 50));
     expect(result.current).toEqual({});
-    expect(get).not.toHaveBeenCalled();
+    expect(asked()).toBe(0);
   });
 
-  it("keeps the previous numbers when the request fails", async () => {
-    const get = vi.spyOn(adminApi, "getNavCounters").mockResolvedValue({ booklets: { pending: 4 } });
+  it("shows only the sections this administrator may use", async () => {
+    admin.adminSections = ["news", "booklets"];
+    db.booklets = 4;
+    const { result } = renderHook(() => useAdminNavCounters(true));
+
+    await waitFor(() => expect(result.current.booklets?.pending).toBe(4));
+    expect(result.current.participations).toBeUndefined();
+    expect(result.current.feedback).toBeUndefined();
+  });
+
+  it("keeps the previous numbers when the request fails (500, 403, timeout)", async () => {
+    db.booklets = 4;
     const { result } = renderHook(() => useAdminNavCounters(true));
     await waitFor(() => expect(result.current.booklets?.pending).toBe(4));
 
-    get.mockRejectedValue(new Error("offline"));
-    act(() => announceFeedbackRead());
-    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
-
-    expect(result.current.booklets?.pending).toBe(4);
+    for (const f of [php500, php403, "timeout" as const]) {
+      const before = asked();
+      fault = f;
+      db.booklets = 99;
+      act(() => announceFeedbackRead());
+      await waitFor(() => expect(asked()).toBe(before + 1));
+      await new Promise(r => setTimeout(r, 20));
+      expect(result.current.booklets?.pending).toBe(4);
+    }
   });
 });
 
