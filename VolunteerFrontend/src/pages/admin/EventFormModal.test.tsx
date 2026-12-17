@@ -1,20 +1,33 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { NotificationProvider } from "../../context/NotificationContext";
-import { adminApi } from "../../api/admin";
-import { organizationsApi } from "../../api/organizations";
-import { apiClient } from "../../api/client";
+import { beforeEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { useAuth } from "../../context/AuthContext";
 import { resetEventCategories } from "../../utils/eventCategories";
 import { EventFormModal } from "./EventFormModal";
+import { FakeServer } from "../../test/fakeServer";
+import { PhpWorld, phpUser } from "../../test/phpBackend";
+import { renderRoutes } from "../../test/render";
 
-vi.mock("../../context/AuthContext", () => ({ useAuth: () => ({ isAdmin: true }) }));
+/**
+ * Форма мероприятия против модели PHP POST /api/events и /api/events/categories (EventController, EventData, Event::create).
+ * Без моков adminApi/apiClient: проверяется экран и созданная запись «в базе» (world.events).
+ */
 
-const renderForm = () => {
-  const onSuccess = vi.fn();
-  const onClose = vi.fn();
-  render(<NotificationProvider><EventFormModal isOpen onClose={onClose} onSuccess={onSuccess} /></NotificationProvider>);
-  return { onSuccess, onClose };
+let server: FakeServer;
+let world: PhpWorld;
+const admin = phpUser(100, { role: "Admin" });
+
+/** Форма открывается, когда профиль администратора уже загружен (как в админке после входа). */
+function SignedIn({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  return user ? <>{children}</> : null;
+}
+
+const renderForm = async () => {
+  renderRoutes([{ path: "/", element: <SignedIn><EventFormModal isOpen onClose={() => {}} onSuccess={() => {}} /></SignedIn> }]);
+  await screen.findByRole("button", { name: "Создать мероприятие" });
 };
+const created = () => world.events.filter(e => e.status === "Draft");
 
 const fillRequired = () => {
   fireEvent.change(document.querySelector("input[name=title]")!, { target: { value: "Уборка набережной" } });
@@ -26,19 +39,17 @@ const fillRequired = () => {
 
 beforeEach(() => {
   cleanup();
-  resetEventCategories([
-    { value: "Ecological", label: "Экологическое", builtIn: true },
-    { value: "Social", label: "Социальное", builtIn: true },
-    { value: "custom-0123456789ab", label: "Помощь соседям", builtIn: false },
-  ]);
-  vi.spyOn(organizationsApi, "list").mockResolvedValue({ items: [], totalCount: 0, skip: 0, take: 100 } as never);
+  localStorage.clear();
+  resetEventCategories(); // список придёт с сервера (GET /api/events/categories)
+  server = new FakeServer();
+  world = new PhpWorld(server);
+  world.customCategories = [{ value: "custom-0123456789ab", label: "Помощь соседям", builtIn: false }];
+  world.signIn(admin);
 });
-afterEach(() => { vi.restoreAllMocks(); });
 
 describe("EventFormModal: category", () => {
   it("marks the category as required and does not save without it", async () => {
-    const create = vi.spyOn(adminApi, "createEvent").mockResolvedValue({} as never);
-    renderForm();
+    await renderForm();
     expect(screen.getByText("Категория").parentElement?.textContent).toContain("*");
 
     fillRequired();
@@ -46,58 +57,60 @@ describe("EventFormModal: category", () => {
 
     expect(await screen.findByText(/Выберите категорию мероприятия — это обязательное поле/)).toBeTruthy();
     expect(screen.getByLabelText(/Категория/).getAttribute("aria-invalid")).toBe("true");
-    expect(create).not.toHaveBeenCalled();
+    expect(created()).toEqual([]);
   });
 
-  it("offers the categories added by an administrator and sends the chosen one", async () => {
-    const create = vi.spyOn(adminApi, "createEvent").mockResolvedValue({} as never);
-    const { onSuccess } = renderForm();
-    expect(screen.getByRole("option", { name: "Помощь соседям" })).toBeTruthy();
+  it("offers the categories added by an administrator and saves the chosen one", async () => {
+    await renderForm();
+    expect(await screen.findByRole("option", { name: "Помощь соседям" })).toBeTruthy();
 
     fillRequired();
     fireEvent.change(screen.getByLabelText(/Категория/), { target: { value: "custom-0123456789ab" } });
     fireEvent.click(screen.getByRole("button", { name: "Создать мероприятие" }));
 
-    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
-    expect(create.mock.calls[0][0]).toMatchObject({ category: "custom-0123456789ab" });
-    expect(create.mock.calls[0][0]).not.toHaveProperty("publishAt");
+    expect(await screen.findByText("Мероприятие создано")).toBeTruthy();
+    expect(created()).toHaveLength(1);
+    expect(created()[0]).toMatchObject({ title: "Уборка набережной", category: "custom-0123456789ab", scheduledPublishAt: null });
   });
 
-  it("adds a new category with the plus button and selects it", async () => {
-    const post = vi.spyOn(apiClient, "post").mockResolvedValue({ data: { value: "custom-aaaaaaaaaaaa", label: "Субботники", builtIn: false } });
-    vi.spyOn(apiClient, "get").mockResolvedValue({
-      data: [
-        { value: "Ecological", label: "Экологическое", builtIn: true },
-        { value: "custom-aaaaaaaaaaaa", label: "Субботники", builtIn: false },
-      ],
-    });
-    renderForm();
+  it("adds a new category with the plus button, the server stores it and the form selects it", async () => {
+    await renderForm();
 
     fireEvent.click(screen.getByRole("button", { name: "Добавить свою категорию" }));
-    fireEvent.change(screen.getByLabelText("Название новой категории"), { target: { value: "Субботники" } });
+    fireEvent.change(screen.getByLabelText("Название новой категории"), { target: { value: "  Субботники  " } });
     fireEvent.click(screen.getByRole("button", { name: "Добавить" }));
 
-    await waitFor(() => expect((screen.getByLabelText(/Категория/) as HTMLSelectElement).value).toBe("custom-aaaaaaaaaaaa"));
-    expect(post).toHaveBeenCalledWith("/api/events/categories", { name: "Субботники" });
+    expect(await screen.findByText("Категория «Субботники» добавлена")).toBeTruthy();
+    const code = world.customCategories.find(c => c.label === "Субботники")!.value;
+    await waitFor(() => expect((screen.getByLabelText(/Категория/) as HTMLSelectElement).value).toBe(code));
     expect(screen.queryByLabelText("Название новой категории")).toBeNull();
   });
 
-  it("rejects a too short name of a new category without calling the server", () => {
-    const post = vi.spyOn(apiClient, "post");
-    renderForm();
+  it("a category that already exists: the server's refusal is shown, nothing is added", async () => {
+    await renderForm();
+
+    fireEvent.click(screen.getByRole("button", { name: "Добавить свою категорию" }));
+    fireEvent.change(screen.getByLabelText("Название новой категории"), { target: { value: "помощь  соседям" } });
+    fireEvent.click(screen.getByRole("button", { name: "Добавить" }));
+
+    expect(await screen.findByText(/уже есть в списке/)).toBeTruthy();
+    expect(world.customCategories).toHaveLength(1);
+  });
+
+  it("rejects a too short name of a new category without reaching the server", async () => {
+    await renderForm();
     fireEvent.click(screen.getByRole("button", { name: "Добавить свою категорию" }));
     fireEvent.change(screen.getByLabelText("Название новой категории"), { target: { value: "А" } });
     fireEvent.click(screen.getByRole("button", { name: "Добавить" }));
 
     expect(screen.getByText(/не короче 2 символов/)).toBeTruthy();
-    expect(post).not.toHaveBeenCalled();
+    expect(world.customCategories).toHaveLength(1);
   });
 });
 
 describe("EventFormModal: scheduled publication", () => {
-  it("sends the chosen time with a new event", async () => {
-    const create = vi.spyOn(adminApi, "createEvent").mockResolvedValue({} as never);
-    const { onSuccess } = renderForm();
+  it("saves the chosen time with a new event: a draft that waits for publication", async () => {
+    await renderForm();
 
     fillRequired();
     fireEvent.change(screen.getByLabelText(/Категория/), { target: { value: "Ecological" } });
@@ -105,13 +118,13 @@ describe("EventFormModal: scheduled publication", () => {
     fireEvent.change(screen.getByLabelText("Время публикации"), { target: { value: "2030-06-01T09:00" } });
     fireEvent.click(screen.getByRole("button", { name: "Создать мероприятие" }));
 
-    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
-    expect(create.mock.calls[0][0].publishAt).toBe(new Date("2030-06-01T09:00").toISOString());
+    expect(await screen.findByText("Мероприятие создано и будет опубликовано в назначенное время")).toBeTruthy();
+    expect(created()[0].scheduledPublishAt).toBe(new Date("2030-06-01T09:00").toISOString().replace(/\.\d{3}Z$/, "Z"));
+    expect(created()[0].status).toBe("Draft");
   });
 
   it("refuses a publication time after the end of the event", async () => {
-    const create = vi.spyOn(adminApi, "createEvent").mockResolvedValue({} as never);
-    renderForm();
+    await renderForm();
 
     fillRequired();
     fireEvent.change(screen.getByLabelText(/Категория/), { target: { value: "Ecological" } });
@@ -120,27 +133,26 @@ describe("EventFormModal: scheduled publication", () => {
     fireEvent.click(screen.getByRole("button", { name: "Создать мероприятие" }));
 
     expect(await screen.findByText(/раньше окончания мероприятия/)).toBeTruthy();
-    expect(create).not.toHaveBeenCalled();
+    expect(created()).toEqual([]);
   });
 });
 
 describe("EventFormModal: tags", () => {
   const tagInput = () => screen.getByLabelText("Новый тег");
 
-  it("adds a tag with Enter alone and does not save the form", () => {
-    const create = vi.spyOn(adminApi, "createEvent").mockResolvedValue({} as never);
-    renderForm();
+  it("adds a tag with Enter alone and does not save the form", async () => {
+    await renderForm();
 
     fireEvent.change(tagInput(), { target: { value: "#эко" } });
     fireEvent.keyDown(tagInput(), { key: "Enter" });
 
     expect(screen.getByText("эко")).toBeTruthy();
     expect((tagInput() as HTMLInputElement).value).toBe("");
-    expect(create).not.toHaveBeenCalled();
+    expect(created()).toEqual([]);
   });
 
-  it("adds a tag with a comma, skips repeats of any letter case and ignores empty input", () => {
-    renderForm();
+  it("adds a tag with a comma, skips repeats of any letter case and ignores empty input", async () => {
+    await renderForm();
 
     for (const typed of ["Субботник", "субботник", "  ", "Парк"]) {
       fireEvent.change(tagInput(), { target: { value: typed } });
@@ -151,15 +163,27 @@ describe("EventFormModal: tags", () => {
   });
 
   it("keeps a tag that was typed but not confirmed when the event is saved", async () => {
-    const create = vi.spyOn(adminApi, "createEvent").mockResolvedValue({} as never);
-    const { onSuccess } = renderForm();
+    await renderForm();
     fillRequired();
     fireEvent.change(screen.getByLabelText(/Категория/), { target: { value: "Ecological" } });
     fireEvent.change(tagInput(), { target: { value: "волонтёры" } });
 
     fireEvent.click(screen.getByRole("button", { name: "Создать мероприятие" }));
 
-    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
-    expect(create.mock.calls[0][0]).toMatchObject({ tags: ["волонтёры"] });
+    expect(await screen.findByText("Мероприятие создано")).toBeTruthy();
+    expect(created()[0].tags).toEqual(["волонтёры"]);
+  });
+
+  it("double click on «Создать мероприятие» creates one event", async () => {
+    await renderForm();
+    fillRequired();
+    fireEvent.change(screen.getByLabelText(/Категория/), { target: { value: "Ecological" } });
+
+    const save = screen.getByRole("button", { name: "Создать мероприятие" });
+    fireEvent.click(save);
+    fireEvent.click(save);
+
+    expect(await screen.findByText("Мероприятие создано")).toBeTruthy();
+    expect(created()).toHaveLength(1);
   });
 });
