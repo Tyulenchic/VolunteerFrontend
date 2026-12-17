@@ -7,6 +7,21 @@ import { refreshHttp } from "../auth/session";
  * refresh ротируется (использованный токен недействителен); отказ refresh — 401.
  * Подменяются адаптеры axios, поэтому проходят реальные перехватчики apiClient и реальный single-flight.
  */
+export type RouteResult = { status: number; data?: unknown } | "network" | "timeout";
+export type RouteHandler = (req: { params: Record<string, unknown>; path: Record<string, string>; authorization?: string }) => RouteResult | Promise<RouteResult>;
+
+/** "/api/events/:id" против "/api/events/abc" → { id: "abc" }; null, если не совпало. */
+function matchPath(pattern: string, url: string): Record<string, string> | null {
+  const p = pattern.split("/"), u = url.split("/");
+  if (p.length !== u.length) return null;
+  const out: Record<string, string> = {};
+  for (let i = 0; i < p.length; i++) {
+    if (p[i].startsWith(":")) out[p[i].slice(1)] = decodeURIComponent(u[i]);
+    else if (p[i] !== u[i]) return null;
+  }
+  return out;
+}
+
 export class FakeServer {
   validAccess = "A1";
   validRefresh = "R1";
@@ -43,6 +58,15 @@ export class FakeServer {
   protectedAlways401 = false;
   logoutStatus = 204;
 
+  /**
+   * Дополнительные маршруты («GET /api/news/actual» → обработчик). Проверяются раньше остальной логики,
+   * поэтому запрос проходит через настоящий apiClient: URL, query-параметры, перехватчики и разбор ответа.
+   * Обработчик возвращает ответ в формате PHP-бэкенда (см. src/test/phpBackend.ts), "network" или "timeout".
+   */
+  routes = new Map<string, RouteHandler>();
+  /** Запросы, для которых не нашлось ни маршрута, ни встроенной логики (чтобы тест видел неожиданные вызовы). */
+  unrouted: string[] = [];
+
   constructor() {
     apiClient.defaults.adapter = this.adapter;
     refreshHttp.defaults.adapter = this.adapter;
@@ -61,7 +85,18 @@ export class FakeServer {
   private adapter: AxiosAdapter = async (config) => {
     const url = (config.url ?? "").split("?")[0];
     const auth = config.headers?.Authorization ? String(config.headers.Authorization) : undefined;
-    this.requestLog.push(`${(config.method ?? "get").toUpperCase()} ${url}`);
+    const method = (config.method ?? "get").toUpperCase();
+    this.requestLog.push(`${method} ${url}`);
+
+    for (const [key, handler] of this.routes) {
+      const [routeMethod, pattern] = key.split(" ");
+      const match = routeMethod === method ? matchPath(pattern, url) : null;
+      if (!match) continue;
+      const r = await handler({ params: (config.params ?? {}) as Record<string, unknown>, path: match, authorization: auth });
+      if (r === "network") return Promise.reject(new AxiosError("Network Error", AxiosError.ERR_NETWORK, config));
+      if (r === "timeout") return Promise.reject(new AxiosError(`timeout of ${config.timeout ?? 0}ms exceeded`, AxiosError.ECONNABORTED, config));
+      return this.respond(config, r.status, r.data);
+    }
 
     if (url === "/api/auth/refresh") {
       const body = JSON.parse(String(config.data));
@@ -100,6 +135,7 @@ export class FakeServer {
     }
 
     // защищённые эндпоинты
+    if (url !== "/api/users/me") this.unrouted.push(`${method} ${url}`);
     this.protectedCalls++;
     const authorized = !this.protectedAlways401 && auth === `Bearer ${this.validAccess}`;
     if (url === this.holdProtectedUrl) await new Promise<void>(r => { this.protectedGate = r; });
