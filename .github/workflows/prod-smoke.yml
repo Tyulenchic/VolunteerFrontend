@@ -1,0 +1,70 @@
+name: Prod smoke (Playwright)
+
+# Проверка боевого сайта: только чтение, ничего на проде не создаёт и не меняет.
+# Запускается каждый день, после выкладки на GitHub Pages и вручную (Actions → Prod smoke → Run workflow).
+#
+# Настройки (Settings → Secrets and variables → Actions):
+#   Variables: PROD_URL       — адрес сайта (по умолчанию https://tyulenchic.github.io/VolunteerFrontend/)
+#              PROD_API_URL   — адрес API, если его не нужно определять по запросам сайта (необязательно)
+#   Secrets:   PROD_VOLUNTEER_EMAIL / PROD_VOLUNTEER_PASSWORD, PROD_ORGANIZER_…, PROD_ADMIN_… —
+#              тестовые аккаунты прода для просмотра кабинетов (необязательно; без них проверяется только гостевая часть).
+
+on:
+  schedule:
+    - cron: '0 4 * * *'   # 06:00 по Кишинёву (зимой)
+  workflow_run:
+    workflows: ['Deploy Vite to GitHub Pages']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      prod_url:
+        description: 'Адрес сайта (пусто — из переменной PROD_URL)'
+        required: false
+
+concurrency:
+  group: prod-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: VolunteerFrontend
+    env:
+      PROD_URL: ${{ inputs.prod_url || vars.PROD_URL || 'https://tyulenchic.github.io/VolunteerFrontend/' }}
+      PROD_API_URL: ${{ vars.PROD_API_URL }}
+      PROD_VOLUNTEER_EMAIL: ${{ secrets.PROD_VOLUNTEER_EMAIL }}
+      PROD_VOLUNTEER_PASSWORD: ${{ secrets.PROD_VOLUNTEER_PASSWORD }}
+      PROD_ORGANIZER_EMAIL: ${{ secrets.PROD_ORGANIZER_EMAIL }}
+      PROD_ORGANIZER_PASSWORD: ${{ secrets.PROD_ORGANIZER_PASSWORD }}
+      PROD_ADMIN_EMAIL: ${{ secrets.PROD_ADMIN_EMAIL }}
+      PROD_ADMIN_PASSWORD: ${{ secrets.PROD_ADMIN_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: VolunteerFrontend/package-lock.json
+
+      - name: Зависимости и браузер
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Playwright против прода
+        run: npm run e2e:prod
+
+      - name: Отчёт
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: prod-smoke-report
+          path: |
+            VolunteerFrontend/playwright-report-prod
+            VolunteerFrontend/test-results-prod
+          retention-days: 14
