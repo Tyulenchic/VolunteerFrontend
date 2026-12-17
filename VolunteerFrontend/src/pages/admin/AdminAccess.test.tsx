@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { adminApi } from "../../api/admin";
 import { feedbackApi } from "../../api/feedback";
-import { AdminAccessPanel } from "../../components/admin/AdminAccessPanel";
-import { NotificationProvider } from "../../context/NotificationContext";
 import { canUseSection } from "../../utils/adminSections";
+import { NotificationProvider } from "../../context/NotificationContext";
 import { AdminLayout } from "./AdminLayout";
 
 const auth = vi.hoisted(() => ({ sections: null as string[] | null }));
@@ -81,45 +79,4 @@ describe("AdminLayout menu", () => {
   });
 });
 
-describe("AdminAccessPanel", () => {
-  const renderPanel = (initial: string[] | null, onSaved = vi.fn()) => {
-    render(<NotificationProvider><AdminAccessPanel userId="u1" initial={initial} onSaved={onSaved} /></NotificationProvider>);
-    return onSaved;
-  };
-
-  it("makes an administrator of content from the ticked sections, in the order of the menu", async () => {
-    const save = vi.spyOn(adminApi, "setAdminSections").mockResolvedValue({ adminSections: ["events", "news"] });
-    const onSaved = renderPanel(null);
-    expect((screen.getByRole("button", { name: "Сохранить права" }) as HTMLButtonElement).disabled).toBe(true);
-
-    fireEvent.click(screen.getByLabelText(/Администратор контента/));
-    fireEvent.click(screen.getByLabelText(/^Новости/));
-    fireEvent.click(screen.getByLabelText(/^Мероприятия/));
-    fireEvent.click(screen.getByRole("button", { name: "Сохранить права" }));
-
-    await waitFor(() => expect(save).toHaveBeenCalledWith("u1", ["events", "news"]));
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(["events", "news"]));
-  });
-
-  it("returns full access with the system administrator choice", async () => {
-    const save = vi.spyOn(adminApi, "setAdminSections").mockResolvedValue({ adminSections: null });
-    renderPanel(["news"]);
-
-    expect((screen.getByLabelText(/^Новости/) as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(screen.getByLabelText(/Системный администратор/));
-    fireEvent.click(screen.getByRole("button", { name: "Сохранить права" }));
-
-    await waitFor(() => expect(save).toHaveBeenCalledWith("u1", null));
-  });
-
-  it("warns when nothing is ticked and shows a refusal of the server", async () => {
-    vi.spyOn(adminApi, "setAdminSections").mockRejectedValue(new Error("boom"));
-    renderPanel(["news"]);
-
-    fireEvent.click(screen.getByLabelText(/^Новости/));
-    expect(screen.getByText(/Ни один раздел не отмечен/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Сохранить права" }));
-
-    expect((await screen.findByRole("alert")).textContent).toContain("Не удалось сохранить права");
-  });
-});
+// AdminAccessPanel: см. src/components/admin/AdminAccessPanel.test.tsx (через FakeServer и модель PHP, без spyOn adminApi).

@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type { EventResponseDto } from "../../types/event";
 import { resetEventCategories } from "../../utils/eventCategories";
 import { Ticket } from "./Ticket";
+import { EventsPage } from "../../pages/events/EventsPage";
+import { FakeServer } from "../../test/fakeServer";
+import { PhpWorld, phpEvent, phpUser } from "../../test/phpBackend";
+import { renderRoutes } from "../../test/render";
 
 const event: EventResponseDto = {
   id: "11111111-1111-1111-1111-111111111111", title: "Уборка набережной", description: "Описание", location: "Тирасполь, набережная",
@@ -39,14 +43,26 @@ describe("Ticket", () => {
     expect(screen.getByText("ПОДРОБНОСТИ")).toBeTruthy();
   });
 
-  it("keeps the apply button and the tags working without leaving the list", () => {
-    const { onToggle, onTag } = renderTicket();
+  it("на афише кнопка заявки и теги работают, не уводя со списка (сервер — модель PHP)", async () => {
+    localStorage.clear();
+    const world = new PhpWorld(new FakeServer());
+    const volunteer = phpUser(1);
+    world.events = [phpEvent(1, { title: "Уборка набережной", tags: ["эко"] }), phpEvent(2, { title: "Концерт", tags: [], category: "Culture" })];
+    world.signIn(volunteer);
+    const { router } = renderRoutes([
+      { path: "/events", element: <EventsPage /> },
+      { path: "/events/:id", element: <div>ПОДРОБНОСТИ</div> },
+    ], ["/events"]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "#эко" }));
+    expect((screen.getByLabelText("Поиск мероприятий") as HTMLInputElement).value).toBe("#эко");
+    expect(screen.queryByRole("heading", { name: "Концерт" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Уборка набережной" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Подать заявку/ }));
-    expect(onToggle).toHaveBeenCalledWith(event);
-    fireEvent.click(screen.getByRole("button", { name: "#эко" }));
-    expect(onTag).toHaveBeenCalledWith("эко");
-
+    await waitFor(() => expect(screen.getByRole("button", { name: /Заявка подана/ })).toBeTruthy());
+    expect(world.rowsOf(world.events[0].id, volunteer.id)).toHaveLength(1);
+    expect(router.state.location.pathname).toBe("/events");
     expect(screen.queryByText("ПОДРОБНОСТИ")).toBeNull();
   });
 

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { EventsPage } from "./EventsPage";
 import { FakeServer } from "../../test/fakeServer";
 import { PhpWorld, phpEvent, phpUser } from "../../test/phpBackend";

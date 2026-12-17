@@ -75,6 +75,8 @@ export class FakeServer {
   release() { this.releaseFn?.(); }
 
   private respond(config: InternalAxiosRequestConfig, status: number, data: unknown = {}) {
+    // Как по сети: клиент получает копию JSON, а не ссылку на «базу» теста (иначе правки клиента меняли бы данные сервера).
+    data = data === undefined ? data : JSON.parse(JSON.stringify(data));
     const response = { data, status, statusText: String(status), headers: {}, config, request: {} };
     if (status >= 400) {
       return Promise.reject(new AxiosError(`HTTP ${status}`, AxiosError.ERR_BAD_REQUEST, config, {}, response));
