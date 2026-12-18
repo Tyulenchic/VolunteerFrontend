@@ -96,7 +96,12 @@ jobs:
         working-directory: frontend/VolunteerFrontend
         env:
           E2E_RESET_CMD: php ${{ github.workspace }}/api/bin/console cache:pool:clear cache.app
-        run: npx playwright test
+          # Testomat.io (реестр TEST-9): без секрета TESTOMATIO отчёт просто не отправляется.
+          TESTOMATIO: ${{ secrets.TESTOMATIO }}
+          TESTOMATIO_TITLE: e2e ${{ github.head_ref || github.ref_name }} ${{ github.sha }}
+        run: |
+          if [ -n "$TESTOMATIO" ]; then npm i --no-save --no-audit --no-fund @testomatio/reporter@2.31.0; fi
+          npx playwright test
 
       - name: Отчёт
         if: ${{ !cancelled() }}

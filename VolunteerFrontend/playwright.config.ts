@@ -13,7 +13,13 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : [['list'], ['html', { open: 'on-failure' }]],
+  // Testomat.io (реестр TEST-9): отчёт уходит в проект volunteerpmr, только если задан ключ TESTOMATIO.
+  // Пакет @testomatio/reporter ставится в CI отдельно (npm i --no-save), в зависимостях проекта его нет.
+  reporter: [
+    ['list'],
+    ['html', { open: process.env.CI ? 'never' : 'on-failure' }],
+    ...(process.env.TESTOMATIO ? [['@testomatio/reporter/playwright', { apiKey: process.env.TESTOMATIO }] as const] : []),
+  ],
   use: {
     baseURL,
     locale: 'ru-RU',

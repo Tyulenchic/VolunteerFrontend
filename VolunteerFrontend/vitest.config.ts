@@ -6,5 +6,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}'],
+    // Testomat.io (реестр TEST-9): только при заданном ключе TESTOMATIO; пакет ставится в CI через npm i --no-save.
+    reporters: process.env.TESTOMATIO ? ['default', '@testomatio/reporter/vitest'] : ['default'],
   },
 });
