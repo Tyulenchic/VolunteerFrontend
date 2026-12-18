@@ -8,9 +8,9 @@ vi.mock("../../context/FeedbackContext", () => ({ useFeedback: () => ({ openFeed
 
 beforeEach(() => {
   cleanup();
-    // jsdom has no IntersectionObserver (a browser API, not the app's API): a do-nothing stand-in.
+  // jsdom has no IntersectionObserver (a browser API, not the app's API): a do-nothing stand-in.
   class NoopObserver implements IntersectionObserver {
-    readonly root = null; readonly rootMargin = ""; readonly thresholds: ReadonlyArray<number> = [];
+    readonly root = null; readonly rootMargin = ""; readonly scrollMargin = ""; readonly thresholds: ReadonlyArray<number> = [];
     observe() {} unobserve() {} disconnect() {} takeRecords(): IntersectionObserverEntry[] { return []; }
   }
   window.IntersectionObserver = window.IntersectionObserver ?? NoopObserver;
