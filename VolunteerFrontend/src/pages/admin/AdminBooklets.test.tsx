@@ -40,7 +40,11 @@ let world: PhpWorld;
 let db: {
   requests: BookletRequestDto[]; booklets: BookletDto[]; accounts: BookletAccount[]; duplicates: DuplicateAccount[][];
   imports: { dryRun: boolean; name: string }[]; merged: [string, string][]; pdfs: string[]; report: (dryRun: boolean) => BookletImportReport;
+  orphans: (BookletDto & { candidates: { id: string; email: string; name: string }[] })[];
 };
+/** Пока задан — ответ сервера на передачу книжки и на выгрузку CSV ждёт release() (запрос «в пути»). */
+let hold: { promise: Promise<void>; release: () => void } | null;
+const holdServer = () => { let release = () => {}; const promise = new Promise<void>(r => { release = r; }); hold = { promise, release }; };
 let fault: { route: string; result: RouteResult } | null;
 
 const parseNumber = (raw: unknown): number | null | "bad" => {
@@ -61,10 +65,11 @@ beforeEach(() => {
   world = new PhpWorld(server);
   admin.adminSections = null;
   fault = null;
+  hold = null;
   db = {
     requests: [request()],
     booklets: [booklet(), booklet({ id: B2, number: 500, label: "V-00500", lastName: "Сидоров", firstName: "Борис", birthYear: 1999, userId: null, accountEmail: null, accountName: null })],
-    accounts: [bookletAccount()], duplicates: [], imports: [], merged: [], pdfs: [],
+    accounts: [bookletAccount()], duplicates: [], imports: [], merged: [], pdfs: [], orphans: [],
     report: dryRun => ({ dryRun, lines: 0, created: 0, skipped: [], conflicts: [], fixes: [], errors: [], notes: [] }),
   };
   const A = "/api/admin/booklets";
@@ -149,7 +154,21 @@ beforeEach(() => {
     db.booklets.push(created);
     return { status: 201, data: created };
   });
-  r("GET", "/duplicates", () => ({ status: 200, data: { orphans: [], accounts: db.duplicates } }));
+  r("GET", "/duplicates", () => ({ status: 200, data: { orphans: db.orphans, accounts: db.duplicates } }));
+  // BookletService::reassign: книжка переходит к аккаунту (повтор с тем же аккаунтом проходит ещё раз и пишет ещё один аудит).
+  r("PUT", "/:id/account", async ({ path, body }) => {
+    if (hold) await hold.promise;
+    const b = db.booklets.find(x => x.id === path.id);
+    if (!b) return phpError(404, "Книжка не найдена.", "NotFound");
+    const account = db.accounts.find(a => a.id === (body as { userId?: string } | undefined)?.userId);
+    Object.assign(b, { userId: account?.id ?? null, accountEmail: account?.email ?? null });
+    db.orphans = db.orphans.filter(o => o.id !== b.id);
+    return { status: 200, data: b };
+  });
+  r("GET", "/export", async () => {
+    if (hold) await hold.promise;
+    return { status: 200, data: new Blob(["number;lastName\n414;Петрова\n"], { type: "text/csv" }) };
+  });
   r("POST", "/duplicates/merge", ({ body }) => {
     const { primaryId, duplicateId } = (body ?? {}) as { primaryId?: string; duplicateId?: string };
     if (!primaryId || !duplicateId) return phpError(400, "Укажите основной аккаунт и дубль.", "ValidationFailed");
@@ -430,5 +449,48 @@ describe("CSV import window", () => {
     fireEvent.click(screen.getByRole("button", { name: "Выдать книжку" }));
 
     await waitFor(() => expect(db.booklets.find(b => b.userId === ACCOUNT_ID)).toMatchObject({ number: 414, label: "V-00414", lastName: "Петрова", birthYear: 2004 }));
+  });
+});
+
+describe("FE-11: двойной клик по действиям без busy", () => {
+  it("«Передать» дважды подряд, пока сервер отвечает: одна передача, кнопка заблокирована", async () => {
+    db.orphans = [{ ...db.booklets[1], candidates: [{ id: ACCOUNT_ID, email: "petrova@example.org", name: "Петрова Анна" }] }];
+    await renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Дубли/ }));
+    const give = await screen.findByRole("button", { name: /Передать petrova@example.org/ });
+    holdServer();
+
+    fireEvent.click(give);
+    fireEvent.click(give);
+    await waitFor(() => expect(server.requestLog.filter(x => x.startsWith("PUT ")).length).toBeGreaterThan(0));
+
+    expect(server.requestLog.filter(x => x === `PUT /api/admin/booklets/${B2}/account`), "запросов на передачу").toHaveLength(1);
+    expect((give as HTMLButtonElement).disabled, "кнопка заблокирована, пока идёт запрос").toBe(true);
+    hold!.release();
+  });
+
+  it("«Выгрузить CSV» дважды подряд: один файл, кнопка заблокирована", async () => {
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:csv"), revokeObjectURL: vi.fn() }));
+    await renderPage();
+    const exportButton = await screen.findByRole("button", { name: /Выгрузить CSV/ });
+    holdServer();
+
+    fireEvent.click(exportButton);
+    fireEvent.click(exportButton);
+    await waitFor(() => expect(server.requestLog).toContain("GET /api/admin/booklets/export"));
+
+    expect(server.requestLog.filter(x => x === "GET /api/admin/booklets/export"), "запросов на выгрузку").toHaveLength(1);
+    expect((exportButton as HTMLButtonElement).disabled, "кнопка заблокирована, пока идёт выгрузка").toBe(true);
+    hold!.release();
+  });
+
+  it("контроль: одиночный клик по «Передать» передаёт книжку и убирает её из списка", async () => {
+    db.orphans = [{ ...db.booklets[1], candidates: [{ id: ACCOUNT_ID, email: "petrova@example.org", name: "Петрова Анна" }] }];
+    await renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Дубли/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Передать petrova@example.org/ }));
+
+    expect(await screen.findByText("Книжка передана аккаунту")).toBeTruthy();
+    expect(db.booklets[1].userId).toBe(ACCOUNT_ID);
   });
 });
