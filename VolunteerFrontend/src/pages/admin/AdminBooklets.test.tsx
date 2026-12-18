@@ -80,7 +80,7 @@ beforeEach(() => {
     if (system ? !isSystem() : !(isSystem() || admin.adminSections!.includes("booklets"))) return phpError(403, "Доступ запрещён.", "UnauthorizedAccess");
     return null;
   };
-  const r = (method: string, path: string, h: (req: { params: Record<string, unknown>; path: Record<string, string>; body?: unknown }) => RouteResult, system = false) =>
+  const r = (method: string, path: string, h: (req: { params: Record<string, unknown>; path: Record<string, string>; body?: unknown }) => RouteResult | Promise<RouteResult>, system = false) =>
     server.routes.set(`${method} ${A}${path}`, req => guard(`${method} ${path}`, req.authorization, system) ?? h(req));
 
   r("GET", "/requests", ({ params }) => {
