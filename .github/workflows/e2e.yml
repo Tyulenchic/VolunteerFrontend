@@ -103,6 +103,24 @@ jobs:
           if [ -n "$TESTOMATIO" ]; then npm i --no-save --no-audit --no-fund @testomatio/reporter@2.31.0; fi
           npx playwright test
 
+      # FE-1/FE-2 (e2e/11-deploy-csp): CSP проверяется на боевой сборке, а не на dev-сервере.
+      - name: Playwright — боевая сборка (CSP)
+        if: ${{ !cancelled() }}
+        working-directory: frontend/VolunteerFrontend
+        env:
+          E2E_RESET_CMD: php ${{ github.workspace }}/api/bin/console cache:pool:clear cache.app
+          E2E_BASE_URL: http://localhost:4173
+          E2E_DEPLOY_BUILD: '1'
+          VITE_API_URL: ''
+          TESTOMATIO: ${{ secrets.TESTOMATIO }}
+          TESTOMATIO_TITLE: e2e-build ${{ github.head_ref || github.ref_name }} ${{ github.sha }}
+        run: |
+          if [ -n "$TESTOMATIO" ]; then npm i --no-save --no-audit --no-fund @testomatio/reporter@2.31.0; fi
+          npx vite build
+          nohup npx vite preview --port 4173 --strictPort > ../../vite-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://localhost:4173/ > /dev/null && break; sleep 1; done
+          npx playwright test e2e/11-deploy-csp.spec.ts --output test-results-build
+
       - name: Отчёт
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -111,5 +129,7 @@ jobs:
           path: |
             frontend/VolunteerFrontend/playwright-report
             frontend/VolunteerFrontend/test-results
+            frontend/VolunteerFrontend/test-results-build
+            vite-preview.log
             php-server.log
           retention-days: 14

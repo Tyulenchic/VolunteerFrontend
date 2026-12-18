@@ -6,6 +6,9 @@ const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:3000';
 
 export default defineConfig({
   testDir: './e2e',
+  // e2e/11-deploy-csp (FE-1/FE-2) имеет смысл только на собранном сайте (vite build + preview): dev-сервер Vite сам
+  // вставляет inline-скрипты и нарушает CSP по своей причине. Поэтому он идёт отдельным прогоном с E2E_DEPLOY_BUILD=1.
+  testIgnore: process.env.E2E_DEPLOY_BUILD ? [] : ['**/11-deploy-csp.spec.ts'],
   // Сквозной сценарий и лимиты API на вход не допускают параллельного прогона.
   fullyParallel: false,
   workers: 1,

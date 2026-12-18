@@ -36,6 +36,7 @@ npm run e2e:report     # HTML-отчёт последнего прогона
 | --- | --- | --- |
 | `E2E_DB_URL` | `mysql://e2e:e2e@127.0.0.1:3306/volunteer_e2e` | доступ к тестовой БД (сид, проверки состояния, токены писем) |
 | `E2E_BASE_URL` | `http://localhost:3000` | адрес фронтенда; если задан, Vite не запускается |
+| `E2E_DEPLOY_BUILD` | — | `1` включает `e2e/11-deploy-csp.spec.ts` (FE-1/FE-2); запускать только на собранном сайте (`VITE_API_URL= npx vite build` + `npx vite preview --port 4173`, `E2E_BASE_URL=http://localhost:4173`) |
 | `E2E_RESET_CMD` | — | команда перед прогоном; удобно сбрасывать кэш лимитов API (15 входов за 3 минуты с IP) |
 | `E2E_FRESH_LOGIN` | — | `1` — заново войти под всеми ролями, не используя сохранённые сессии |
 
