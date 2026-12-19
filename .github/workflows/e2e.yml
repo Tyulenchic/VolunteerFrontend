@@ -12,13 +12,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Основной набор: всё, кроме тестов с тегом @known-bug. Блокирующий, должен быть зелёным.
-  # Тесты на известные неисправленные баги (@known-bug, e2e/11-deploy-csp, e2e/12-chunk-errors) живут
-  # в отдельном draft PR known-bugs (PROC-5) и в main не попадают.
+  # PROC-5: два набора.
+  #   main       — блокирующий: всё, кроме тестов с тегом @known-bug. Должен быть зелёным.
+  #   known-bugs — неблокирующий (шаги с continue-on-error: проверка PR зелёная, красные видны в Testomat.io и в логе): только @known-bug, тесты на известные неисправленные баги из реестра
+  #                (ID реестра в имени теста). Они красные по задумке; отчёт уходит в Testomat.io.
+  #                FE-1/FE-2 (CSP) и FE-5 (чанки) идут на боевой сборке (vite build + vite preview).
+  # После фикса бага тег @known-bug снимается, и тест переходит в набор main.
   e2e:
-    name: e2e (main)
+    name: e2e (${{ matrix.suite }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [main, known-bugs]
     env:
       E2E_DB_URL: mysql://root:root@127.0.0.1:3306/volunteer_e2e
     services:
@@ -97,6 +104,7 @@ jobs:
           npx playwright install --with-deps chromium
 
       - name: Playwright — основной набор (без @known-bug)
+        if: ${{ matrix.suite == 'main' }}
         working-directory: frontend/VolunteerFrontend
         env:
           E2E_RESET_CMD: php ${{ github.workspace }}/api/bin/console cache:pool:clear cache.app
@@ -107,13 +115,48 @@ jobs:
           if [ -n "$TESTOMATIO" ]; then npm i --no-save --no-audit --no-fund @testomatio/reporter@2.31.0; fi
           npx playwright test --grep-invert @known-bug
 
+      - name: Playwright — известные баги на dev-сервере
+        if: ${{ matrix.suite == 'known-bugs' }}
+        continue-on-error: true
+        working-directory: frontend/VolunteerFrontend
+        env:
+          E2E_RESET_CMD: php ${{ github.workspace }}/api/bin/console cache:pool:clear cache.app
+          TESTOMATIO: ${{ secrets.TESTOMATIO }}
+          TESTOMATIO_TITLE: e2e known-bugs ${{ github.head_ref || github.ref_name }} ${{ github.sha }}
+        run: |
+          if [ -n "$TESTOMATIO" ]; then npm i --no-save --no-audit --no-fund @testomatio/reporter@2.31.0; fi
+          npx playwright test --grep @known-bug
+
+      # FE-1/FE-2 (e2e/11-deploy-csp) и FE-5 (e2e/12-chunk-errors) — только на боевой сборке, не на dev-сервере.
+      # Сохранённые сессии привязаны к адресу localhost:3000, поэтому здесь вход заново (E2E_FRESH_LOGIN).
+      - name: Playwright — известные баги на боевой сборке (CSP, чанки)
+        if: ${{ matrix.suite == 'known-bugs' && !cancelled() }}
+        continue-on-error: true
+        working-directory: frontend/VolunteerFrontend
+        env:
+          E2E_RESET_CMD: php ${{ github.workspace }}/api/bin/console cache:pool:clear cache.app
+          E2E_BASE_URL: http://localhost:4173
+          E2E_DEPLOY_BUILD: '1'
+          E2E_FRESH_LOGIN: '1'
+          VITE_API_URL: ''
+          TESTOMATIO: ${{ secrets.TESTOMATIO }}
+          TESTOMATIO_TITLE: e2e known-bugs build ${{ github.head_ref || github.ref_name }} ${{ github.sha }}
+        run: |
+          if [ -n "$TESTOMATIO" ]; then npm i --no-save --no-audit --no-fund @testomatio/reporter@2.31.0; fi
+          npx vite build
+          nohup npx vite preview --port 4173 --strictPort > ../../vite-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://localhost:4173/ > /dev/null && break; sleep 1; done
+          npx playwright test e2e/11-deploy-csp.spec.ts e2e/12-chunk-errors.spec.ts --output test-results-build
+
       - name: Отчёт
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-main
+          name: playwright-report-${{ matrix.suite }}
           path: |
             frontend/VolunteerFrontend/playwright-report
             frontend/VolunteerFrontend/test-results
+            frontend/VolunteerFrontend/test-results-build
+            vite-preview.log
             php-server.log
           retention-days: 14
