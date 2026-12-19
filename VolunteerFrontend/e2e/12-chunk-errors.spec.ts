@@ -15,7 +15,7 @@ async function openHome(page: Page) {
   await page.waitForLoadState('networkidle');
 }
 
-test('FE-5. Чанк страницы исчез после выкладки: вкладка один раз перезагружается и страница открывается', async ({ page }) => {
+test('FE-5. Чанк страницы исчез после выкладки: вкладка один раз перезагружается и страница открывается', { tag: '@known-bug' }, async ({ page }) => {
   let missing = 1;
   await page.route(VIDEOS_CHUNK, route => (missing-- > 0
     ? route.fulfill({ status: 404, contentType: 'text/html', body: 'Not Found' })
@@ -32,7 +32,7 @@ test('FE-5. Чанк страницы исчез после выкладки: в
   expect(documentLoads - loadsBefore, 'ровно одна перезагрузка').toBe(1);
 });
 
-test('FE-5. Ошибка одной страницы не закрывает весь сайт и сбрасывается при переходе', async ({ page }) => {
+test('FE-5. Ошибка одной страницы не закрывает весь сайт и сбрасывается при переходе', { tag: '@known-bug' }, async ({ page }) => {
   await page.route(VIDEOS_CHUNK, route => route.fulfill({ status: 404, contentType: 'text/html', body: 'Not Found' }));
   await openHome(page);
   await expect(page.getByRole('navigation', { name: 'Основная навигация' })).toBeAttached();

@@ -51,3 +51,13 @@ npm run e2e:report     # HTML-отчёт последнего прогона
   подать заявку и сразу завершить.
 - В GitHub Actions тесты запускаются на каждый PR (`.github/workflows/e2e.yml`). Нужен секрет `API_REPO_TOKEN`
   с доступом на чтение к `volunteer-pmr-api`. Отчёт и трейсы падений — в артефакте `playwright-report`.
+
+## Известные баги: тег `@known-bug` (реестр PROC-5)
+
+Тест на известный, ещё не исправленный баг помечается `{ tag: '@known-bug' }`, в имени — ID пункта реестра (`FE-1`, `FE-3 / V-01`, `Пр.22 / F-01` и т.д.).
+
+- обычный прогон: `npx playwright test --grep-invert @known-bug` — должен быть зелёным;
+- известные баги: `npx playwright test --grep @known-bug` — красные по задумке;
+- FE-1/FE-2 (`11-deploy-csp`) и FE-5 (`12-chunk-errors`) — только на собранном сайте: `VITE_API_URL= npx vite build`, `npx vite preview --port 4173`, затем `E2E_DEPLOY_BUILD=1 E2E_FRESH_LOGIN=1 E2E_BASE_URL=http://localhost:4173 npx playwright test e2e/11-deploy-csp.spec.ts e2e/12-chunk-errors.spec.ts`.
+
+В CI (`.github/workflows/e2e.yml`) это два job: `e2e (main)` блокирующий и `e2e (known-bugs)` неблокирующий. После фикса бага тег снимается, и тест переходит в основной набор.

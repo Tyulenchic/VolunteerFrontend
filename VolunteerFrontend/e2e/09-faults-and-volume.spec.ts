@@ -28,7 +28,7 @@ async function settled(page: Page, outcome: RegExp) {
 }
 
 test.describe('Сбой сервера (500)', () => {
-  test('F-01. «Новости»: ответ 500 показан как ошибка загрузки, а не как пустой поиск', async ({ page }) => {
+  test('Пр.22 / F-01. «Новости»: ответ 500 показан как ошибка загрузки, а не как пустой поиск', { tag: '@known-bug' }, async ({ page }) => {
     await page.route(/\/api\/news\/actual(\?|$)/, php500);
     const failed = page.waitForResponse(r => /\/api\/news\/actual/.test(r.url()));
     await page.goto('/#/news');
@@ -48,7 +48,7 @@ test.describe('Сбой сервера (500)', () => {
     await expect(page.getByText(/Не удалось загрузить/)).toHaveCount(0);
   });
 
-  test('F-02. Карточка мероприятия: ответ 500 показан как ошибка загрузки, а не «Мероприятие не найдено»', async ({ browser, page }) => {
+  test('Пр.23 / F-02. Карточка мероприятия: ответ 500 показан как ошибка загрузки, а не «Мероприятие не найдено»', { tag: '@known-bug' }, async ({ browser, page }) => {
     const ev = await createEvent(await pageAs(browser, 'organizer'), { publish: true });
     // Подменяется только GET самой карточки; остальные запросы страницы идут в настоящий API.
     await page.route(new RegExp(`/api/events/${ev.id}(\\?|$)`), (route, request) =>
@@ -81,7 +81,7 @@ test.describe('Объём данных', () => {
     await query(`UPDATE events SET status = 'Cancelled' WHERE title LIKE ?`, [`${prefix}%`]);
   });
 
-  test(`V-01. ${COUNT} опубликованных мероприятий: 101-е и все остальные доступны на /events, самое раннее находится поиском`, async ({ browser, page }) => {
+  test(`FE-3 / V-01. ${COUNT} опубликованных мероприятий: 101-е и все остальные доступны на /events, самое раннее находится поиском`, { tag: '@known-bug' }, async ({ browser, page }) => {
     test.setTimeout(300_000);
     const organizer = await pageAs(browser, 'organizer');
     for (let i = 1; i <= COUNT; i++) {

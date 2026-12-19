@@ -32,7 +32,7 @@ async function underDeployCsp(page: Page): Promise<() => Promise<Violation[]>> {
 
 test.afterEach(async () => { await closeRolePages(); });
 
-test('FE-1. Главная, афиша и новости под боевой CSP: браузер ничего не блокирует (скрипты, стили, шрифты иконок)', async ({ page }) => {
+test('FE-1. Главная, афиша и новости под боевой CSP: браузер ничего не блокирует (скрипты, стили, шрифты иконок)', { tag: '@known-bug' }, async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   const violations = await underDeployCsp(page);
 
@@ -44,7 +44,7 @@ test('FE-1. Главная, афиша и новости под боевой CSP
   expect(await violations(), 'заблокированные ресурсы под боевой CSP').toEqual([]);
 });
 
-test('FE-2. Видео: mp4 с чужого домена и ролик YouTube открываются под боевой CSP', async ({ page, browser }) => {
+test('FE-2. Видео: mp4 с чужого домена и ролик YouTube открываются под боевой CSP', { tag: '@known-bug' }, async ({ page, browser }) => {
   const admin = await pageAs(browser, 'admin');
   const tag = runId();
   const mp4 = { title: `E2E mp4 ${tag}`, url: `https://media.example.org/e2e-${tag}.mp4`, sortOrder: 0 };

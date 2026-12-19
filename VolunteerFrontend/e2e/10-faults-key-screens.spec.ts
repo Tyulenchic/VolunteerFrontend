@@ -43,7 +43,7 @@ for (const fault of FAULTS) {
 
     if (fault.name !== '500') {
       // 500 на «Новостях» и карточке — F-01 и F-02 в 09-faults-and-volume.
-      test(`TEST-6 / новости: сбой ${fault.name} показан как ошибка загрузки, а не пустой поиск`, async ({ page }) => {
+      test(`TEST-6 / Пр.22 / новости: сбой ${fault.name} показан как ошибка загрузки, а не пустой поиск`, { tag: '@known-bug' }, async ({ page }) => {
         await page.route(/\/api\/news\/actual(\?|$)/, onlyGet(fault));
         await page.goto('/#/news');
         await settled(page, /Не удалось загрузить|Ничего не найдено/);
@@ -52,7 +52,7 @@ for (const fault of FAULTS) {
         await expect(page.getByText(LOAD_ERROR).first()).toBeVisible();
       });
 
-      test(`TEST-6 / карточка мероприятия: сбой ${fault.name} не выдаётся за «Мероприятие не найдено»`, async ({ browser, page }) => {
+      test(`TEST-6 / Пр.23 / карточка мероприятия: сбой ${fault.name} не выдаётся за «Мероприятие не найдено»`, { tag: '@known-bug' }, async ({ browser, page }) => {
         const ev = await createEvent(await pageAs(browser, 'organizer'), { publish: true });
         await page.route(new RegExp(`/api/events/${ev.id}(\\?|$)`), onlyGet(fault));
         await page.goto(`/#/events/${ev.id}`);

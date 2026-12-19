@@ -6,9 +6,12 @@ const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:3000';
 
 export default defineConfig({
   testDir: './e2e',
-  // e2e/11-deploy-csp (FE-1/FE-2) имеет смысл только на собранном сайте (vite build + preview): dev-сервер Vite сам
-  // вставляет inline-скрипты и нарушает CSP по своей причине. Поэтому он идёт отдельным прогоном с E2E_DEPLOY_BUILD=1.
-  testIgnore: process.env.E2E_DEPLOY_BUILD ? [] : ['**/11-deploy-csp.spec.ts'],
+  // e2e/11-deploy-csp (FE-1/FE-2) и e2e/12-chunk-errors (FE-5) имеют смысл только на собранном сайте (vite build + preview):
+  // dev-сервер Vite сам вставляет inline-скрипты (CSP падает по своей причине) и не отдаёт чанки assets/ (подмена чанка
+  // ничего не ловит). Поэтому они идут отдельным прогоном с E2E_DEPLOY_BUILD=1.
+  // Тесты на известные, ещё не исправленные баги помечены тегом @known-bug (PROC-5): обычный прогон их исключает
+  // (--grep-invert @known-bug), отдельный неблокирующий job в CI гоняет только их. После фикса тег снимается.
+  testIgnore: process.env.E2E_DEPLOY_BUILD ? [] : ['**/11-deploy-csp.spec.ts', '**/12-chunk-errors.spec.ts'],
   // Сквозной сценарий и лимиты API на вход не допускают параллельного прогона.
   fullyParallel: false,
   workers: 1,
