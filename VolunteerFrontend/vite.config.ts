@@ -2,7 +2,9 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  base: '/',
+  // Относительные пути к сборке: один и тот же dist работает и в корне домена (хостинг по FTP),
+  // и в подпапке GitHub Pages (/VolunteerFrontend/). Роутер — HashRouter, поэтому глубоких путей на сервере нет.
+  base: './',
   plugins: [react()],
   server: {
     port: 3000,
