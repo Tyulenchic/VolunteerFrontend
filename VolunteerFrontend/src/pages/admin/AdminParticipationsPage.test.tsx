@@ -1,38 +1,39 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import { adminApi } from "../../api/admin";
+import { beforeEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { ConfirmProvider } from "../../components/ui/ConfirmDialog";
-import { NotificationProvider } from "../../context/NotificationContext";
-import type { AdminParticipationDto } from "../../types/admin";
 import { AdminParticipationsPage } from "./AdminParticipationsPage";
+import { FakeServer } from "../../test/fakeServer";
+import { PhpWorld, phpEvent, phpUser } from "../../test/phpBackend";
+import { renderRoutes } from "../../test/render";
 
-const USER = "33333333-3333-3333-3333-333333333333";
+/** Ссылки на профиль волонтёра. Список приходит из модели PHP GET /api/admin/participations ({ items, total }). */
 
-const application: AdminParticipationDto = {
-  id: "p1", userId: USER, userName: "Ирина Петрова", userEmail: "irina@example.org", eventTitle: "Уборка набережной",
-  createdAt: "2026-06-01T12:00:00Z", status: "Pending",
-};
+let world: PhpWorld;
+const admin = phpUser(100, { role: "Admin" });
+const irina = phpUser(3, { firstName: "Ирина", lastName: "Петрова" });
 
-const renderPage = () => {
-  vi.spyOn(adminApi, "getParticipations").mockResolvedValue({ Items: [application], Total: 1 } as never);
-  render(
-    <NotificationProvider><ConfirmProvider><MemoryRouter><AdminParticipationsPage /></MemoryRouter></ConfirmProvider></NotificationProvider>,
-  );
-};
+beforeEach(() => {
+  cleanup();
+  localStorage.clear();
+  world = new PhpWorld(new FakeServer());
+  world.events = [phpEvent(1, { title: "Уборка набережной" })];
+  world.users = [irina];
+  world.addParticipation(world.events[0].id, irina.id);
+  world.signIn(admin);
+});
 
-beforeEach(() => { cleanup(); });
-afterEach(() => { vi.restoreAllMocks(); });
+const renderPage = () =>
+  renderRoutes([{ path: "/admin/participations", element: <ConfirmProvider><AdminParticipationsPage /></ConfirmProvider> }], ["/admin/participations"]);
 
 describe("AdminParticipationsPage: volunteer profile", () => {
   it("links the volunteer's name and the profile button to the profile in a new tab", async () => {
     renderPage();
 
     const name = await screen.findByRole("link", { name: "Ирина Петрова" });
-    expect(name.getAttribute("href")).toBe(`/users/${USER}`);
+    expect(name.getAttribute("href")).toBe(`/users/${irina.id}`);
     expect(name.getAttribute("target")).toBe("_blank");
     const button = screen.getByRole("link", { name: "Профиль: Ирина Петрова" });
-    expect(button.getAttribute("href")).toBe(`/users/${USER}`);
+    expect(button.getAttribute("href")).toBe(`/users/${irina.id}`);
   });
 
   it("offers the profile while the administrator reviews the application", async () => {
@@ -42,7 +43,7 @@ describe("AdminParticipationsPage: volunteer profile", () => {
 
     const dialog = await screen.findByRole("dialog");
     const profile = within(dialog).getByRole("link", { name: /Открыть профиль волонтёра/ });
-    expect(profile.getAttribute("href")).toBe(`/users/${USER}`);
+    expect(profile.getAttribute("href")).toBe(`/users/${irina.id}`);
     expect(profile.getAttribute("target")).toBe("_blank");
   });
 });

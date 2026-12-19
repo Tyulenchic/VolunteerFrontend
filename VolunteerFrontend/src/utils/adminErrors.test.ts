@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { AxiosError } from 'axios';
+import { AxiosError, AxiosHeaders, type InternalAxiosRequestConfig } from 'axios';
 import { adminErrorMessage } from './adminErrors';
 
+const config: InternalAxiosRequestConfig = { headers: new AxiosHeaders() };
 const http = (status: number, data?: unknown) =>
-  new AxiosError('x', 'ERR_BAD_REQUEST', undefined, undefined, { status, data, statusText: '', headers: {}, config: {} as never });
+  new AxiosError('x', 'ERR_BAD_REQUEST', config, undefined, { status, data, statusText: '', headers: {}, config });
 
 describe('adminErrorMessage', () => {
   it('explains the event-delete business rule in plain words', () => {
