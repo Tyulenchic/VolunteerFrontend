@@ -9,5 +9,9 @@ let pending: number | undefined;
 export function announceAdminCountersChanged(): void {
   if (typeof window === 'undefined') return;
   window.clearTimeout(pending);
-  pending = window.setTimeout(() => window.dispatchEvent(new Event(ADMIN_COUNTERS_CHANGED)), 300);
+  pending = window.setTimeout(() => {
+    // Таймер может сработать, когда окна уже нет (тестовый jsdom убран после последнего теста файла).
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new Event(ADMIN_COUNTERS_CHANGED));
+  }, 300);
 }
