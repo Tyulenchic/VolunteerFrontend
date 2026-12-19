@@ -97,20 +97,35 @@ test('S-U-09. Фильтр «Непрочитанные» без новых ув
   await expect(volunteer.getByText('Непрочитанных уведомлений нет')).toBeVisible();
 });
 
-test('S-U-11. Повторно предъявленный refresh-токен завершает все сессии', async ({ request }) => {
+test('S-U-11. Повторно предъявленный refresh-токен после окна гонки завершает только свою сессию', async ({ request }) => {
+  // Поведение по решению PHP-9 (Аня, 18.12.2026): окно гонки 60 с; повтор после окна — 401 и отзыв цепочки только этой
+  // сессии, другие устройства не затронуты. Было: отзыв всех сессий.
   const user = await freshUser(request, 'refresh');
   const first = await loginApi(request, user.email, user.password);
   const other = await loginApi(request, user.email, user.password);
   const rotated = await request.post('/api/auth/refresh', { data: { refreshToken: first.refreshToken } });
   expect(rotated.status()).toBe(200);
-  // Повтор в первые 5 секунд API считает гонкой двух вкладок и сессии не трогает. Сдвигаем время ротации назад.
+  // Повтор в первые 60 секунд API считает потерянным ответом или гонкой вкладок. Сдвигаем время ротации за окно.
   await query(`UPDATE refresh_tokens rt JOIN users u ON u.id = rt.user_id
-                SET rt.revoked_at = rt.revoked_at - INTERVAL 1 MINUTE WHERE u.email = ? AND rt.revoked_at IS NOT NULL`, [user.email]);
+                SET rt.revoked_at = rt.revoked_at - INTERVAL 2 MINUTE WHERE u.email = ? AND rt.revoked_at IS NOT NULL`, [user.email]);
   const reuse = await request.post('/api/auth/refresh', { data: { refreshToken: first.refreshToken } });
   expect(reuse.status()).toBe(401);
-  // Вторая, ни в чём не замешанная сессия тоже отозвана.
-  expect((await request.post('/api/auth/refresh', { data: { refreshToken: other.refreshToken } })).status()).toBe(401);
+  // Цепочка этой сессии отозвана целиком: и новый токен из ротации больше не работает.
   expect((await request.post('/api/auth/refresh', { data: { refreshToken: (await rotated.json()).refreshToken } })).status()).toBe(401);
+  // Вторая, ни в чём не замешанная сессия жива.
+  expect((await request.post('/api/auth/refresh', { data: { refreshToken: other.refreshToken } })).status()).toBe(200);
+});
+
+test('S-U-11а. Ответ на обновление потерялся: повтор старого токена в окне 60 с даёт новую пару, сессия жива', async ({ request }) => {
+  const user = await freshUser(request, 'refreshlost');
+  const first = await loginApi(request, user.email, user.password);
+  expect((await request.post('/api/auth/refresh', { data: { refreshToken: first.refreshToken } })).status()).toBe(200);
+  // Клиент ответа не получил и повторяет со старым токеном.
+  const retry = await request.post('/api/auth/refresh', { data: { refreshToken: first.refreshToken } });
+  expect(retry.status()).toBe(200);
+  const pair = await retry.json();
+  expect(typeof pair.accessToken).toBe('string');
+  expect((await request.post('/api/auth/refresh', { data: { refreshToken: pair.refreshToken } })).status()).toBe(200);
 });
 
 test('S-U-12. Повторная заявка в ту же организацию', async ({ browser, request }) => {
