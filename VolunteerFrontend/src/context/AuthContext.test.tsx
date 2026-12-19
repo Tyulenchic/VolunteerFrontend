@@ -151,3 +151,67 @@ describe("session ended from another device", () => {
     expect(getRefreshToken()).toBe("R1");
   });
 });
+
+describe("periodic session check applies the fresh profile (FE-4)", () => {
+  const sessionCheck = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(60_000); }); };
+
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("a role taken away by an administrator reaches the interface within a minute, without a reload", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    setTokens("A1", "R1");
+    server.me = { id: "u1", email: "u@example.test", role: "Organizer" };
+    mount();
+    await settled("user:u@example.test");
+    expect(auth.isOrganizer).toBe(true);
+
+    server.me = { id: "u1", email: "u@example.test", role: "Volunteer" };
+    await sessionCheck();
+
+    await waitFor(() => expect(auth.isOrganizer).toBe(false));
+    expect(auth.user?.role).toBe("Volunteer");
+  });
+
+  it("narrowed admin sections are applied by the check", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    setTokens("A1", "R1");
+    server.me = { id: "u1", email: "u@example.test", role: "Admin", adminSections: null };
+    mount();
+    await settled("user:u@example.test");
+    expect(auth.isSystemAdmin).toBe(true);
+
+    server.me = { id: "u1", email: "u@example.test", role: "Admin", adminSections: ["news"] };
+    await sessionCheck();
+
+    await waitFor(() => expect(auth.isSystemAdmin).toBe(false));
+  });
+
+  it("a blocked account (the server answers 401 and refuses refresh) is signed out by the check", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    setTokens("A1", "R1");
+    mount();
+    await settled("user:u@example.test");
+
+    server.validAccess = "A-blocked";
+    server.refreshMode = "reject401";
+    await sessionCheck();
+
+    await settled("guest");
+    expect(getRefreshToken()).toBeNull();
+  });
+
+  it("a check answered after logout does not bring the user back", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    setTokens("A1", "R1");
+    mount();
+    await settled("user:u@example.test");
+
+    server.holdProtectedUrl = "/api/users/me";
+    await sessionCheck();
+    await act(async () => { await auth.logout(); });
+    await settled("guest");
+
+    await act(async () => { server.releaseProtected(); await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByTestId("state").textContent).toBe("guest");
+  });
+});
