@@ -1,113 +1,141 @@
 # VOLUNTEER PMR — статус реестра находок до релиза
 
-Источник: единый реестр от 17.12.2026 (сообщение Ани в чате проекта). Обновлено: 19.12.2026, 23:00.
+Реестр: версия 17.12.2026 (полный текст с описаниями и DoD — сообщение Anya в чате проекта от 17.12.2026, 17:05 UTC).
+Канон: этот файл в репозитории VolunteerFrontend (`RELEASE_STATUS.md` в корне main). 19.12.2026 сведены две копии: PHP-треда и фронтового треда (PR #15).
+Здесь только статусы: одна строка на пункт. Описания и DoD не дублируются, их источник — реестр.
 
-Статусы: **OPEN** / **FIXED** (только с тестом: падал до, проходит после) / **DEFERRED** (с причиной).
-Владельцы: PHP = volunteer-pmr-api, FE = VolunteerFrontend, TEST = тесты, PROC = процесс/CI, CONTRACT = оба.
-Порядок: P0 → P1 → P2 → P3 → P4, внутри PROC первым. Чужие пункты не чиним: пишем «CROSS-PROJECT: <id> <что нужно>».
+Статусы: OPEN / FIXED (с тестом) / DEFERRED (с причиной). «FIXED без теста» = OPEN.
 
-## 1. Процесс и доверие (PROC)
+## PROC — процесс и доверие
 
-| ID | P | Владелец | Статус | Суть | Ссылки |
+| ID | P | Владелец | Пункт | Статус | Тест / ссылка |
 |---|---|---|---|---|---|
-| PROC-1 | P0 | PROC/PHP | FIXED | CI на PR для PHP (PHPUnit на одноразовой MySQL) | [api#5](https://github.com/Tyulenchic/volunteer-pmr-api/pull/5) |
-| PROC-2 | P0 | PROC/PHP | FIXED | failOnSkipped + VOLUNTEER_TEST_DB | [api#4](https://github.com/Tyulenchic/volunteer-pmr-api/pull/4) |
-| PROC-3 | P0 | PROC/FE | FIXED | CI на PR для фронта: npm ci, test, typecheck, lint, build на pull_request и push в main | [#5](https://github.com/Tyulenchic/VolunteerFrontend/pull/5) + [#12](https://github.com/Tyulenchic/VolunteerFrontend/pull/12); прогон на PR: [50531464887](https://github.com/Tyulenchic/VolunteerFrontend/actions/runs/50531464887) (299 passed, 0 skipped); main после merge: [50532181641](https://github.com/Tyulenchic/VolunteerFrontend/actions/runs/50532181641) |
-| PROC-4 | P0 | PROC/FE | FIXED | e2e CI разблокирован: секрет API_REPO_TOKEN есть, e2e идёт на PR | прогон на #8: [50437227863](https://github.com/Tyulenchic/VolunteerFrontend/actions/runs/50437227863) (main: 179 passed, 1 flaky) |
-| PROC-5 | P0 | TEST | FIXED | Намеренно красные отделены: в main только зелёные, красные в draft known-bugs | зелёные: [#13](https://github.com/Tyulenchic/VolunteerFrontend/pull/13); known-bugs (не сливать): [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| PROC-6 | P1 | PROC | OPEN | Синхронизировать main и локальную копию (в т.ч. unpublish/restore в main). Блокер релиза, вне треда фронта | |
-| PROC-7 | P1 | TEST | OPEN | Свести метрики vi.spyOn (точный запрос, список файлов, критерий «фейковый тест») | файла PROC-7-vi-spyOn-metrics.md в PR #8 нет |
-| PROC-8 | P0 | PROC/FE | FIXED | Флейк Vitest «window is not defined» (3 из 6 прогонов): компоненты не размонтировались, таймер счётчиков админки срабатывал после jsdom | [#5](https://github.com/Tyulenchic/VolunteerFrontend/pull/5) + [#12](https://github.com/Tyulenchic/VolunteerFrontend/pull/12): 12 из 12 прогонов зелёные; тест `src/utils/adminCountersEvent.test.ts` |
-| PROC-9 | P1 | PROC/FE | OPEN | Тесты зависят от часового пояса машины (TZ). Решение Ани 19.12: после релиза, #6 в релиз не сливаем | PR [#6](https://github.com/Tyulenchic/VolunteerFrontend/pull/6) (draft) |
+| PROC-1 | P0 | PROC/PHP | CI на PR для PHP | FIXED (18.12.2026, PR 5 в main, коммит 94da10f) | [ci.yml](https://github.com/Tyulenchic/volunteer-pmr-api/blob/main/.github/workflows/ci.yml); [прогон на пересобранном PR 5](https://github.com/Tyulenchic/volunteer-pmr-api/actions/runs/50245767279): коммит 8cfb574, 560 тестов, 560 passed, 0 failed, 0 errors, 0 skipped; [push-прогон на main](https://github.com/Tyulenchic/volunteer-pmr-api/actions/runs/50254231774): коммит 94da10f, 560 passed, 0 failed, 0 errors, 0 skipped. Отменённый прогон на 8cfb574 ([50245766867](https://github.com/Tyulenchic/volunteer-pmr-api/actions/runs/50245766867)) — ожидаемо: при смене базы PR GitHub запустил второй прогон, и `concurrency: cancel-in-progress` отменил первый; это не нестабильность CI |
+| PROC-2 | P0 | PROC/PHP | failOnSkipped + VOLUNTEER_TEST_DB | FIXED (PR 4 в main, 18.12.2026, коммит 766d780) | [DatabaseTestSetupTest.php](https://github.com/Tyulenchic/volunteer-pmr-api/blob/main/tests/Unit/TestSetup/DatabaseTestSetupTest.php); на main: 560 тестов OK, 0 skipped |
+| PROC-3 | P0 | PROC/FE | CI на PR для фронта | FIXED (фронт [#5](https://github.com/Tyulenchic/VolunteerFrontend/pull/5) + [#12](https://github.com/Tyulenchic/VolunteerFrontend/pull/12) в main) | прогон на PR [50531464887](https://github.com/Tyulenchic/VolunteerFrontend/actions/runs/50531464887): 299 passed, 0 skipped; main после merge [50532181641](https://github.com/Tyulenchic/VolunteerFrontend/actions/runs/50532181641). Источник: фронтовый RELEASE_STATUS ([PR 15](https://github.com/Tyulenchic/VolunteerFrontend/pull/15)) |
+| PROC-4 | P0 | PROC/FE | e2e CI разблокировать | FIXED (e2e.yml в main с [#13](https://github.com/Tyulenchic/VolunteerFrontend/pull/13)) | секрет API_REPO_TOKEN есть, e2e идёт на каждом PR; прогон на #13 [50538061780](https://github.com/Tyulenchic/VolunteerFrontend/actions/runs/50538061780): 180 passed, 0 failed, 0 flaky |
+| PROC-5 | P0 | TEST | Развести намеренно красные тесты | FIXED: в main только зелёные ([#13](https://github.com/Tyulenchic/VolunteerFrontend/pull/13) влит 19.12, unit 336 passed / 0 skipped, e2e без @known-bug); 88 красных unit + e2e @known-bug — draft known-bugs [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14), не сливать | |
+| PROC-6 | P1 | PROC | Синхронизировать main и локальную копию | В РАБОТЕ — решение Ани 18.12.2026: main канон. Решение 19.12.2026 по unpublish/restore мероприятий: отдельным PR не переносить — они уже есть в [PR 1](https://github.com/Tyulenchic/volunteer-pmr-api/pull/1) (EventController: /unpublish, /archive, /restore) и приходят вместе с ним; фронт main (23.11) этих кнопок тоже не вызывает, так что сборка из main согласована сама с собой. Если релиз идёт без PR 1 — на проде не будет «вернуть в черновик» и «восстановить из архива» для мероприятий (у новостей они есть) | Тест кэша на эти действия добавлен в PR 1: [PublicCacheInvalidationTest](https://github.com/Tyulenchic/volunteer-pmr-api/blob/claude/project-thread-3dthn5/tests/Integration/PublicCacheInvalidationTest.php) — testAnEventTakenBackToDraftsIsGoneForAnonymousVisitorsAtOnce, testAnArchivedEventIsGoneAndARestoredOneIsBackForAnonymousVisitorsAtOnce (коммит 2856166; CI [run 50531527618](https://github.com/Tyulenchic/volunteer-pmr-api/actions/runs/50531527618): 781 passed, 0 skipped). «Падал до» нет: сброс кэша общий для любого успешного изменяющего запроса (PHP-1), тест закрепляет его для новых действий |
+| PROC-7 | P1 | TEST | Свести метрики vi.spyOn | OPEN — файла PROC-7-vi-spyOn-metrics.md нет ни в репозиториях, ни в файлах проекта (проверено 19.12.2026); FIXED без файла не считается | |
+| PROC-8 | P0 | PROC/FE | Флейк Vitest «window is not defined» (3 из 6 прогонов) | FIXED (фронт [#5](https://github.com/Tyulenchic/VolunteerFrontend/pull/5) + [#12](https://github.com/Tyulenchic/VolunteerFrontend/pull/12) в main) | 12 из 12 прогонов зелёные; тест src/utils/adminCountersEvent.test.ts |
+| PROC-9 | P1 | PROC/FE | Тесты фронта зависят от часового пояса (PR 6 падает в UTC) | OPEN — решение Ани 19.12.2026: после релиза, фронтовый [#6](https://github.com/Tyulenchic/VolunteerFrontend/pull/6) в релиз не сливаем | |
+| PROC-10 | P0 (релиз-чеклист) | PROC/PHP | Перед сборкой включить проверки доступа к просмотру БД | OPEN — пункт релиз-чеклиста (решение Ани: включать прямо перед сборкой) | Где: в GitHub main и PR 1 проверка уже всегда включена — src/Http/Security/DatabaseAccessListener.php + RequireDatabaseAccess (заголовок X-Db-Access), src/Application/DatabaseBrowser/DatabaseAccessGuard.php (пароль + код из письма, доступ 15 мин), маршруты /api/admin/database/*. Выключенное состояние — только в локальной копии D:\VolunteerPHP: перед сборкой сверить эти 3 файла с main. Как проверить: (1) CI — DatabaseBrowserFlowTest зелёный; (2) на собранном сайте админом без X-Db-Access: GET /api/admin/database/tables → 403 code DbAccessRequired; (3) POST /challenge с паролем → письмо с кодом, POST /verify → ключ, с ним /tables → 200 |
 
-## 2. PHP backend (PHP)
+## PHP — VolunteerPHP
 
-| ID | P | Статус | Суть | Ссылки |
-|---|---|---|---|---|
-| PHP-1 | P0 | FIXED | Публичный кэш не сбрасывался | [api#6](https://github.com/Tyulenchic/volunteer-pmr-api/pull/6) |
-| PHP-2 | P0 | FIXED | forgot-password enumeration: всегда 204 | [api#7](https://github.com/Tyulenchic/volunteer-pmr-api/pull/7) |
-| PHP-3 | P0 | FIXED | Аудит не сбрасывает и не закрывает EntityManager | [api#8](https://github.com/Tyulenchic/volunteer-pmr-api/pull/8) |
-| PHP-4 | P1 | OPEN | Idempotency: повторная заявка → 409. Не FIXED до merge | draft PR [api#9](https://github.com/Tyulenchic/volunteer-pmr-api/pull/9) |
-| PHP-5 | P1 | OPEN | HTTP-тест на 409 UniqueConstraintViolation. Не FIXED до merge | draft PR [api#10](https://github.com/Tyulenchic/volunteer-pmr-api/pull/10) |
-| PHP-6 | P2 | OPEN | ORM\Version только у 3 из 52 сущностей | |
-| PHP-7 | P2 | OPEN | MAX_TAKE в трёх местах, пустой блок ленты. Не FIXED до merge | draft PR [api#11](https://github.com/Tyulenchic/volunteer-pmr-api/pull/11) |
-| PHP-8 | P2 | OPEN | Формат 400/429 без code/traceId (BREAKING, вместе с фронтом). Не FIXED до merge | draft PR [api#12](https://github.com/Tyulenchic/volunteer-pmr-api/pull/12) |
-| PHP-9 | P2 | FIXED | Refresh: потерянный ответ | [api#13](https://github.com/Tyulenchic/volunteer-pmr-api/pull/13) |
-| PHP-10 | P3 | OPEN | UserImportService отдаёт имена индексов/колонок | |
-| PHP-11 | P3 | OPEN | Нет аудита для return-to-pending / reject-approved / revoke-attendance | |
-
-## 3. Frontend (FE)
-
-| ID | P | Статус | Суть | Ссылки / тест |
-|---|---|---|---|---|
-| FE-1 | P0 | OPEN | CSP ломает inline-скрипт темы. CROSS-PROJECT: PHP .htaccess. Блокер релиза | красный e2e в [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| FE-2 | P0 | OPEN | CSP media-src блокирует чужие mp4. CROSS-PROJECT: PHP .htaccess. Блокер релиза | красный e2e в [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| FE-3 | P0 | OPEN | Афиша и новости берут только 100 записей. Блокер релиза | красные тесты в [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| FE-4 | P0 | OPEN | getMe() результат выбрасывается. Исправлено в PR, не в main | draft PR [#9](https://github.com/Tyulenchic/VolunteerFrontend/pull/9): ревью MERGE AFTER FIX, ждёт правок автора |
-| FE-5 | P0 | OPEN | Одна граница ошибок + нет обработки vite:preloadError. Исправлено в PR, не в main | draft PR [#10](https://github.com/Tyulenchic/VolunteerFrontend/pull/10), [#11](https://github.com/Tyulenchic/VolunteerFrontend/pull/11): ревью MERGE AFTER FIX, ждут правок автора |
-| FE-6 | P1 | OPEN | catch ставит пустой список вместо ошибки | красные тесты в [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| FE-7 | P1 | OPEN | MyFeedPage: подача и перечитывание в одном try | красные тесты в [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| FE-8 | P1 | OPEN | MyFeedPage: e.message на экране | красные тесты в [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| FE-9 | P1 | OPEN | «Мои заявки» не загрузились → снова «Подать» | красные тесты в [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| FE-10 | P1 | OPEN | useProfileEvents: 4xx и успех кэшируются навсегда | красные тесты в [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| FE-11 | P2 | OPEN | Нет busy (двойные действия) | красные тесты в [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| FE-12 | P2 | OPEN | Гонки без useLatestRequest/AbortController | красный тест в [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| FE-13 | P2 | OPEN | e.message без mapApiError; мёртвый VideoCarousel | красные тесты в [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| FE-14 | P2 | OPEN | Формы копируют пропсы в state (мигание) | |
-| FE-15 | P2 | OPEN | 3 eslint-disable | |
-| FE-16 | P2 | OPEN | Ссылки из данных без проверки схемы (safeHref) | красные тесты в [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| FE-17 | P2 | OPEN | Истечение сессии посреди формы | |
-| FE-18 | P2 | OPEN | 403 глобально не обрабатывается | |
-| FE-19 | P2 | OPEN | null в данных роняет рендер | зелёный тест сценария 10 в [#13](https://github.com/Tyulenchic/VolunteerFrontend/pull/13) (только афиша) |
-| FE-20 | P2 | OPEN | Пагинация >100 в других местах | красный тест в [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| FE-21 | P2 | OPEN | Недогрузка в EventFormModal/AdminOrganizationsPage (см. PHP-7) | |
-| FE-22 | P3 | OPEN | setState в useEffect (75 срабатываний) | |
-| FE-23 | P3 | OPEN | Доступность форм | красные тесты в [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| FE-24 | P3 | OPEN | vh вместо dvh | |
-| FE-25 | P3 | OPEN | Нет общего правила overflow-wrap | |
-| FE-26 | P3 | OPEN | null в контактах / «null null» | |
-| FE-27 | P3 | OPEN | Устаревшие данные без индикатора | |
-| FE-28 | P3 | OPEN | Зависший «Поиск…» | красные тесты в [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| FE-29 | P4 | OPEN | Modal h3 без min-w-0/break-words | |
-| FE-30 | P4 | OPEN | Таблица WordPressMigrationSection уезжает вбок | |
-| FE-31 | P4 | OPEN | Ошибка «Показать ещё» заменяет весь список | красные тесты в [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| FE-32 | P4 | OPEN | Input min-w-[220px] | |
-| FE-33 | P4 | OPEN | target="_blank" без rel (свой сайт) | |
-| FE-34 | P3 | OPEN | Бандл (не блокер) | |
-| FE-35 | P1 | OPEN | Массовое одобрение последней неполной страницы: при 200 ожидающих запрос уходит с skip=200, экран показывает «Нет заявок», пагинации нет | красный тест `AdminParticipationsPage.bulk.test.tsx` в [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-
-## 4. Тесты (TEST)
-
-| ID | P | Статус | Суть | Ссылки |
-|---|---|---|---|---|
-| TEST-1 | P0 | FIXED | См. PROC-2 | [api#4](https://github.com/Tyulenchic/volunteer-pmr-api/pull/4) |
-| TEST-2 | P0 | FIXED | См. PROC-5 | [#13](https://github.com/Tyulenchic/VolunteerFrontend/pull/13), [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
-| TEST-3 | P1 | FIXED | 10 опасных сценариев покрыты тестами (зелёные в #13, красные на баги в #14); параллельные apply/approve и IDOR против PHP — TEST-7/8 | [#13](https://github.com/Tyulenchic/VolunteerFrontend/pull/13), [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14), [api#3](https://github.com/Tyulenchic/volunteer-pmr-api/pull/3) |
-| TEST-4 | P1 | FIXED | Моки API переписаны на FakeServer + модель PHP. Исключение: EventFormModal.test.tsx остался на моках, переписанная версия из #7 флейкала (2 из 9 прогонов) | [#13](https://github.com/Tyulenchic/VolunteerFrontend/pull/13) |
-| TEST-5 | P1 | DEFERRED | BookletCard.test закрепляет пустой экран при ошибке. Причина: переписать вместе с фиксом FE-6 | |
-| TEST-6 | P2 | FIXED | 500/403/таймаут через page.route на ключевых экранах (e2e) | [#13](https://github.com/Tyulenchic/VolunteerFrontend/pull/13) (e2e/10-faults-key-screens.spec.ts) |
-| TEST-7 | P2 | FIXED | Гонки против реального PHP (RealConcurrencyTest) | [api#3](https://github.com/Tyulenchic/volunteer-pmr-api/pull/3) |
-| TEST-8 | P2 | FIXED | IDOR: чужие досье и книжки (ForeignIdAccessTest) | [api#3](https://github.com/Tyulenchic/volunteer-pmr-api/pull/3) |
-| TEST-9 | P3 | OPEN | Testomat.io / Qase: решение. Отчёт Testomat.io подключён при заданном TESTOMATIO | |
-
-## 5. Кросс-проектные (CONTRACT)
-
-| ID | P | Статус | Суть |
-|---|---|---|---|
-| CONTRACT-1 | P0 | OPEN | CSP (FE-1, FE-2): PHP .htaccess + FE index.html. Блокер релиза |
-| CONTRACT-2 | P0 | OPEN | forgot-password (PHP-2): проверить, как фронт разбирает 404 |
-| CONTRACT-3 | P0 | OPEN | Пагинация >100 (FE-3): режет ли PHP take |
-| CONTRACT-4 | P2 | OPEN | Формат 400/429 (PHP-8): BREAKING, менять вместе. Не FIXED до merge draft PR [api#12](https://github.com/Tyulenchic/volunteer-pmr-api/pull/12) |
-| CONTRACT-5 | P2 | OPEN | Refresh / потерянный ответ (PHP-9): single-flight на фронте |
-| CONTRACT-6 | P2 | OPEN | Version + expectedVersion (PHP-6) |
-| CONTRACT-7 | P2 | OPEN | XSS ссылки (FE-16): проверка и в API |
-
-## 6. Новые находки (NEW)
-
-| ID | P | Владелец | Статус | Суть | Где / что сделать |
+| ID | P | Владелец | Пункт | Статус | Тест / ссылка |
 |---|---|---|---|---|---|
-| NEW-23 | P2 | PHP | OPEN | makeOrganizer: аудит пишется после действия (вне его транзакции) | Записать аудит внутри транзакции действия, как для критичных в PHP-3. Оговорка: проверить, что tryLog изолирует saveChanges; если нет — P1 |
-| NEW-24 | P2 | FE (автор FE-4) | OPEN | Гонка старого ответа: периодический getMe(), ушедший до «Сохранить», приходит после refreshUser() и затирает свежий профиль | AuthContext.tsx verify() vs refreshUser() (ветка fix/fe-4-getme). Применять ответ verify, только если после его старта не было более нового setUser. Тест: hold /api/users/me → refreshUser → release → профиль новый |
-| NEW-25 | P3 | FE (автор FE-5) | OPEN | «Попробовать снова» после сбоя ленивого чанка бесполезна: React.lazy кэширует отклонённый import | ErrorBoundary.tsx retry (ветка fix/fe-5-error-boundary). Для ChunkLoadError показывать «Обновить страницу» или делать reload. Тест: lazy с rejected import → reload |
-| NEW-26 | P2 | FE (автор FE-5) | OPEN | Окно защиты от цикла vite:preloadError всего 10 с: на медленной сети возможна перезагрузка по кругу | preloadError.ts PRELOAD_RELOAD_WINDOW_MS (ветка fix/fe-5-preload-error). Окно ≥ 60 с или одна перезагрузка на чанк/версию за сессию. Тест: второй сбой через 15 с не перезагружает |
-| NEW-27 | P0 | PROC/FE | OPEN | Сборка на GitHub Pages ходит в API по адресу `https://localhost:7227` (порт C# API на машине разработчика): у посетителей запросы не проходят, и это C#, а не PHP. Проверено 19.12 по запросам открытой страницы | Задать переменную репозитория VITE_API_URL = публичный https-адрес PHP API и пересобрать. Если боевой сайт не Pages (FTP), проверить там |
+| PHP-1 | P0 | PHP | Публичный кэш не сбрасывается | FIXED (в main 19.12.2026: [PR 6](https://github.com/Tyulenchic/volunteer-pmr-api/pull/6), merge-коммит dbc4b3c) | [PublicCacheInvalidationTest.php](https://github.com/Tyulenchic/volunteer-pmr-api/blob/main/tests/Integration/PublicCacheInvalidationTest.php): 4 случая, до фикса 4 падают, после проходят. CI на PR (от текущего main): [run 50522213296](https://github.com/Tyulenchic/volunteer-pmr-api/actions/runs/50522213296) — 566 passed, 0 failed, 0 skipped; push-прогон main после слияния: [run 50523139523](https://github.com/Tyulenchic/volunteer-pmr-api/actions/runs/50523139523) — 566 passed, 0 skipped. maxAge /users/cities (3600) пересмотрен и оставлен: константа CityCatalog |
+| PHP-2 | P0 | PHP + CONTRACT | forgot-password enumeration | FIXED (в main 19.12.2026: [PR 7](https://github.com/Tyulenchic/volunteer-pmr-api/pull/7), merge-коммит 845a37f) | [AuthFlowTest::testForgotPasswordAnswersTheSameWhetherOrNotTheAddressIsRegistered](https://github.com/Tyulenchic/volunteer-pmr-api/blob/main/tests/Integration/AuthFlowTest.php): до фикса 404, после 204. CI на PR: [run 50522214986](https://github.com/Tyulenchic/volunteer-pmr-api/actions/runs/50522214986) — 562 passed, 0 skipped; push-прогон main: [run 50524385195](https://github.com/Tyulenchic/volunteer-pmr-api/actions/runs/50524385195) — 566 passed, 0 skipped. Фронт 404 не разбирает (см. CONTRACT-2); хвосты во фронте NEW-5, NEW-6 релиз API не блокируют |
+| PHP-3 | P0 | PHP | Аудит в отдельной транзакции | FIXED (в main 19.12.2026: [PR 8](https://github.com/Tyulenchic/volunteer-pmr-api/pull/8), merge-коммит 36501ff) | [AuditIsolationTest.php](https://github.com/Tyulenchic/volunteer-pmr-api/blob/main/tests/Integration/AuditIsolationTest.php): 3 случая (уведомление после сбоя аудита, EM открыт и чужие изменения не сброшены, блокировка без аудита откатывается), до фикса 3 падают, после проходят. CI на PR после обновления от main (с PHP-1, PHP-2): [run 50524861070](https://github.com/Tyulenchic/volunteer-pmr-api/actions/runs/50524861070) — 569 passed, 0 skipped; push-прогон main: [run 50525840868](https://github.com/Tyulenchic/volunteer-pmr-api/actions/runs/50525840868) — 569 passed, 0 failed, 0 skipped. Проверка на флаки: тот же прогон main перезапущен ещё 2 раза ([попытка 2](https://github.com/Tyulenchic/volunteer-pmr-api/actions/runs/50525840868/attempts/2), [попытка 3](https://github.com/Tyulenchic/volunteer-pmr-api/actions/runs/50525840868/attempts/3)) — оба раза 569 passed, 0 skipped (PublicCacheInvalidationTest, AuthFlowTest, AuditIsolationTest — в составе) |
+| PHP-4 | P1 | PHP | Idempotency key отсутствует | FIXED для apply (18.12.2026, PR 9 в main, ждёт слияния); остальные POST — DEFERRED | [ParticipationsFlowTest::testRepeatedApplyReturnsTheExistingApplicationInsteadOfAConflict](https://github.com/Tyulenchic/volunteer-pmr-api/blob/claude/project-thread-f9td68/tests/Integration/ParticipationsFlowTest.php): повторный apply до фикса 409, после 200 с той же заявкой и текущим статусом (новая — 201); полный прогон 559 OK, 0 skipped. Коммит 13d06d4. DEFERRED: создание мероприятия, новости, поста организации, обращения и ответа, запроса помощи, жалобы, задачи/потребности координации — у этих сущностей нет естественного ключа (одинаковые записи законны), уникальный индекс невозможен; Idempotency-Key требует, чтобы фронт слал заголовок (CROSS-PROJECT). От двойного клика сейчас защищает только фронт (busy/loading) |
+| PHP-5 | P1 | TEST + PHP | HTTP-тест на UniqueConstraintViolation | FIXED (18.12.2026, PR 10 в main, ждёт слияния) | [UniqueConstraintHttpTest.php](https://github.com/Tyulenchic/volunteer-pmr-api/blob/claude/project-thread-jrfl3z/tests/Integration/UniqueConstraintHttpTest.php): проигранная гонка за название категории → настоящий индекс MySQL → 409 {error, code: UniqueConstraintViolation, traceId}. Только тест, продуктовый код не менялся: маппинг был верный, поэтому «до» падения нет — проверено двумя намеренными поломками (убрана ветка в ExceptionListener; DoctrineUnitOfWork не переводит исключение) → 500, тест падает. Полный прогон 559 OK, 0 skipped. Коммит cd148a8 |
+| PHP-6 | P2 | PHP + CONTRACT | #[ORM\Version] только у 3 из 52 | DEFERRED — после релиза (решение Ани 18.12.2026) | Код не менялся, теста нет: по DoD сначала решение «нужна ли защита от одновременного сохранения в админке». Если да — нужен expectedVersion в PUT Event/News/Organization, и фронт обязан слать версию из загруженной формы (иначе проверка на сервере ничего не ловит) → CROSS-PROJECT: фронт (формы мероприятия, новости, организации) хранит `version` из GET и шлёт её в PUT; ответ 409 `DbUpdateConcurrency` уже есть в ExceptionListener. Если нет — DEFERRED. На main #[ORM\Version] только у Event и Participation (HelpRequest — только в локальной копии, PROC-6). Booklet.version используется: номер версии PDF (BookletDocument, заголовок X-Booklet-Version, поле `version` в ответе, фронт BookletModal «Версия N») — переименование было бы BREAKING, не нужно |
+| PHP-7 | P2 | PHP | MAX_TAKE в трёх местах | FIXED (18.12.2026, PR 11 в main, ждёт слияния) | [FeedFlowTest::testTheSelectionIsNotEmptiedByMoreApplicationsThanOnePageOfEvents](https://github.com/Tyulenchic/volunteer-pmr-api/blob/claude/project-thread-7dxl5o/tests/Integration/FeedFlowTest.php): 1 старое свободное + 100 новых с заявками; до фикса upcomingEvents пуст, после — старое мероприятие. Заявленные исключаются в SQL (NOT EXISTS). Лимит страницы — один Paging::MAX_TAKE (DatabaseBrowser, письма в AdminSystem и репозитории очереди); FeedController 50 оставлен — размер блока ленты. Полный прогон 559 OK, 0 skipped. Коммит ec5516b. Не сделано: DbalParticipationReadModel::ofUser без лимита — см. NEW-15 |
+| PHP-8 | P2 | PHP + CONTRACT | Формат 400 и 429 | FIXED (18.12.2026, PR 12 в main, ждёт слияния) | [ErrorBodyFormatTest.php](https://github.com/Tyulenchic/volunteer-pmr-api/blob/claude/project-thread-s2hihg/tests/Integration/ErrorBodyFormatTest.php): 4 случая (400 с code ValidationFailed и traceId; 429 лимита по адресу в общем формате TooManyRequests; код подкласса доменной ошибки не зависит от имени класса; непредвиденная ошибка — InternalServerError, а не имя класса), до фикса 4 падают, после проходят; полный прогон 562 OK, 0 skipped. Коммит 6c35267. Фронт проверен (apiError.ts, копия GitHub): изменения только добавляют поля, правки во фронте не нужны; поле `error` в 400 намеренно не добавлено — фронт показал бы английское «Validation failed» вместо сообщений полей (см. NEW-17) |
+| PHP-9 | P2 | PHP + CONTRACT | Refresh: потерянный ответ | FIXED (18.12.2026, PR 13 в main, слит 19.12.2026, коммит bdf6b2b) | Повтор `/refresh` после потерянного ответа отзывает только сессию этого устройства; остальные устройства остаются; окно 60 с (повтор в окне при неиспользованном преемнике — успешное обновление). «Выйти везде», смена и сброс пароля по-прежнему отзывают все сессии. Тесты: tests/Integration/AuthFlowTest.php — testRetryWithinTheWindowAfterALostResponseRefreshes (повтор в окне), testReusingRotatedTokenLaterEndsItsWholeSession (после окна), testRetryAfterALostRefreshResponseDoesNotSignOutOtherDevices (вторая сессия жива), testRetryWithinTheWindowAfterTheSuccessorWasUsedOnlyRejects; TokenRevocationTest (revoke-all/пароль). Локально 562 OK, 0 skipped; CI зелёный: https://github.com/Tyulenchic/volunteer-pmr-api/actions/runs/50291229526 |
+| PHP-10 | P3 | PHP | UserImportService.php:60 — текст ошибки БД админу | DEFERRED (18.12.2026) до слияния PR 1 | Фикс от main невозможен: `UserImportService` есть только в ветке PR 1 (claude/project-thread-3dthn5), в main его нет. В PR 1 (коммит e2afe61) админу текст БД не уходит: ответ API — общий текст из `reason()` («одна из почт уже занята» / «ошибка базы данных»); строка 60 — это `failureForLog()`, она пишет текст БД (значения замаскированы) только в журнал сервера, а журнал в админке (`LogReader::entry`) показывает лишь текст сообщения без этого поля. Тест «падал до» написать не на чем. После слияния PR 1 — перепроверить и закрыть тестом на ответ импорта при ошибке БД |
+| PHP-11 | P3 | PHP | Аудит не пишется для return-to-pending / reject-approved / revoke-attendance | FIXED (уже в main с 13.11.2026, коммит 7a4725b; новый коммит не нужен) | [AdminParticipationsFlowTest.php:154-155](https://github.com/Tyulenchic/volunteer-pmr-api/blob/main/tests/Integration/AdminParticipationsFlowTest.php#L154-L155) проверяет записи ParticipationReturnedToPending и ParticipationAttendanceRevoked. `AdminParticipationService` пишет аудит во всех трёх действиях; reject-approved пишет ParticipationRejected, но тестом отдельно не проверен (см. NEW-19). Расхождение — в docs §4.6, а не в коде |
+
+## FE — VolunteerFrontend
+
+| ID | P | Владелец | Пункт | Статус | Тест / ссылка |
+|---|---|---|---|---|---|
+| FE-1 | P0 | CONTRACT | CSP ломает inline-скрипт темы | OPEN — решение 19.12.2026: вынести в /theme-init.js, см. CONTRACT-1. В GitHub main inline-скрипта нет: тема приходит с фронтовым PR 6 (после релиза) и есть в локальной копии D:. Выносить там, где скрипт есть | e2e 11-deploy-csp.spec.ts — в known-bugs [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) |
+| FE-2 | P0 | CONTRACT | CSP media-src блокирует mp4 с чужих доменов | OPEN — решение 19.12.2026: media-src https: и frame-src YouTube/Instagram в .htaccess, см. CONTRACT-1 | |
+| FE-3 | P0 | FE + CONTRACT | Афиша и новости берут только 100 записей | OPEN | |
+| FE-4 | P0 | FE | getMe() результат выбрасывается | OPEN — исправлено в PR, не в main: draft [#9](https://github.com/Tyulenchic/VolunteerFrontend/pull/9), ревью MERGE AFTER FIX, ждёт правок автора (см. NEW-24) | src/context/AuthContext.test.tsx, блок «(FE-4)» |
+| FE-5 | P0 | FE | ErrorBoundary один на всё + vite:preloadError | OPEN — исправлено в PR, не в main: draft [#10](https://github.com/Tyulenchic/VolunteerFrontend/pull/10), [#11](https://github.com/Tyulenchic/VolunteerFrontend/pull/11), ревью MERGE AFTER FIX, ждут правок автора (см. NEW-25, NEW-26) | src/components/ErrorBoundary.test.tsx; src/utils/preloadError.test.ts |
+| FE-6 | P1 | FE | catch → пустой список вместо ошибки | OPEN | |
+| FE-7 | P1 | FE | MyFeedPage: подача + перечитывание в одном try | OPEN | |
+| FE-8 | P1 | FE | MyFeedPage: e.message на экране | OPEN | |
+| FE-9 | P1 | FE | «Мои заявки» не загрузились → снова «Подать» | OPEN | |
+| FE-10 | P1 | FE | useProfileEvents: 4xx кэшируется навсегда | OPEN | |
+| FE-11 | P2 | FE | busy нет | OPEN | |
+| FE-12 | P2 | FE | Гонки без useLatestRequest/AbortController | OPEN | |
+| FE-13 | P2 | FE | e.message / свои хелперы без mapApiError | OPEN | |
+| FE-14 | P2 | FE | Формы копируют пропсы в state | OPEN | |
+| FE-15 | P2 | FE | 3 eslint-disable | OPEN | |
+| FE-16 | P2 | FE + CONTRACT | XSS ссылки из данных | OPEN | |
+| FE-17 | P2 | FE | Истечение сессии посреди формы | OPEN | |
+| FE-18 | P2 | FE | 403 глобально не обрабатывается | OPEN | |
+| FE-19 | P2 | FE | null в данных роняет рендер | OPEN | |
+| FE-20 | P2 | FE | Пагинация >100 в других местах | OPEN | |
+| FE-21 | P2 | FE + CONTRACT | 12+ недогруженных мест | OPEN | |
+| FE-22 | P3 | FE | setState в useEffect — 75 срабатываний | OPEN | |
+| FE-23 | P3 | FE | Доступность форм | OPEN | |
+| FE-24 | P3 | FE | vh вместо dvh | OPEN | |
+| FE-25 | P3 | FE | overflow-wrap: нет общего правила | OPEN | |
+| FE-26 | P3 | FE | null в контактах / «null null» | OPEN | |
+| FE-27 | P3 | FE | stale data без индикатора | OPEN | |
+| FE-28 | P3 | FE | Зависший «Поиск…» | OPEN | |
+| FE-29 | P4 | FE | Modal.tsx h3 без min-w-0 | OPEN | |
+| FE-30 | P4 | FE | WordPressMigrationSection — таблица вбок | OPEN | |
+| FE-31 | P4 | FE | NotificationsPage — ошибка «Показать ещё» | OPEN | |
+| FE-32 | P4 | FE | Input.tsx min-w-[220px] | OPEN | |
+| FE-33 | P4 | FE | AdminContentPage target="_blank" без rel | OPEN | |
+| FE-34 | P3 | FE | Бандл | OPEN | |
+
+Массовое одобрение последней неполной страницы — NEW-22 (не FE-22).
+
+## TEST — VolunteerTEST
+
+| ID | P | Владелец | Пункт | Статус | Тест / ссылка |
+|---|---|---|---|---|---|
+| TEST-1 | P0 | TEST | См. PROC-2 | FIXED вместе с PROC-2 | см. PROC-2 |
+| TEST-2 | P0 | TEST | См. PROC-5 | FIXED вместе с PROC-5 | см. PROC-5 |
+| TEST-3 | P1 | TEST | 10 опасных сценариев | FIXED: зелёные — фронт [#13](https://github.com/Tyulenchic/VolunteerFrontend/pull/13) в main (заменил #8), красные на баги — [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14); параллельные apply/approve и IDOR против PHP — TEST-7/8 | |
+| TEST-4 | P1 | TEST | vi.spyOn + as never | FIXED: фронт [#13](https://github.com/Tyulenchic/VolunteerFrontend/pull/13) в main (заменил #8). Исключение: EventFormModal.test.tsx остался на моках (переписанная версия флейкала 2 из 9) | |
+| TEST-5 | P1 | TEST | BookletCard.test закрепляет плохое поведение | DEFERRED до FE-6 (BookletCard:26) — решение Ани 19.12.2026 | Тест переписывается вместе с фиксом FE-6 |
+| TEST-6 | P2 | TEST | page.route: только 500 | FIXED: фронт [#13](https://github.com/Tyulenchic/VolunteerFrontend/pull/13) в main, e2e/10-faults-key-screens.spec.ts; [прогон](https://github.com/Tyulenchic/VolunteerFrontend/actions/runs/50538061780) 180 passed | |
+| TEST-7 | P2 | TEST | Гонки против реального PHP | FIXED in PR 3 API, не в main ([PR 3](https://github.com/Tyulenchic/volunteer-pmr-api/pull/3), RealConcurrencyTest, draft) | |
+| TEST-8 | P2 | TEST | IDOR: чужие досье и книжки | FIXED in PR 3 API, не в main ([PR 3](https://github.com/Tyulenchic/volunteer-pmr-api/pull/3), ForeignIdAccessTest, draft) | |
+| TEST-9 | P3 | PROC/TEST | Testomat.io / Qase | OPEN | |
+
+## CONTRACT
+
+| ID | P | Пункт | Статус | Тест / ссылка |
+|---|---|---|---|---|
+| CONTRACT-1 | P0 | CSP (FE-1, FE-2) | OPEN — решение 19.12.2026 ниже, ждёт исполнения | Боевой .htaccess с CSP и inline-скрипт темы есть только в локальных копиях (D:), в GitHub их нет (PROC-6). Решение: (1) FE-1 — вынести скрипт темы из index.html в public/theme-init.js и подключать `<script src="/theme-init.js">` до бандла; sha256 не берём — хэш ломается при любой правке скрипта. Владелец: FE. (2) FE-2 — в .htaccess деплоя: `media-src 'self' https:` (ссылки на mp4 добавляет только админ), `frame-src https://www.youtube.com https://www.instagram.com` (VideoDialog встраивает их iframe). (3) Font Awesome с cdnjs: строгая CSP (style-src/font-src 'self') его тоже режет — добавить `https://cdnjs.cloudflare.com` в style-src и font-src. Владелец .htaccess: деплой (локальная копия), положить в GitHub при синхронизации PROC-6. Проверка: e2e 11-deploy-csp.spec.ts из фронтового PR 14 (known-bugs; в #8 тоже есть) с E2E_DEPLOY_CSP = новая политика → 0 нарушений |
+| CONTRACT-2 | P0 | forgot-password (PHP-2) | FIXED со стороны PHP (PR 7 в main, 845a37f); фронт не требует правок | ForgotPasswordPage.tsx (main фронта) на 204 показывает «письмо отправлено», любую ошибку — текстом, 404 не различает. Хвосты во фронте — NEW-5, NEW-6 (не блокируют API) |
+| CONTRACT-3 | P0 | Пагинация >100 (FE-3) | OPEN | |
+| CONTRACT-4 | P2 | Формат 400/429 (PHP-8) | FIXED со стороны PHP (PR 12); фронт не требует правок | mapApiError: 429 → свой текст, тело не читает; 400 → `error`, затем `errors`, затем `message`. Новые `code`/`traceId` фронт игнорирует (traceId 4xx не показывает). Локальную копию фронта не смотрели |
+| CONTRACT-5 | P2 | Refresh / потерянный ответ (PHP-9) | FIXED со стороны PHP (PR 13); фронт не требует правок | single-flight на фронте подтверждён: src/auth/session.ts (общий inflight-Promise + navigator.locks) |
+| CONTRACT-6 | P2 | Version + expectedVersion (PHP-6) | DEFERRED вместе с PHP-6 (после релиза, 18.12.2026) | Фронт сейчас версию не шлёт (If-Match/expectedVersion нигде нет, копия GitHub) |
+| CONTRACT-7 | P2 | XSS ссылки (FE-16) | OPEN | |
+
+## Новые находки (не исправлены, вне реестра)
+
+- NEW-1 (из PROC-2, 17.12.2026): `tests/Integration/WordPressImportTest.php` без тестовой базы даёт ошибки в `tearDown` (7 на main, 10 на ветке PR 1) («Typed property $csv must not be accessed before initialization», строка 31): `setUp` прерывается на skip до присвоения `$csv`. С базой тест зелёный. Владелец: PHP/TEST.
+- NEW-2 (из PROC-2, 17.12.2026): PR 2 в volunteer-pmr-api (`failOnSkipped` в main) дублирует часть PROC-2 ; после слияния PR 4 его можно закрыть. — ЗАКРЫТО 18.12.2026: PR 2 закрыт как дубликат PR 4.
+- NEW-3 (из PHP-1, 17.12.2026): браузеры и прокси по-прежнему могут держать публичный ответ до max-age + stale-while-revalidate (по умолчанию 15 + 30 с, у публичного профиля 10 + 20 с): серверный сброс их не достаёт. Владелец: PHP.
+- NEW-4 (из PHP-1, 17.12.2026): в main нет снятия мероприятия с публикации, архива и восстановления (/unpublish, /restore у мероприятий) — они есть только в локальной копии (PROC-6). После синхронизации проверить PublicCacheInvalidationTest на них. Владелец: PROC/PHP. — DEFERRED 19.12.2026: unpublish/restore мероприятий есть только в PR 1; PR 1 идёт после релиза (решение Ани по PROC-9: фронтовый PR 6 в релиз не сливаем), значит на проде этих действий не будет. Тест кэша на них уже в PR 1.
+- NEW-5 (из PHP-2, 17.12.2026): фронт `ForgotPasswordPage.tsx` после 204 пишет «Мы отправили письмо с инструкциями на {email}» — теперь это показывается и для незарегистрированной почты. Нейтральнее: «Если адрес зарегистрирован, мы отправили письмо». Задача для фронта (19.12.2026): заменить текст на «Если адрес {email} зарегистрирован, мы отправили на него письмо со ссылкой для сброса пароля. Если письма нет во «Входящих», загляните в «Спам».» Не блокирует API. Владелец: FE.
+- NEW-6 (из PHP-2, 17.12.2026): фронт-тест `ForgotAndLogin.test.tsx:30` проверяет показ 404 «Пользователя с такой почтой не существует.» — сервер так больше не отвечает; тест остаётся зелёным (фейк-сервер), но описывает несуществующее поведение. Задача для фронта (19.12.2026): заменить случай 404 на 204 для незарегистрированной почты (показывается тот же нейтральный текст, что и для зарегистрированной). Не блокирует API. Владелец: FE/TEST.
+- NEW-7 (из PHP-2, 17.12.2026): для зарегистрированной почты сервер ещё пишет токен и ставит письмо в очередь, для незарегистрированной — нет; разница во времени ответа небольшая (задержка delayOnFailure одинаковая), но не нулевая. Владелец: PHP.
+- NEW-8 (из PHP-3, 18.12.2026): `AdminParticipationService::bulk` читает заявки по одной (`getById` в цикле, N+1) при массовом одобрении/отклонении. Владелец: PHP.
+- NEW-9 (из PHP-3, 18.12.2026): `AdminUserService::changeRole` — снятие членства организатора (`removeOrganizerMemberships`) идёт после транзакции смены роли: при сбое роль уже сменена, а членства остались. Владелец: PHP.
+- NEW-10 (из PHP-3, 18.12.2026): удаление пользователя админом, подтверждение/отзыв присутствия, импорт книжек пишут аудит по-прежнему через `tryLog` (после действия, сбой = warning): в список критичных DoD они не входили. Решить, нужно ли их делать критичными (связано с PHP-11). Владелец: PHP.
+- NEW-11 (из PHP-3, 18.12.2026): критичное действие при недоступном аудите теперь отвечает 500 (действие откатывается). Контракт не меняется, но фронт покажет общую ошибку сервера. Владелец: FE (только проверить текст).
+- NEW-12 (из PHP-4, 18.12.2026): два одновременных первых apply одного пользователя всё ещё дают 409 (второй упирается в uq_participations_event_user; Doctrine закрывает EntityManager, перечитать заявку в том же запросе нельзя). Владелец: PHP.
+- NEW-13 (из PHP-4, 18.12.2026): повторный apply при уже отклонённой заявке теперь отвечает 200 со статусом Rejected; фронт покажет «Отклонено» вместо ошибки — проверить, что текст понятен. Владелец: FE (только проверить).
+- NEW-14 (из PHP-5, 18.12.2026): `ExceptionListener` пишет ответ 409 UniqueConstraintViolation с текстом «Такая запись уже существует.» без указания, что именно занято; там, где сервис не переводит исключение в своё сообщение (например, категории мероприятий/организаций, организации при гонке), пользователь увидит общий текст. Не баг контракта, только текст. Владелец: PHP.
+- NEW-15 (из PHP-7, 18.12.2026): `DbalParticipationReadModel::ofUser` отдаёт все заявки пользователя без лимита (поле `activities` в `/api/feed`, по нему же считается статистика). Лимит меняет ответ API → нужно решение вместе с фронтом. Владелец: PHP + CONTRACT.
+- NEW-16 (из PHP-7, 18.12.2026): «ближайшие мероприятия» в ленте сортируются по дате создания и включают уже прошедшие опубликованные (поведенческое Пр.6) — фикс PHP-7 порядок не менял. Владелец: PHP (решение по поведению).
+- NEW-17 (из PHP-8, 18.12.2026): ответ 400 валидации всё ещё без поля `error` (`{message, errors, code, traceId}`), остальные ошибки — `{error, code, traceId}`. Полностью единый формат требует, чтобы фронт (`mapApiError`) читал `errors` раньше `error` или не показывал «Validation failed» из `error` → BREAKING / CROSS-PROJECT. Владелец: PHP + FE.
+- NEW-18 (из PHP-8, 18.12.2026): лимит по адресу (forgot-password, resend-confirmation) отвечает 429 без заголовка Retry-After, встроенный лимитер — с ним. Владелец: PHP.
+- NEW-19 (из PHP-11, 18.12.2026): reject-approved пишет аудит тем же типом ParticipationRejected, что и обычное отклонение (отличить можно только по тексту «Принятая заявка … отклонена»), и тест это действие в журнале не проверяет. Аудит трёх действий идёт через `tryLog` после сохранения (как в NEW-10). Владелец: PHP.
+- NEW-20 (из PHP-11, 18.12.2026): docs §4.6 утверждает, что return-to-pending / reject-approved / revoke-attendance аудит не пишут, а код пишет — документацию нужно поправить. Владелец: PHP (docs).
+- NEW-21 (из PHP-9, 18.12.2026): Устройство, потерявшее ответ `/refresh`, после окна просит войти заново — принято как ограничение ради обнаружения кражи токена; не убирать (решение Ани 18.12.2026).
+- NEW-22 (19.12.2026, по данным Ани) [P1, FE]: массовое одобрение на последней неполной странице заявок: после одобрения запрос уходит с skip=200 при total=200 → «Нет заявок», пагинации нет. Тест: AdminParticipationsPage.bulk.test.tsx — красный, в known-bugs [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14). Владелец: FE. Статус: OPEN.
+- NEW-23 (из слияния P0, 19.12.2026): PR 1 API (задачи и команды) обновлён от main (merge-коммит 0ae43b1); конфликты в ResponseCacheListener, TaskRunner, AdminUserService, ParticipationDecisionService решены по правилам PHP-1/PHP-3, CI [run 50526036480](https://github.com/Tyulenchic/volunteer-pmr-api/actions/runs/50526036480): 779 passed, 0 skipped; в PR 1 блокировка, разблокировка, смена роли (с разделами админа) и одобрение заявки теперь пишут аудит в своей транзакции. makeOrganizer (есть только в PR 1) по-прежнему пишет аудит после действия через tryLog. Владелец: PHP. Решение 19.12.2026: [P2, PHP] makeOrganizer — критичное действие (меняет роль: администратор → организатор, как changeRole в PHP-3), tryLog после действия не оставлять. Исправить в PR 1 до его слияния: запись аудита UserRoleChanged — в той же транзакции, что и членство в OrganizationService::addOrganizer. Оговорка: проверить, что tryLog изолирует saveChanges; если нет — P1. Статус: OPEN.
+
+- NEW-24 [P2, FE (автор FE-4)] (из фронтового статуса, 19.12.2026): Гонка старого ответа: периодический getMe(), ушедший до «Сохранить», приходит после refreshUser() и затирает свежий профиль. AuthContext.tsx verify() vs refreshUser() (ветка fix/fe-4-getme). Применять ответ verify, только если после его старта не было более нового setUser. Тест: hold /api/users/me → refreshUser → release → профиль новый. Статус: OPEN.
+- NEW-25 [P3, FE (автор FE-5)] (из фронтового статуса, 19.12.2026): «Попробовать снова» после сбоя ленивого чанка бесполезна: React.lazy кэширует отклонённый import. ErrorBoundary.tsx retry (ветка fix/fe-5-error-boundary). Для ChunkLoadError показывать «Обновить страницу» или делать reload. Тест: lazy с rejected import → reload. Статус: OPEN.
+- NEW-26 [P2, FE (автор FE-5)] (из фронтового статуса, 19.12.2026): Окно защиты от цикла vite:preloadError всего 10 с: на медленной сети возможна перезагрузка по кругу. preloadError.ts PRELOAD_RELOAD_WINDOW_MS (ветка fix/fe-5-preload-error). Окно ≥ 60 с или одна перезагрузка на чанк/версию за сессию. Тест: второй сбой через 15 с не перезагружает. Статус: OPEN.
+- NEW-27 [P0, PROC/FE] (из фронтового статуса, 19.12.2026): Сборка на GitHub Pages ходит в API по адресу `https://localhost:7227` (порт C# API на машине разработчика): у посетителей запросы не проходят, и это C#, а не PHP. Проверено 19.12 по запросам открытой страницы. Задать переменную репозитория VITE_API_URL = публичный https-адрес PHP API и пересобрать. Если боевой сайт не Pages (FTP), проверить там. Из-за этого фронтовый PR 2 (счётчики модерации, нужен PHP API) не влит. Статус: OPEN.
+
+## Состояние PR на 19.12.2026
+
+- API (volunteer-pmr-api): PR 4, 5, 6, 7, 8, 13 — merged в main. PR 9, 10, 11, 12 (P1/P2) — draft, не влиты; с main и между собой конфликтов нет (проверено 19.12.2026), вливать после P0 по одному с CI. PR 1 (задачи и команды) — draft, обновлён от main (0ae43b1), с тестом кэша для unpublish/restore (2856166) CI 781 passed, 0 skipped; решение 19.12.2026: вливать отдельно после P0 вместе с фронтовым PR 6 (тот же функционал), после исправления NEW-23 и PROC-9; с P0 не смешивать. PR 3 (QA TEST-7/8) — draft.
+- Фронт (VolunteerFrontend), сверено по GitHub 19.12.2026 23:10: [#5](https://github.com/Tyulenchic/VolunteerFrontend/pull/5), [#12](https://github.com/Tyulenchic/VolunteerFrontend/pull/12), [#13](https://github.com/Tyulenchic/VolunteerFrontend/pull/13) — merged в main, CI main зелёный, 0 skipped. [#9](https://github.com/Tyulenchic/VolunteerFrontend/pull/9), [#10](https://github.com/Tyulenchic/VolunteerFrontend/pull/10), [#11](https://github.com/Tyulenchic/VolunteerFrontend/pull/11) (FE-4, FE-5) — draft, ревью MERGE AFTER FIX, ждут правок автора. [#14](https://github.com/Tyulenchic/VolunteerFrontend/pull/14) known-bugs — draft, не сливать. [#15](https://github.com/Tyulenchic/VolunteerFrontend/pull/15) (этот файл) — сливать после API PR 3 (TEST-7/8). [#2](https://github.com/Tyulenchic/VolunteerFrontend/pull/2) (счётчики модерации) — не влит до NEW-27: сборка на Pages ходит на C# (localhost:7227), а счётчики есть только в PHP API; с #10 конфликт в AdminLayout.tsx (соседние строки). [#6](https://github.com/Tyulenchic/VolunteerFrontend/pull/6) — после релиза (PROC-9). #7, #8 — не сливать (#8 заменён #13, #7 содержит красные).
