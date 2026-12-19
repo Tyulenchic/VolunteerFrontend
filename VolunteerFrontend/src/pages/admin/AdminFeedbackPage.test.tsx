@@ -1,82 +1,169 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import { feedbackApi, type FeedbackItem, type FeedbackReply } from "../../api/feedback";
+import { beforeEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { ConfirmProvider } from "../../components/ui/ConfirmDialog";
-import { NotificationProvider } from "../../context/NotificationContext";
 import { AdminFeedbackPage } from "./AdminFeedbackPage";
-import { ADMIN_COUNTERS_CHANGED } from "../../utils/adminCountersEvent";
+import { FakeServer } from "../../test/fakeServer";
+import { PhpWorld, php500, phpUser } from "../../test/phpBackend";
+import { renderRoutes } from "../../test/render";
+import { feedbackApi } from "../../api/feedback";
 
-const item = (over: Partial<FeedbackItem> = {}): FeedbackItem => ({
-  id: "f1", name: "Ольга", email: "olga@example.org", message: "Хочу в волонтёры", userId: null,
-  isRead: false, createdAt: "2026-06-01T12:00:00Z", replies: [], ...over,
+/**
+ * «Обращения» в админке против модели PHP FeedbackController/FeedbackService.
+ * Без моков feedbackApi: проверяется экран администратора, «база» обращений и отправленные письма (SMTP-двойник).
+ */
+
+let server: FakeServer;
+let world: PhpWorld;
+const admin = phpUser(100, { role: "Admin", firstName: "Анна", lastName: "Админ" });
+
+beforeEach(() => {
+  cleanup();
+  localStorage.clear();
+  server = new FakeServer();
+  world = new PhpWorld(server);
+  world.signIn(admin);
 });
-const answer: FeedbackReply = { id: "r1", message: "Приходите в субботу", adminId: "a1", adminName: "Анна Админ", createdAt: "2026-06-01T13:00:00Z" };
-const page = (items: FeedbackItem[]) => ({ items, totalCount: items.length, skip: 0, take: 15 });
 
-const renderPage = () => render(
-  <NotificationProvider><ConfirmProvider><MemoryRouter><AdminFeedbackPage /></MemoryRouter></ConfirmProvider></NotificationProvider>,
-);
+const openPage = () => renderRoutes([{ path: "/admin/feedback", element: <ConfirmProvider><AdminFeedbackPage /></ConfirmProvider> }], ["/admin/feedback"]);
 
-beforeEach(() => { cleanup(); vi.spyOn(feedbackApi, "markSeen").mockResolvedValue(); });
-afterEach(() => { vi.restoreAllMocks(); });
+describe("Счётчик обращений в меню", () => {
+  it("открытие страницы обнуляет число в меню (на сервере), а точка у непрочитанного обращения остаётся", async () => {
+    world.feedbackItem(1);
+    world.feedbackItem(2, { name: "Пётр" });
+    world.feedback[1].readBy.add(admin.id);
+    expect((await feedbackApi.unreadCount()).unreadCount).toBe(1);
 
-describe("AdminFeedbackPage counter in the menu", () => {
-  it("opening the page clears the number in the menu, while an unread message keeps its dot", async () => {
-    vi.spyOn(feedbackApi, "list").mockResolvedValue(page([item(), item({ id: "f2", name: "Пётр", isRead: true })]));
-    const changed = vi.fn();
-    window.addEventListener(ADMIN_COUNTERS_CHANGED, changed);
-    renderPage();
+    openPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Все" }));
 
-    await waitFor(() => expect(feedbackApi.markSeen).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(changed).toHaveBeenCalled());
     expect(await screen.findByText("Не прочитано.")).toBeTruthy();
     expect(screen.getAllByText("Не прочитано.")).toHaveLength(1);
-    window.removeEventListener(ADMIN_COUNTERS_CHANGED, changed);
+    await waitFor(async () => expect((await feedbackApi.unreadCount()).unreadCount).toBe(0));
+    expect((await feedbackApi.unreadCount()).totalUnread).toBe(1);
+  });
+
+  it("открытое обращение становится прочитанным на сервере, отметка «Не прочитано.» пропадает", async () => {
+    const f = world.feedbackItem(1);
+    openPage();
+
+    fireEvent.click(await screen.findByRole("button", { name: /Ольга/ }));
+
+    await waitFor(() => expect(f.readBy.has(admin.id)).toBe(true));
+    await waitFor(() => expect(screen.queryByText("Не прочитано.")).toBeNull());
   });
 });
 
-describe("AdminFeedbackPage replies", () => {
-  it("answers from the site: the form replaces the Gmail window and the answer appears under the message", async () => {
-    vi.spyOn(feedbackApi, "list").mockResolvedValue(page([item()]));
-    vi.spyOn(feedbackApi, "markRead").mockResolvedValue();
-    const reply = vi.spyOn(feedbackApi, "reply").mockResolvedValue(answer);
-    renderPage();
-
+describe("Ответ на обращение", () => {
+  const openReplyForm = async () => {
     fireEvent.click(await screen.findByRole("button", { name: /Ольга/ }));
-    expect(screen.queryByText(/Gmail/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Ответить$/ }));
-    fireEvent.change(screen.getByLabelText(/Ответ/), { target: { value: "Приходите в субботу" } });
+    return screen.getByLabelText(/Ответ/) as HTMLTextAreaElement;
+  };
+
+  it("письмо уходит на адрес автора, ответ появляется под обращением, форма закрывается", async () => {
+    const f = world.feedbackItem(1);
+    openPage();
+    const field = await openReplyForm();
+    expect(screen.getByText(/с адреса сайта на/).textContent).toContain("olga@example.org");
+
+    fireEvent.change(field, { target: { value: "  Приходите в субботу  " } });
     fireEvent.click(screen.getByRole("button", { name: /Отправить ответ/ }));
 
-    await waitFor(() => expect(reply).toHaveBeenCalledWith("f1", "Приходите в субботу"));
     const sent = await screen.findByRole("list", { name: "Отправленные ответы" });
     expect(within(sent).getByText("Приходите в субботу")).toBeTruthy();
     expect(within(sent).getByText(/Анна Админ/)).toBeTruthy();
     expect(screen.queryByLabelText(/Ответ/)).toBeNull();
+    expect(world.sentMail).toEqual([{ to: "olga@example.org", body: "Приходите в субботу" }]);
+    expect(f.replies).toHaveLength(1);
+  });
+
+  it.each([["пустой", ""], ["одни пробелы", "   "], ["одна буква", "   я   "]])(
+    "%s ответ не отправляется: подсказка на экране, писем нет", async (_n, text) => {
+      const f = world.feedbackItem(1);
+      openPage();
+      const field = await openReplyForm();
+
+      fireEvent.change(field, { target: { value: text } });
+      fireEvent.click(screen.getByRole("button", { name: /Отправить ответ/ }));
+
+      expect(screen.getByRole("alert").textContent).toContain("Напишите ответ");
+      expect(world.sentMail).toEqual([]);
+      expect(f.replies).toEqual([]);
+    });
+
+  it("двойная отправка формы: одно письмо, один ответ", async () => {
+    const f = world.feedbackItem(1);
+    openPage();
+    const field = await openReplyForm();
+
+    fireEvent.change(field, { target: { value: "Приходите в субботу" } });
+    const form = field.closest("form") as HTMLFormElement;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+
+    await screen.findByRole("list", { name: "Отправленные ответы" });
+    expect(world.sentMail).toHaveLength(1);
+    expect(f.replies).toHaveLength(1);
+  });
+
+  it("почта не ушла (503): ошибка на экране, текст сохранён, повтор отправляет одно письмо", async () => {
+    const f = world.feedbackItem(1);
+    world.mailDown = true;
+    openPage();
+    const field = await openReplyForm();
+
+    fireEvent.change(field, { target: { value: "Приходите в субботу" } });
+    fireEvent.click(screen.getByRole("button", { name: /Отправить ответ/ }));
+
+    expect((await screen.findByRole("alert")).textContent).toBeTruthy();
+    expect((screen.getByLabelText(/Ответ/) as HTMLTextAreaElement).value).toBe("Приходите в субботу");
+    expect(f.replies).toEqual([]);
+
+    world.mailDown = false;
+    fireEvent.click(screen.getByRole("button", { name: /Отправить ответ/ }));
+    await screen.findByRole("list", { name: "Отправленные ответы" });
+    expect(world.sentMail).toHaveLength(1);
+  });
+
+  it("«Отмена» закрывает форму, ничего не отправлено", async () => {
+    const f = world.feedbackItem(1);
+    openPage();
+    const field = await openReplyForm();
+    fireEvent.change(field, { target: { value: "Черновик" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
+
+    expect(screen.queryByLabelText(/Ответ/)).toBeNull();
     expect(screen.getByRole("button", { name: /^Ответить$/ })).toBeTruthy();
+    expect(world.sentMail).toEqual([]);
+    expect(f.replies).toEqual([]);
   });
 
-  it("tells the menu counter about a message that was opened", async () => {
-    vi.spyOn(feedbackApi, "list").mockResolvedValue(page([item()]));
-    const markRead = vi.spyOn(feedbackApi, "markRead").mockResolvedValue();
-    const changed = vi.fn();
-    window.addEventListener(ADMIN_COUNTERS_CHANGED, changed);
-    renderPage();
-
-    fireEvent.click(await screen.findByRole("button", { name: /Ольга/ }));
-
-    await waitFor(() => expect(markRead).toHaveBeenCalledWith("f1"));
-    await waitFor(() => expect(changed).toHaveBeenCalled());
-    window.removeEventListener(ADMIN_COUNTERS_CHANGED, changed);
-  });
-
-  it("shows the answers that were sent earlier", async () => {
-    vi.spyOn(feedbackApi, "list").mockResolvedValue(page([item({ isRead: true, replies: [answer] })]));
-    renderPage();
+  it("ранее отправленные ответы видны под обращением", async () => {
+    const f = world.feedbackItem(1);
+    f.readBy.add(admin.id);
+    f.replies.push({ id: "0e000099-0000-4000-8000-000000000000", message: "Приходите в субботу", adminId: admin.id, adminName: "Анна Админ", createdAt: "2026-06-01T13:00:00Z" });
+    openPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Все" }));
 
     fireEvent.click(await screen.findByRole("button", { name: /Ольга/ }));
 
     expect(within(screen.getByRole("list", { name: "Отправленные ответы" })).getByText("Приходите в субботу")).toBeTruthy();
+  });
+});
+
+describe("Сбои загрузки", () => {
+  it("500: ошибка загрузки с повтором, а не «Непрочитанных обращений нет»", async () => {
+    world.feedbackItem(1);
+    server.routes.set("GET /api/feedback", () => php500);
+    openPage();
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByText(/обращений нет|Обращений пока нет/)).toBeNull();
+  });
+
+  it("пустой список — честное пустое состояние", async () => {
+    openPage();
+    expect(await screen.findByText("Непрочитанных обращений нет")).toBeTruthy();
   });
 });
