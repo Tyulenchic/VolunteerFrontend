@@ -18,7 +18,7 @@
 | PROC-6 | P1 | PROC | OPEN | Синхронизировать main и локальную копию (в т.ч. unpublish/restore в main). Блокер релиза, вне треда фронта | |
 | PROC-7 | P1 | TEST | OPEN | Свести метрики vi.spyOn (точный запрос, список файлов, критерий «фейковый тест») | файла PROC-7-vi-spyOn-metrics.md в PR #8 нет |
 | PROC-8 | P0 | PROC/FE | FIXED | Флейк Vitest «window is not defined» (3 из 6 прогонов): компоненты не размонтировались, таймер счётчиков админки срабатывал после jsdom | [#5](https://github.com/Tyulenchic/VolunteerFrontend/pull/5) + [#12](https://github.com/Tyulenchic/VolunteerFrontend/pull/12): 12 из 12 прогонов зелёные; тест `src/utils/adminCountersEvent.test.ts` |
-| PROC-9 | P1 | PROC/FE | OPEN | Тесты зависят от часового пояса машины (TZ). В релиз или после — решает Аня; если в релиз, зафиксировать TZ в конфиге Vitest или мокать Date до merge | PR [#6](https://github.com/Tyulenchic/VolunteerFrontend/pull/6) (draft) |
+| PROC-9 | P1 | PROC/FE | OPEN | Тесты зависят от часового пояса машины (TZ). Решение Ани 19.12: после релиза, #6 в релиз не сливаем | PR [#6](https://github.com/Tyulenchic/VolunteerFrontend/pull/6) (draft) |
 
 ## 2. PHP backend (PHP)
 
