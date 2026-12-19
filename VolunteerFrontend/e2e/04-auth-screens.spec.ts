@@ -114,17 +114,16 @@ test('S-A-10. Подтверждение без токена в ссылке', a
   expect(sent).toHaveLength(0);
 });
 
-// Расхождение с ожиданием из документа: API сознательно отвечает 404 «Пользователя с такой почтой не существует»
-// (AuthService::sendPasswordReset), то есть по этой форме можно узнать, зарегистрирован ли адрес.
-// Тест фиксирует фактическое поведение. Если ответ сделают одинаковым (204), поменяйте ожидание.
+// PHP-2 (api#7): forgot-password отвечает 204 на любой адрес, по форме нельзя узнать, зарегистрирован ли он.
+// Для несуществующего адреса человек видит тот же экран «Проверьте почту», что и для существующего.
 test('S-A-11. Сброс пароля для несуществующего email', async ({ page }) => {
   await page.goto('/#/forgot-password');
   await page.getByPlaceholder('your@email.com').fill(uniqueEmail('nobody'));
   const forgot = waitForApi(page, 'POST', /\/api\/auth\/forgot-password$/);
   await page.getByRole('button', { name: 'Отправить ссылку' }).click();
-  expect((await forgot).status()).toBe(404);
-  await expect(page.getByText('Пользователя с такой почтой не существует')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Проверьте почту' })).toHaveCount(0);
+  expect((await forgot).status()).toBe(204);
+  await expect(page.getByRole('heading', { name: 'Проверьте почту' })).toBeVisible();
+  await expect(page.getByText('Пользователя с такой почтой не существует')).toHaveCount(0);
 });
 
 test('S-A-12. Сброс пароля: новый пароль работает, старый нет', async ({ page, request }) => {
