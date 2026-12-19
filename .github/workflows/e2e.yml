@@ -14,7 +14,7 @@ concurrency:
 jobs:
   # PROC-5: два набора.
   #   main       — блокирующий: всё, кроме тестов с тегом @known-bug. Должен быть зелёным.
-  #   known-bugs — неблокирующий (continue-on-error): только @known-bug, тесты на известные неисправленные баги из реестра
+  #   known-bugs — неблокирующий (шаги с continue-on-error: проверка PR зелёная, красные видны в Testomat.io и в логе): только @known-bug, тесты на известные неисправленные баги из реестра
   #                (ID реестра в имени теста). Они красные по задумке; отчёт уходит в Testomat.io.
   #                FE-1/FE-2 (CSP) и FE-5 (чанки) идут на боевой сборке (vite build + vite preview).
   # После фикса бага тег @known-bug снимается, и тест переходит в набор main.
@@ -22,7 +22,6 @@ jobs:
     name: e2e (${{ matrix.suite }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    continue-on-error: ${{ matrix.suite == 'known-bugs' }}
     strategy:
       fail-fast: false
       matrix:
@@ -118,6 +117,7 @@ jobs:
 
       - name: Playwright — известные баги на dev-сервере
         if: ${{ matrix.suite == 'known-bugs' }}
+        continue-on-error: true
         working-directory: frontend/VolunteerFrontend
         env:
           E2E_RESET_CMD: php ${{ github.workspace }}/api/bin/console cache:pool:clear cache.app
@@ -131,6 +131,7 @@ jobs:
       # Сохранённые сессии привязаны к адресу localhost:3000, поэтому здесь вход заново (E2E_FRESH_LOGIN).
       - name: Playwright — известные баги на боевой сборке (CSP, чанки)
         if: ${{ matrix.suite == 'known-bugs' && !cancelled() }}
+        continue-on-error: true
         working-directory: frontend/VolunteerFrontend
         env:
           E2E_RESET_CMD: php ${{ github.workspace }}/api/bin/console cache:pool:clear cache.app
