@@ -12,6 +12,7 @@ import { AfishaLayout } from './components/afisha/AfishaLayout';
 import { NotFoundState } from './components/afisha/NotFoundState';
 import { ProtectedRoute, AdminRoute, GuestRoute, OrganizerRoute } from './components/ProtectedRoute';
 import { SiteContentProvider } from './context/SiteContentContext';
+import { RouteErrorBoundary } from './components/ErrorBoundary';
 
 
 
@@ -108,6 +109,8 @@ export default function App() {
         <AuthProvider>
         <SiteContentProvider>
           <Suspense fallback={<PageFallback />}>
+          {/* Страницы без каркаса (вход, регистрация, подтверждение почты): ошибка не уходит в общую границу и сбрасывается переходом. */}
+          <RouteErrorBoundary>
           <Routes>
             {/* ── Auth standalone (no navbar/footer) ─────────── */}
             <Route element={<GuestRoute />}>
@@ -181,6 +184,7 @@ export default function App() {
             {/* ── 404 ─────────────────────────────────────────── */}
             <Route path="*" element={<WL><NotFound /></WL>} />
           </Routes>
+          </RouteErrorBoundary>
           </Suspense>
         </SiteContentProvider>
         </AuthProvider>
