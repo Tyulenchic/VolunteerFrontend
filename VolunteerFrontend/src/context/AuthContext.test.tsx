@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect, useState } from "react";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { FakeServer } from "../test/fakeServer";
 import { getAccessToken, getRefreshToken, setTokens } from "../auth/session";
@@ -213,5 +214,57 @@ describe("periodic session check applies the fresh profile (FE-4)", () => {
 
     await act(async () => { server.releaseProtected(); await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByTestId("state").textContent).toBe("guest");
+  });
+
+  it("an unchanged answer does not reset an unsaved form draft (the profile form resets on every new user object)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    setTokens("A1", "R1");
+    server.me = { id: "u1", email: "u@example.test", role: "Volunteer", bio: "сохранённое" };
+    // Как ProfilePage: форма заполняется из профиля в useEffect(..., [user]).
+    function BioForm() {
+      const { user } = useAuth();
+      const [bio, setBio] = useState("");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- нарочно повторяем паттерн ProfilePage.tsx (resetForm по [user])
+      useEffect(() => { if (user) setBio(String(user.bio ?? "")); }, [user]);
+      return <input aria-label="bio" value={bio} onChange={e => setBio(e.target.value)} />;
+    }
+    render(<AuthProvider><Probe /><BioForm /></AuthProvider>);
+    await settled("user:u@example.test");
+    await waitFor(() => expect((screen.getByLabelText("bio") as HTMLInputElement).value).toBe("сохранённое"));
+    const userBefore = auth.user;
+
+    fireEvent.change(screen.getByLabelText("bio"), { target: { value: "черновик" } });
+    await sessionCheck();
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); await vi.advanceTimersByTimeAsync(0); });
+
+    expect(server.requestLog.filter(r => r === "GET /api/users/me").length).toBeGreaterThanOrEqual(3);
+    expect(auth.user).toBe(userBefore);
+    expect((screen.getByLabelText("bio") as HTMLInputElement).value).toBe("черновик");
+  });
+
+  it("a check answered after a fresh refreshUser does not roll the saved profile back (NEW-24)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    setTokens("A1", "R1");
+    let current: Record<string, unknown> = { id: "u1", email: "u@example.test", role: "Volunteer", bio: "старое" };
+    let releaseStale: (() => void) | null = null;
+    let meCalls = 0;
+    server.routes.set("GET /api/users/me", () => {
+      meCalls++;
+      if (meCalls !== 2) return { status: 200, data: current };
+      // Вторая — периодическая проверка: сервер прочитал профиль ДО сохранения, ответ задержался в сети.
+      const snapshot = { ...current };
+      return new Promise(resolve => { releaseStale = () => resolve({ status: 200, data: snapshot }); });
+    });
+    mount();
+    await settled("user:u@example.test");
+
+    await sessionCheck();                       // проверка ушла и висит
+    expect(releaseStale).not.toBeNull();
+    current = { ...current, bio: "новое" };     // пользователь сохранил профиль
+    await act(async () => { await auth.refreshUser(); });
+    expect(auth.user?.bio).toBe("новое");
+
+    await act(async () => { releaseStale?.(); await vi.advanceTimersByTimeAsync(0); });
+    expect(auth.user?.bio).toBe("новое");
   });
 });
