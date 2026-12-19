@@ -61,8 +61,12 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 }
 
-/** Граница на уровне маршрута: ошибка страницы не закрывает шапку и меню и сбрасывается при переходе на другой адрес. */
-export function RouteErrorBoundary({ children }: { children: ReactNode }) {
+/**
+ * Граница на уровне маршрута, сбрасывается при переходе на другой адрес.
+ * section — внутри каркаса (Layout, AdminLayout): шапка и меню остаются.
+ * page — над каркасом (App.tsx): вход/регистрация без меню и падение самой шапки; есть «На главную».
+ */
+export function RouteErrorBoundary({ children, variant = 'section' }: { children: ReactNode; variant?: 'page' | 'section' }) {
   const { pathname } = useLocation();
-  return <ErrorBoundary variant="section" resetKey={pathname}>{children}</ErrorBoundary>;
+  return <ErrorBoundary variant={variant} resetKey={pathname}>{children}</ErrorBoundary>;
 }

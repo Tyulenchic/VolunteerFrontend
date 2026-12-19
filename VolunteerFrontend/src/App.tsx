@@ -109,8 +109,9 @@ export default function App() {
         <AuthProvider>
         <SiteContentProvider>
           <Suspense fallback={<PageFallback />}>
-          {/* Страницы без каркаса (вход, регистрация, подтверждение почты): ошибка не уходит в общую границу и сбрасывается переходом. */}
-          <RouteErrorBoundary>
+          {/* Страницы без каркаса (вход, регистрация, подтверждение почты) и падение самой шапки: меню нет, поэтому
+              полноэкранная заглушка с «На главную»; сбрасывается переходом. */}
+          <RouteErrorBoundary variant="page">
           <Routes>
             {/* ── Auth standalone (no navbar/footer) ─────────── */}
             <Route element={<GuestRoute />}>
