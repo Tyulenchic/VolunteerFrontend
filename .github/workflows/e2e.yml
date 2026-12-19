@@ -1,0 +1,162 @@
+name: E2E (Playwright)
+
+# Сквозные тесты фронтенда против настоящего PHP API (volunteer-pmr-api) и одноразовой MySQL.
+# Репозиторий API приватный: нужен секрет API_REPO_TOKEN — fine-grained токен с правом Contents: Read на volunteer-pmr-api.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # PROC-5: два набора.
+  #   main       — блокирующий: всё, кроме тестов с тегом @known-bug. Должен быть зелёным.
+  #   known-bugs — неблокирующий (шаги с continue-on-error: проверка PR зелёная, красные видны в Testomat.io и в логе): только @known-bug, тесты на известные неисправленные баги из реестра
+  #                (ID реестра в имени теста). Они красные по задумке; отчёт уходит в Testomat.io.
+  #                FE-1/FE-2 (CSP) и FE-5 (чанки) идут на боевой сборке (vite build + vite preview).
+  # После фикса бага тег @known-bug снимается, и тест переходит в набор main.
+  e2e:
+    name: e2e (${{ matrix.suite }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [main, known-bugs]
+    env:
+      E2E_DB_URL: mysql://root:root@127.0.0.1:3306/volunteer_e2e
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: volunteer_e2e
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -proot" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - name: Проверить секрет доступа к API
+        env:
+          API_REPO_TOKEN: ${{ secrets.API_REPO_TOKEN }}
+        run: |
+          if [ -z "$API_REPO_TOKEN" ]; then
+            echo "::error::Нет секрета API_REPO_TOKEN: без него не скачать приватный репозиторий volunteer-pmr-api."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          path: frontend
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Tyulenchic/volunteer-pmr-api
+          token: ${{ secrets.API_REPO_TOKEN }}
+          path: api
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_mysql, mbstring, intl, gd, zip, xml, ctype, iconv
+          tools: composer
+
+      - name: API — зависимости, настройка, схема БД
+        working-directory: api
+        run: |
+          composer install --no-interaction --no-progress
+          cat > .env.local <<'ENV'
+          APP_ENV=dev
+          APP_DEBUG=1
+          APP_SECRET=e2e-ci-secret-not-for-production-0000
+          DATABASE_URL="mysql://root:root@127.0.0.1:3306/volunteer_e2e?serverVersion=8.0.36&charset=utf8mb4"
+          JWT_SECRET=e2e-ci-jwt-secret-for-tests-only-0123456789
+          APP_BASE_URL=http://127.0.0.1:8000
+          APP_FRONTEND_BASE_URL=http://localhost:3000
+          APP_ADMIN_EMAIL=admin@example.com
+          SMTP_SENDER_EMAIL=noreply@example.com
+          ALLOWED_ORIGINS=http://localhost:3000
+          AUTH_FAILURE_DELAY_MS=0
+          ENV
+          sed -i 's/^ *//' .env.local
+          php bin/console doctrine:migrations:migrate --no-interaction
+          php bin/console app:config:check
+
+      - name: API — запуск
+        working-directory: api
+        run: |
+          PHP_CLI_SERVER_WORKERS=4 nohup php -S 127.0.0.1:8000 -t public > ../php-server.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8000/api/health/ready && exit 0; sleep 1; done
+          cat ../php-server.log; exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/VolunteerFrontend/package-lock.json
+
+      - name: Фронтенд — зависимости и браузер
+        working-directory: frontend/VolunteerFrontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Playwright — основной набор (без @known-bug)
+        if: ${{ matrix.suite == 'main' }}
+        working-directory: frontend/VolunteerFrontend
+        env:
+          E2E_RESET_CMD: php ${{ github.workspace }}/api/bin/console cache:pool:clear cache.app
+          # Testomat.io (реестр TEST-9): без секрета TESTOMATIO отчёт просто не отправляется.
+          TESTOMATIO: ${{ secrets.TESTOMATIO }}
+          TESTOMATIO_TITLE: e2e main ${{ github.head_ref || github.ref_name }} ${{ github.sha }}
+        run: |
+          if [ -n "$TESTOMATIO" ]; then npm i --no-save --no-audit --no-fund @testomatio/reporter@2.31.0; fi
+          npx playwright test --grep-invert @known-bug
+
+      - name: Playwright — известные баги на dev-сервере
+        if: ${{ matrix.suite == 'known-bugs' }}
+        continue-on-error: true
+        working-directory: frontend/VolunteerFrontend
+        env:
+          E2E_RESET_CMD: php ${{ github.workspace }}/api/bin/console cache:pool:clear cache.app
+          TESTOMATIO: ${{ secrets.TESTOMATIO }}
+          TESTOMATIO_TITLE: e2e known-bugs ${{ github.head_ref || github.ref_name }} ${{ github.sha }}
+        run: |
+          if [ -n "$TESTOMATIO" ]; then npm i --no-save --no-audit --no-fund @testomatio/reporter@2.31.0; fi
+          npx playwright test --grep @known-bug
+
+      # FE-1/FE-2 (e2e/11-deploy-csp) и FE-5 (e2e/12-chunk-errors) — только на боевой сборке, не на dev-сервере.
+      # Сохранённые сессии привязаны к адресу localhost:3000, поэтому здесь вход заново (E2E_FRESH_LOGIN).
+      - name: Playwright — известные баги на боевой сборке (CSP, чанки)
+        if: ${{ matrix.suite == 'known-bugs' && !cancelled() }}
+        continue-on-error: true
+        working-directory: frontend/VolunteerFrontend
+        env:
+          E2E_RESET_CMD: php ${{ github.workspace }}/api/bin/console cache:pool:clear cache.app
+          E2E_BASE_URL: http://localhost:4173
+          E2E_DEPLOY_BUILD: '1'
+          E2E_FRESH_LOGIN: '1'
+          VITE_API_URL: ''
+          TESTOMATIO: ${{ secrets.TESTOMATIO }}
+          TESTOMATIO_TITLE: e2e known-bugs build ${{ github.head_ref || github.ref_name }} ${{ github.sha }}
+        run: |
+          if [ -n "$TESTOMATIO" ]; then npm i --no-save --no-audit --no-fund @testomatio/reporter@2.31.0; fi
+          npx vite build
+          nohup npx vite preview --port 4173 --strictPort > ../../vite-preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://localhost:4173/ > /dev/null && break; sleep 1; done
+          npx playwright test e2e/11-deploy-csp.spec.ts e2e/12-chunk-errors.spec.ts --output test-results-build
+
+      - name: Отчёт
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.suite }}
+          path: |
+            frontend/VolunteerFrontend/playwright-report
+            frontend/VolunteerFrontend/test-results
+            frontend/VolunteerFrontend/test-results-build
+            vite-preview.log
+            php-server.log
+          retention-days: 14
