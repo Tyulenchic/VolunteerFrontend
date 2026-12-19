@@ -73,17 +73,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Сеанс могли завершить с другого устройства: проверяем раз в минуту и при возвращении на вкладку.
   // 401 после неудачного refresh очищает сессию — устройство выходит из аккаунта само. Временный сбой игнорируется.
+  // Свежий профиль применяется: снятая роль или суженные разделы админки видны без перезагрузки.
   const signedIn = user !== null;
   useEffect(() => {
     if (!signedIn) return;
+    let active = true;
     const verify = async () => {
       if (document.visibilityState === "hidden" || !hasSession()) return;
-      try { await usersApi.getMe(); }
+      try {
+        const me = await usersApi.getMe();
+        // Ответ, пришедший после выхода или размонтирования, не должен вернуть пользователя.
+        if (active && hasSession()) setUser(me);
+      }
       catch (err) { if (isDefinitiveUnauthorized(err)) { clearSession(); setUser(null); } }
     };
     const timer = window.setInterval(() => { void verify(); }, SESSION_CHECK_INTERVAL_MS);
     document.addEventListener("visibilitychange", verify);
-    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", verify); };
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", verify); };
   }, [signedIn]);
 
   /** Перечитать профиль (после правок). Временный сбой не разлогинивает: прежний user сохраняется. */
