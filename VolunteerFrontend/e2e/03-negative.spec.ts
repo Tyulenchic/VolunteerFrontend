@@ -106,7 +106,11 @@ test('N-09. Отклонённая заявка: повторно подать �
   await volunteer.goto(`/#/events/${ev.id}`);
   await expect(volunteer.getByText('Заявка отклонена')).toBeVisible();
   await expect(volunteer.getByText(/Нет мест по возрасту/)).toBeVisible();
-  expect((await apiFrom(volunteer, 'POST', `/api/events/${ev.id}/apply`)).status).toBe(409);
+  // PHP-4: повторная подача отвечает 200 с текущей заявкой; она остаётся отклонённой, заново в «Ожидает» не попадает.
+  const again = await apiFrom<{ id: string; status: string }>(volunteer, 'POST', `/api/events/${ev.id}/apply`);
+  expect(again.status).toBe(200);
+  expect(again.body).toMatchObject({ id: p.id, status: 'Rejected' });
+  expect((await participationOf(USERS.volunteer, ev.id)).status).toBe('Rejected');
 });
 
 test('N-10. Отменённое мероприятие не принимает заявки', async ({ browser }) => {
