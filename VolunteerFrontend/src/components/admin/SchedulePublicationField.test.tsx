@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { SchedulePublicationField } from "./SchedulePublicationField";
+import { fromDatetimeLocal } from "../../utils/datetimeLocal";
 
 beforeEach(() => { cleanup(); });
 
@@ -19,7 +20,8 @@ describe("SchedulePublicationField", () => {
 
     const proposed = onChange.mock.calls[0][0] as string;
     expect(proposed).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:00$/);
-    expect(new Date(proposed).getTime()).toBeGreaterThan(Date.now());
+    // Поле — время по Тирасполю, а не по поясу машины (PROC-9: в Токио new Date(proposed) уезжал в прошлое).
+    expect(new Date(fromDatetimeLocal(proposed) ?? "").getTime()).toBeGreaterThan(Date.now());
   });
 
   it("shows the chosen time and clears the schedule when switched off", () => {
