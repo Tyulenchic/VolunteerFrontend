@@ -56,6 +56,8 @@ export class FakeServer {
     "/api/auth/reset-password": { status: 204 },
   };
   protectedAlways401 = false;
+  /** Тело ответа GET /api/users/me (можно менять в тесте: роль сняли, профиль изменился). */
+  me: Record<string, unknown> = { id: "u1", email: "u@example.test", role: "Volunteer" };
   logoutStatus = 204;
 
   /**
@@ -143,6 +145,6 @@ export class FakeServer {
     const authorized = !this.protectedAlways401 && auth === `Bearer ${this.validAccess}`;
     if (url === this.holdProtectedUrl) await new Promise<void>(r => { this.protectedGate = r; });
     if (!authorized) return this.respond(config, 401);
-    return this.respond(config, 200, url === "/api/users/me" ? { id: "u1", email: "u@example.test", role: "Volunteer" } : { ok: url });
+    return this.respond(config, 200, url === "/api/users/me" ? this.me : { ok: url });
   };
 }
