@@ -307,46 +307,5 @@ describe("Счётчики: сбои сервера", () => {
   });
 });
 
-/**
- * Найденные баги (тесты красные на текущем коде PR #2, прод-код не трогаем).
- */
-describe("Счётчики: баги", () => {
-  it("[BUG PR2-1] число на открытой вкладке «Жалобы» не противоречит списку: «Открытых жалоб нет», а кружок «3»", async () => {
-    // Админ открыл модерацию на вкладке «Аватары», меню получило reports = 3.
-    world.report(1, target); world.report(2, target); world.report(3, target);
-    await renderPage();
-    await waitFor(() => expect(tabCount("Жалобы")).toBe("3"));
-
-    // Другой администратор закрыл все жалобы. Этот открывает вкладку «Жалобы».
-    for (const r of world.reports) r.status = "Dismissed";
-    fireEvent.click(tab("Жалобы"));
-    expect(await screen.findByText("Открытых жалоб нет")).toBeTruthy();
-
-    // До PR число бралось из totalCount этого списка (0 → кружка нет). Теперь — из nav-counters, который
-    // обновится только через минуту: список пуст, а кружок показывает 3.
-    await waitFor(() => expect(tabCount("Жалобы")).toBeNull(), { timeout: 2000 });
-  });
-
-  it("[BUG PR2-2] устаревший ответ nav-counters не затирает свежий (гонка опроса и обновления после одобрения)", async () => {
-    avatars = [pic(1, "Мария"), pic(2, "Олег")];
-    await renderPage();
-    await waitFor(() => expect(tabCount("Аватары")).toBe("2"));
-
-    // Минутный опрос ушёл на сервер (avatars = 2) и застрял в сети.
-    const slow: { release?: () => void } = {};
-    holdNextCounters = slow;
-    act(() => { window.dispatchEvent(new Event(ADMIN_COUNTERS_CHANGED)); });
-    await waitFor(() => expect(slow.release).toBeDefined());
-
-    // Администратор одобряет аватар: свежий запрос отвечает 1.
-    const card = (await screen.findByText("Мария")).closest("li") as HTMLElement;
-    fireEvent.click(within(card).getByRole("button", { name: /Одобрить/ }));
-    await waitFor(() => expect(tabCount("Аватары")).toBe("1"));
-
-    // Доходит старый ответ — число не должно вернуться к 2: в очереди один аватар.
-    act(() => slow.release!());
-    await new Promise(r => setTimeout(r, 50));
-    expect(screen.getAllByRole("button", { name: /Одобрить/ })).toHaveLength(1);
-    expect(tabCount("Аватары")).toBe("1");
-  });
-});
+// Найденные баги PR2-1 и PR2-2 (красные) не здесь: по правилу PROC-5 они живут отдельно от блокирующего прогона,
+// см. AdminModerationPage.known-bugs.test.tsx в отчёте QA (qa/pr2-counters/).
