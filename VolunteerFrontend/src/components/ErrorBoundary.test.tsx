@@ -61,3 +61,23 @@ describe("ErrorBoundary на уровне маршрута (FE-5)", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+describe("сбой загрузки файла страницы (NEW-25)", () => {
+  function BrokenChunk(): never {
+    throw new TypeError("Failed to fetch dynamically imported module: https://site/assets/EventsPage-abc123.js");
+  }
+
+  it("не предлагает бесполезное «Попробовать снова», только перезагрузку", () => {
+    render(<ErrorBoundary variant="section"><BrokenChunk /></ErrorBoundary>);
+
+    expect(screen.queryByRole("button", { name: "Попробовать снова" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Обновить страницу" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("новая версия сайта");
+  });
+
+  it("обычная ошибка отрисовки по-прежнему даёт «Попробовать снова»", () => {
+    render(<ErrorBoundary variant="section"><BrokenPage /></ErrorBoundary>);
+
+    expect(screen.getByRole("button", { name: "Попробовать снова" })).toBeTruthy();
+  });
+});

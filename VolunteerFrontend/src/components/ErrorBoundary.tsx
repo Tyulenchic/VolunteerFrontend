@@ -12,6 +12,15 @@ interface Props {
 interface State { error: Error | null; }
 
 /**
+ * Не загрузился файл страницы (после выкладки новой версии или при обрыве сети). React.lazy запоминает
+ * неудачный импорт, поэтому «Попробовать снова» ничего не даст — поможет только перезагрузка (NEW-25).
+ */
+export function isChunkLoadError(error: Error): boolean {
+  return error.name === 'ChunkLoadError'
+    || /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i.test(error.message);
+}
+
+/**
  * Граница ошибок отрисовки: вместо белого экрана пользователь видит понятное сообщение и кнопки восстановления.
  * Причина пишется в консоль.
  */
@@ -33,14 +42,21 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (!this.state.error) return this.props.children;
     if (this.props.variant === 'section') {
+      const chunk = isChunkLoadError(this.state.error);
       return (
         <div role="alert" className="max-w-md mx-auto my-12 px-4 text-center">
           <div className="w-14 h-14 mx-auto mb-4 rounded-full bg-red-50 text-red-600 flex items-center justify-center text-2xl">!</div>
           <h2 className="vol-h3 mb-2">Этот раздел не смог отобразиться</h2>
-          <p className="text-gray-600 mb-6">Остальной сайт работает: можно перейти в другой раздел через меню или попробовать ещё раз. Если ошибка повторится, сообщите нам, что вы делали перед этим.</p>
-          <div className="flex gap-3 justify-center">
-            <button type="button" onClick={this.retry} className="px-5 py-2.5 bg-primary text-white font-semibold rounded-xl hover:bg-primary-dark transition">Попробовать снова</button>
-            <button type="button" onClick={() => window.location.reload()} className="px-5 py-2.5 bg-gray-100 text-gray-700 font-semibold rounded-xl hover:bg-gray-200 transition">Обновить страницу</button>
+          <p className="text-gray-600 mb-6">
+            {chunk
+              ? 'Похоже, вышла новая версия сайта или прервалась связь. Обновите страницу — раздел загрузится заново.'
+              : 'Остальной сайт работает: можно перейти в другой раздел через меню или попробовать ещё раз. Если ошибка повторится, сообщите нам, что вы делали перед этим.'}
+          </p>
+          <div className="flex flex-wrap gap-3 justify-center">
+            {!chunk && <button type="button" onClick={this.retry} className="px-5 py-2.5 bg-primary text-white font-semibold rounded-xl hover:bg-primary-dark transition">Попробовать снова</button>}
+            <button type="button" onClick={() => window.location.reload()} className={chunk
+              ? 'px-5 py-2.5 bg-primary text-white font-semibold rounded-xl hover:bg-primary-dark transition'
+              : 'px-5 py-2.5 bg-gray-100 text-gray-700 font-semibold rounded-xl hover:bg-gray-200 transition'}>Обновить страницу</button>
           </div>
         </div>
       );
