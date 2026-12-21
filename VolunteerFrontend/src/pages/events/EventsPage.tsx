@@ -3,6 +3,7 @@ import { useSiteText } from '../../context/SiteContentContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { publicEventsApi } from '../../api/publicEvents';
+import { fetchAllPages } from '../../api/paging';
 import { eventsApi } from '../../api/events';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
@@ -61,20 +62,32 @@ export function EventsPage() {
   const [freeOnly, setFreeOnly] = useState(false);
   const [view, setView] = useViewMode<EventsView>('events', ['tickets', 'portrait'], 'tickets');
 
+  // Поиск, категории и календарь работают по всему списку, поэтому афиша догружает все страницы API.
+  const [totalCount, setTotalCount] = useState<number | null>(null);
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     setLoading(true);
     setFailed(false);
     try {
-      const res = await publicEventsApi.getActual(0, 100);
+      const res = await fetchAllPages((skip, take) => publicEventsApi.getActual(skip, take));
+      if (seq !== loadSeq.current) return;
       setEvents([...res.items].sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()));
+      setTotalCount(res.truncated ? res.totalCount : null);
     } catch (e) {
+      if (seq !== loadSeq.current) return;
       console.error('Error loading events:', e);
       setFailed(true);
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    // Ответ, пришедший после ухода со страницы, не применяется.
+    const seq = loadSeq;
+    return () => { seq.current++; };
+  }, [load]);
 
   // The user's own applications (for the "Заявка подана" state). Guests have none.
   useEffect(() => {
@@ -237,6 +250,9 @@ export function EventsPage() {
               <ViewSwitcher value={view} options={VIEWS} onChange={setView} />
             </div>
 
+            {!loading && !failed && totalCount !== null && (
+              <p className="mb-6 text-[13px] text-vol-muted" role="note">Загружены первые {events.length} из {totalCount} мероприятий: поиск и фильтры работают по ним.</p>
+            )}
             {loading ? (
               <div className="flex flex-col gap-6" role="status" aria-label="Загрузка мероприятий">
                 {[0, 1, 2].map(i => <div key={i} className="h-44 animate-pulse rounded-2xl border border-vol-line bg-vol-surface" />)}

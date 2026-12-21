@@ -3,6 +3,7 @@ import { useSiteText } from '../../context/SiteContentContext';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { newsApi, type NewsResponseDto } from '../../api/news';
+import { fetchAllPages } from '../../api/paging';
 import { Spinner } from '../../components/Spinner';
 import PhoneNewsImage from '../../assets/PhoneNews.webp';
 import { IMAGE_POSITIONS } from '../../constants/imagePositions';
@@ -43,12 +44,16 @@ export function NewsPage() {
   const perPage = view === 'portrait' ? PER_PAGE_PORTRAIT : PER_PAGE;
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  // Поиск, категории и счётчик «Найдено» работают по всему списку, поэтому догружаются все страницы API.
+  const [totalCount, setTotalCount] = useState<number | null>(null);
   useEffect(() => {
+    let alive = true;
     setLoading(true);
-    newsApi.getActual(0, 100)
-      .then(res => setItems(res.items))
-      .catch(() => setItems([]))
-      .finally(() => setLoading(false));
+    fetchAllPages((skip, take) => newsApi.getActual(skip, take))
+      .then(res => { if (!alive) return; setItems(res.items); setTotalCount(res.truncated ? res.totalCount : null); })
+      .catch(() => { if (alive) setItems([]); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
   }, []);
 
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -146,6 +151,9 @@ export function NewsPage() {
             <p className="text-sm font-medium text-gray-600" aria-live="polite">{loading ? '' : `Найдено: ${filtered.length}`}</p>
             <ViewSwitcher value={view} options={VIEWS} onChange={setView} />
           </div>
+          {!loading && totalCount !== null && (
+            <p className="mb-6 text-sm text-gray-500" role="note">Загружены первые {items.length} из {totalCount} новостей: поиск и фильтры работают по ним.</p>
+          )}
           {loading ? (
             <div className="flex justify-center py-20"><Spinner /></div>
           ) : paged.length === 0 ? (
