@@ -9,6 +9,7 @@ import { useNotification } from '../../context/NotificationContext';
 import type { EventResponseDto, ParticipationResponseDto } from '../../types/event';
 import { loginState } from '../../utils/redirect';
 import { mapApiError } from '../../utils/apiError';
+import { fetchAllPages } from '../../utils/fetchAllPages';
 import { useEventCategories } from '../../utils/eventCategories';
 import { CATEGORIES, MONTH_SHORT, WD_ABBR, WEEKDAYS, dayKey, parseDay, plural, seatsLeft } from '../../utils/afisha';
 import { MiniCalendar } from '../../components/afisha/MiniCalendar';
@@ -65,8 +66,9 @@ export function EventsPage() {
     setLoading(true);
     setFailed(false);
     try {
-      const res = await publicEventsApi.getActual(0, 100);
-      setEvents([...res.items].sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()));
+      // Вся афиша, а не первая сотня (FE-3): поиск, категории и календарь работают по всем мероприятиям.
+      const items = await fetchAllPages((skip, take) => publicEventsApi.getActual(skip, take));
+      setEvents(items.sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()));
     } catch (e) {
       console.error('Error loading events:', e);
       setFailed(true);

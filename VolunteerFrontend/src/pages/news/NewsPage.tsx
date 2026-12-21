@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { newsApi, type NewsResponseDto } from '../../api/news';
 import { Spinner } from '../../components/Spinner';
+import { fetchAllPages } from '../../utils/fetchAllPages';
 import PhoneNewsImage from '../../assets/PhoneNews.webp';
 import { IMAGE_POSITIONS } from '../../constants/imagePositions';
 import { CroppedImage } from '../../components/ImageCropper';
@@ -45,8 +46,9 @@ export function NewsPage() {
 
   useEffect(() => {
     setLoading(true);
-    newsApi.getActual(0, 100)
-      .then(res => setItems(res.items))
+    // Все новости, а не первая сотня (FE-3): поиск и категории — по всему архиву.
+    fetchAllPages((skip, take) => newsApi.getActual(skip, take))
+      .then(setItems)
       .catch(() => setItems([]))
       .finally(() => setLoading(false));
   }, []);
