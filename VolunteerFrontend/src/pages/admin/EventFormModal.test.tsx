@@ -6,6 +6,7 @@ import { organizationsApi } from "../../api/organizations";
 import { eventsApi } from "../../api/events";
 import { apiClient } from "../../api/client";
 import { resetEventCategories } from "../../utils/eventCategories";
+import { fromSiteWallTime } from "../../utils/siteTime";
 import { EventFormModal } from "./EventFormModal";
 
 vi.mock("../../context/AuthContext", () => ({ useAuth: () => ({ isAdmin: true }) }));
@@ -171,7 +172,8 @@ describe("EventFormModal: scheduled publication", () => {
     fireEvent.click(screen.getByRole("button", { name: "Создать мероприятие" }));
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalled());
-    expect(create.mock.calls[0][0].publishAt).toBe(new Date("2030-06-01T09:00").toISOString());
+    // Поле — время по Тирасполю (9:00 летом = 6:00 UTC), а не по поясу машины.
+    expect(create.mock.calls[0][0].publishAt).toBe(fromSiteWallTime(2030, 6, 1, 9, 0).toISOString());
   });
 
   it("refuses a publication time after the end of the event", async () => {

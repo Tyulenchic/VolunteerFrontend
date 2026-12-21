@@ -92,9 +92,13 @@ export function AdminFeedbackPage() {
     if (openId) setParams({}, { replace: true });
   };
 
+  const [readingAll, setReadingAll] = useState(false);
   const readAll = async () => {
+    if (readingAll) return;
+    setReadingAll(true);
     try { await feedbackApi.markAllRead(); notify('Все обращения отмечены прочитанными'); announceFeedbackRead(); await load(); }
     catch (e) { notify(adminErrorMessage(e, 'Не удалось отметить обращения.'), 'error'); }
+    finally { setReadingAll(false); }
   };
 
   const remove = async (item: FeedbackItem) => {
@@ -117,7 +121,7 @@ export function AdminFeedbackPage() {
   return (
     <div className="space-y-5">
       <PageHeader title="Обращения" description="Сообщения, отправленные посетителями через форму «Написать нам»."
-        actions={<Button variant="secondary" onClick={readAll}><i className="fas fa-check-double" aria-hidden /> Прочитать все</Button>} />
+        actions={<Button variant="secondary" loading={readingAll} onClick={readAll}><i className="fas fa-check-double" aria-hidden /> Прочитать все</Button>} />
 
       <Segmented<Filter> label="Показывать" value={filter} onChange={setFilter}
         options={[{ value: 'unread', label: 'Непрочитанные', count: unreadCount, countTone: 'action', countLabel: `Непрочитанных обращений: ${unreadCount}` }, { value: 'all', label: 'Все' }]} />

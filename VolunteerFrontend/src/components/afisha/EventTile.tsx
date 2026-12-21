@@ -13,6 +13,8 @@ interface Props {
   e: EventResponseDto;
   mine?: ParticipationResponseDto;
   busy?: boolean;
+  /** Свои заявки не загрузились: неизвестно, подана ли заявка, поэтому «Подать заявку» не предлагаем. */
+  mineUnknown?: boolean;
   onToggle: (e: EventResponseDto) => void;
   /** id для перехода из календаря к дню (ставится на первую плитку дня). */
   anchorId?: string;
@@ -22,14 +24,14 @@ interface Props {
  * Мероприятие плиткой 4:5, как пост в Instagram: фото крупно (вертикальные снимки помещаются почти целиком), поверх —
  * дата, категория, название, время и место; под фото — кнопка заявки и места. Клик по плитке открывает мероприятие.
  */
-export function EventTile({ e, mine, busy = false, onToggle, anchorId }: Props) {
+export function EventTile({ e, mine, busy = false, mineUnknown = false, onToggle, anchorId }: Props) {
   const navigate = useNavigate();
   const categories = useEventCategories();
   const cat = e.category ? (CAT[e.category as keyof typeof CAT] ?? { label: categories.labelOf(e.category), icon: 'tag' as const }) : undefined;
   const left = seatsLeft(e);
   const closed = left === 0;
   const low = left != null && left > 0 && left <= 5;
-  const { btnClass, btnText, disabled, title, checked } = applyButton(mine, closed, busy);
+  const { btnClass, btnText, disabled, title, checked } = applyButton(mine, closed, busy, mineUnknown);
   const start = new Date(e.startsAt);
   const seats = e.maxParticipants == null ? 'Без лимита' : closed ? 'Мест нет' : `${left} ${plural(left ?? 0, ['место', 'места', 'мест'])}`;
 

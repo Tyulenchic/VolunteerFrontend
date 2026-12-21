@@ -4,6 +4,7 @@ import axios from 'axios';
 import { myCoordinationApi } from '../../api/coordination';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { useAuth } from '../../context/AuthContext';
 import { PublicEmpty, PublicError } from '../../components/PublicStates';
 import { LoadingState } from '../../components/ui/PageStates';
@@ -65,6 +66,9 @@ function Requests({ signedIn }: { signedIn: boolean }) {
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState<{ email: boolean } | null>(null);
+  const confirm = useConfirm();
+  // Заявка, отмена которой уже отправлена: кнопки отмены заблокированы до ответа.
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!signedIn) return;
@@ -102,14 +106,16 @@ function Requests({ signedIn }: { signedIn: boolean }) {
   };
 
   const cancel = async (request: HelpRequest) => {
-    if (!window.confirm(`Отменить заявку «${request.title}»?`)) return;
+    if (cancellingId) return;
+    if (!(await confirm({ title: 'Отменить заявку?', message: `Отменить заявку «${request.title}»?`, confirmLabel: 'Отменить заявку', danger: true }))) return;
+    setCancellingId(request.id);
     try {
       await myCoordinationApi.cancelHelpRequest(request.id);
       notify('Заявка отменена');
     } catch (err) {
       notify(adminErrorMessage(err, 'Не удалось отменить заявку.'), 'error');
     }
-    await load();
+    try { await load(); } finally { setCancellingId(null); }
   };
 
   return (
@@ -191,11 +197,11 @@ function Requests({ signedIn }: { signedIn: boolean }) {
               <PublicStatus tone={HELP_LOOK[r.status].tone}>{HELP_LOOK[r.status].label}</PublicStatus>
             </div>
             <p className="vol-meta">{HELP_CATEGORIES[r.category]} · {r.city} · подана {formatDate(r.createdAt)}</p>
-            <p className="vol-text-sm whitespace-pre-line">{r.description}</p>
+            <p className="vol-text-sm whitespace-pre-line break-words">{r.description}</p>
             {r.organizationName && <p className="vol-text-sm">Взяла в работу: {r.organizationName}{r.responsibleName && <> · ответственный: {r.responsibleName}</>}</p>}
             {r.resolutionComment && <p className="vol-text-sm">Комментарий: {r.resolutionComment}</p>}
             {(r.status === 'New' || r.status === 'Accepted' || r.status === 'InProgress') && (
-              <Button variant="secondary" size="sm" onClick={() => cancel(r)}>Отменить заявку</Button>
+              <Button variant="secondary" size="sm" loading={cancellingId === r.id} disabled={cancellingId !== null} onClick={() => cancel(r)}>Отменить заявку</Button>
             )}
           </Card>
         ))}

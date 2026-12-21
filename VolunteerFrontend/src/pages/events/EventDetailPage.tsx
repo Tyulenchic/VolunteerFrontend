@@ -128,6 +128,9 @@ export function EventDetailPage() {
   const { user } = useAuth();
   const { notify } = useNotification();
   const [mine, setMine] = useState<ParticipationResponseDto | null>(null);
+  // Своя заявка не загрузилась — не предлагаем «Подать заявку» вслепую, показываем «Повторить».
+  const [mineFailed, setMineFailed] = useState(false);
+  const [mineAttempt, setMineAttempt] = useState(0);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -136,10 +139,12 @@ export function EventDetailPage() {
     if (!id || !user) { setMine(null); return; }
     let alive = true;
     eventsApi.getMyParticipations()
-      .then(list => { if (alive) setMine(list.find(p => p.eventId === id && p.status !== 'Withdrawn') ?? null); })
-      .catch(() => { /* without it the block simply offers "Подать заявку" */ });
+      .then(list => { if (alive) { setMine(list.find(p => p.eventId === id && p.status !== 'Withdrawn') ?? null); setMineFailed(false); } })
+      .catch(() => { if (alive) setMineFailed(true); });
     return () => { alive = false; };
-  }, [id, user]);
+  }, [id, user, mineAttempt]);
+  const mineUnknown = !!user && mineFailed;
+  const retryMine = () => { setMineFailed(false); setMineAttempt(a => a + 1); };
 
   const cancelApproved = async (reason: string) => {
     if (!mine) return;
@@ -337,6 +342,13 @@ export function EventDetailPage() {
                           Отказаться от участия
                         </Button>
                       )}
+                    </div>
+                  ) : mineUnknown && canApply && !isFull ? (
+                    <div className="space-y-2" role="status">
+                      <p className="flex min-h-11 w-full items-center justify-center rounded-control bg-vol-bg px-3 text-center text-ctrl font-medium text-vol-muted">
+                        Не удалось проверить вашу заявку
+                      </p>
+                      <Button variant="outline" size="lg" full onClick={retryMine}>Повторить</Button>
                     </div>
                   ) : canApply && !isFull ? (
                     <Button size="lg" full onClick={() => setApplyOpen(true)} aria-haspopup="dialog">Подать заявку</Button>

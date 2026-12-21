@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { coordinationApi } from '../../api/coordination';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -25,6 +25,10 @@ const STATUSES: HelpRequestStatus[] = ['New', 'Accepted', 'InProgress', 'Complet
 type Dialog = { request: HelpRequest; kind: 'accept' | 'Completed' | 'Rejected' };
 
 /** Заявки на помощь: новые можно взять от имени организации, принятые — довести до конца. */
+/** Контакты одной строкой без пустых частей: «Иван, +373…, ivan@…, адрес». */
+const contactLine = (r: HelpRequest): string =>
+  [[r.contactName, r.contactPhone].filter(Boolean).join(', '), r.contactEmail, r.address].filter(Boolean).join(' · ');
+
 export function HelpRequestsDeskPage() {
   const { notify } = useNotification();
   const { isAdmin } = useAuth();
@@ -55,20 +59,33 @@ export function HelpRequestsDeskPage() {
   }, [status, query, skip]);
   useEffect(() => { void load(); }, [load]);
 
-  const run = async (action: () => Promise<unknown>, done: string) => {
+  // Одно действие за раз: пока запрос идёт, кнопки заявок заблокированы (защита от двойного клика).
+  // pendingId — заявка, по которой идёт действие (на её кнопке крутится индикатор).
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const pendingRef = useRef(false);
+  const run = async (action: () => Promise<unknown>, done: string, requestId = '') => {
+    if (pendingRef.current) return;
+    pendingRef.current = true;
+    setPendingId(requestId);
     try {
-      await action();
-      notify(done);
-      setDialog(null);
-    } catch (err) {
-      notify(adminErrorMessage(err, 'Не удалось выполнить действие.'), 'error');
+      try {
+        await action();
+        notify(done);
+        setDialog(null);
+      } catch (err) {
+        notify(adminErrorMessage(err, 'Не удалось выполнить действие.'), 'error');
+      }
+      await load();
+    } finally {
+      pendingRef.current = false;
+      setPendingId(null);
     }
-    await load();
   };
+  const pending = pendingId !== null;
 
   const ignore = async (r: HelpRequest) => {
     if (await confirm({ title: 'Игнорировать заявку', message: `«${r.title}» будет закрыта без ответа: автору ничего не отправится. Заявка останется в списке «Закрыта без ответа», администратор может её вернуть.`, confirmLabel: 'Игнорировать' })) {
-      await run(() => coordinationApi.helpRequestStatus(r.id, 'Ignored', ''), 'Заявка закрыта без ответа');
+      await run(() => coordinationApi.helpRequestStatus(r.id, 'Ignored', ''), 'Заявка закрыта без ответа', r.id);
     }
   };
 
@@ -98,26 +115,26 @@ export function HelpRequestsDeskPage() {
                 <li key={r.id} className="flex flex-wrap items-start gap-4 px-5 py-4">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-ink-900">{r.title}</span>
+                      <span className="min-w-0 break-words font-semibold text-ink-900">{r.title}</span>
                       <StatusBadge tone={HELP_LOOK[r.status].tone}>{HELP_LOOK[r.status].label}</StatusBadge>
                       {r.fromGuest && <StatusBadge tone="completed">Без регистрации</StatusBadge>}
                     </div>
                     <p className="meta">{HELP_CATEGORIES[r.category]} · {r.city} · подана {formatDate(r.createdAt)}{r.neededBy && <> · нужно к {formatDate(r.neededBy)}</>}</p>
-                    <p className="text-sm text-ink-500 mt-1 whitespace-pre-line">{r.description}</p>
+                    <p className="text-sm text-ink-500 mt-1 whitespace-pre-line break-words">{r.description}</p>
                     {r.contactsHidden
                       ? <p className="meta mt-1"><i className="fas fa-lock" aria-hidden /> Контакты скрыты до принятия заявки</p>
-                      : <p className="text-sm text-ink-700 mt-1">{r.contactName}, {r.contactPhone}{r.contactEmail && <> · {r.contactEmail}</>}{r.address && <> · {r.address}</>}</p>}
+                      : <p className="text-sm text-ink-700 mt-1 break-words">{contactLine(r) || 'Контакты не указаны'}</p>}
                     {!r.canEmail && <p className="meta mt-1"><i className="fas fa-phone" aria-hidden /> E-mail не указан: об ответе сообщите по телефону</p>}
                     {r.organizationName && <p className="meta mt-1">Взяла: {r.organizationName}{r.responsibleName && <> · ответственный: {r.responsibleName}</>}{r.eventTitle && <> · мероприятие «{r.eventTitle}»</>}</p>}
                     {r.resolutionComment && <p className="meta mt-1">Итог: {r.resolutionComment}</p>}
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {r.status === 'New' && <Button size="sm" onClick={() => setDialog({ request: r, kind: 'accept' })}>Взять заявку</Button>}
-                    {r.status === 'Accepted' && <Button size="sm" variant="info" onClick={() => run(() => coordinationApi.helpRequestStatus(r.id, 'InProgress', ''), 'Заявка в работе')}>Начать выполнение</Button>}
-                    {(r.status === 'Accepted' || r.status === 'InProgress') && <Button size="sm" variant="success" onClick={() => setDialog({ request: r, kind: 'Completed' })}>Выполнена</Button>}
-                    {(r.status === 'Accepted' || r.status === 'InProgress' || (r.status === 'New' && isAdmin)) && <Button size="sm" variant="danger" onClick={() => setDialog({ request: r, kind: 'Rejected' })}>Отклонить</Button>}
-                    {(r.status === 'Accepted' || r.status === 'InProgress' || (r.status === 'New' && isAdmin)) && <Button size="sm" variant="ghost" onClick={() => ignore(r)}>Игнорировать</Button>}
-                    {r.status === 'Ignored' && isAdmin && <Button size="sm" variant="secondary" onClick={() => run(() => coordinationApi.helpRequestStatus(r.id, 'New', ''), 'Заявка возвращена в новые')}>Вернуть</Button>}
+                    {r.status === 'New' && <Button size="sm" disabled={pending} onClick={() => setDialog({ request: r, kind: 'accept' })}>Взять заявку</Button>}
+                    {r.status === 'Accepted' && <Button size="sm" variant="info" loading={pendingId === r.id} disabled={pending} onClick={() => run(() => coordinationApi.helpRequestStatus(r.id, 'InProgress', ''), 'Заявка в работе', r.id)}>Начать выполнение</Button>}
+                    {(r.status === 'Accepted' || r.status === 'InProgress') && <Button size="sm" variant="success" disabled={pending} onClick={() => setDialog({ request: r, kind: 'Completed' })}>Выполнена</Button>}
+                    {(r.status === 'Accepted' || r.status === 'InProgress' || (r.status === 'New' && isAdmin)) && <Button size="sm" variant="danger" disabled={pending} onClick={() => setDialog({ request: r, kind: 'Rejected' })}>Отклонить</Button>}
+                    {(r.status === 'Accepted' || r.status === 'InProgress' || (r.status === 'New' && isAdmin)) && <Button size="sm" variant="ghost" loading={pendingId === r.id} disabled={pending} onClick={() => ignore(r)}>Игнорировать</Button>}
+                    {r.status === 'Ignored' && isAdmin && <Button size="sm" variant="secondary" loading={pendingId === r.id} disabled={pending} onClick={() => run(() => coordinationApi.helpRequestStatus(r.id, 'New', ''), 'Заявка возвращена в новые', r.id)}>Вернуть</Button>}
                   </div>
                 </li>
               ))}

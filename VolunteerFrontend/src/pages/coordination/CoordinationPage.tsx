@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { coordinationApi } from '../../api/coordination';
 import { Button } from '../../components/ui/Button';
@@ -90,6 +90,9 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
   const [tab, setTab] = useState<Tab>('tasks');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [inviting, setInviting] = useState(false);
+  // Одно действие за раз: пока запрос идёт, кнопки и списки доски заблокированы (защита от двойного клика).
+  const [pending, setPending] = useState(false);
+  const pendingRef = useRef(false);
   const { isAdmin } = useAuth();
 
   const load = useCallback(async () => {
@@ -107,15 +110,23 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
 
   /** Одно действие: выполнить, сообщить, перечитать доску. Окно закрывается только при успехе. */
   const run = async (action: () => Promise<unknown>, done: string) => {
+    if (pendingRef.current) return;
+    pendingRef.current = true;
+    setPending(true);
     try {
-      await action();
-      notify(done);
-      setDialog(null);
-    } catch (err) {
-      notify(adminErrorMessage(err, 'Не удалось выполнить действие.'), 'error');
+      try {
+        await action();
+        notify(done);
+        setDialog(null);
+      } catch (err) {
+        notify(adminErrorMessage(err, 'Не удалось выполнить действие.'), 'error');
+      }
+      await load();
+      onChanged(); // числа в списке мероприятий («на проверке») меняются вместе с доской
+    } finally {
+      pendingRef.current = false;
+      setPending(false);
     }
-    await load();
-    onChanged(); // числа в списке мероприятий («на проверке») меняются вместе с доской
   };
 
   const remove = async (message: string, action: () => Promise<unknown>, done: string) => {
@@ -154,7 +165,7 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
       {tab === 'tasks' && (board.tasks.length === 0
         ? <EmptyState icon="fa-list-check" title="Задач пока нет" hint="Добавьте задачу и выберите исполнителей из одобренных участников." />
         : board.tasks.map(task => (
-          <TaskCard key={task.id} task={task} board={board} editable={editable}
+          <TaskCard key={task.id} task={task} board={board} editable={editable} pending={pending}
             onEdit={() => setDialog({ kind: 'task', task })}
             onDelete={() => remove(`Удалить задачу «${task.title}»?`, () => coordinationApi.deleteTask(task.id), 'Задача удалена')}
             onAssign={userId => run(() => coordinationApi.assign(task.id, { userIds: [userId] }), 'Исполнитель назначен')}
@@ -173,12 +184,12 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
                 <div className="min-w-0">
                   <h2 className="card-title">{team.name}</h2>
                   <p className="meta">{team.direction ?? 'Без направления'}{placeOf(team) && ` · ${placeOf(team)}`} · ответственный: {team.leaderName ?? 'не назначен'}</p>
-                  {team.description && <p className="text-sm text-ink-500 mt-1">{team.description}</p>}
+                  {team.description && <p className="text-sm text-ink-500 mt-1 break-words">{team.description}</p>}
                 </div>
                 {editable && (
                   <div className="flex gap-2">
                     <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'team', team })}>Изменить</Button>
-                    <Button size="sm" variant="ghost" onClick={() => remove(`Удалить команду «${team.name}»? Задачи останутся без команды.`, () => coordinationApi.deleteTeam(team.id), 'Команда удалена')}>Удалить</Button>
+                    <Button size="sm" variant="ghost" disabled={pending} onClick={() => remove(`Удалить команду «${team.name}»? Задачи останутся без команды.`, () => coordinationApi.deleteTeam(team.id), 'Команда удалена')}>Удалить</Button>
                   </div>
                 )}
               </div>
@@ -186,13 +197,13 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
                 {team.members.map(m => (
                   <li key={m.userId} className="inline-flex items-center gap-2 rounded-full border border-line px-3 py-1 text-sm text-ink-700">
                     {m.name}
-                    {editable && <button type="button" aria-label={`Убрать из команды: ${m.name}`} onClick={() => run(() => coordinationApi.removeMember(team.id, m.userId), 'Участник убран из команды')}><i className="fas fa-xmark" aria-hidden /></button>}
+                    {editable && <button type="button" disabled={pending} className="disabled:opacity-50" aria-label={`Убрать из команды: ${m.name}`} onClick={() => run(() => coordinationApi.removeMember(team.id, m.userId), 'Участник убран из команды')}><i className="fas fa-xmark" aria-hidden /></button>}
                   </li>
                 ))}
                 {team.members.length === 0 && <li className="meta">В команде пока никого</li>}
               </ul>
               {editable && free.length > 0 && (
-                <select aria-label={`Добавить в команду ${team.name}`} className="px-3 py-2 text-sm" value=""
+                <select aria-label={`Добавить в команду ${team.name}`} className="px-3 py-2 text-sm" value="" disabled={pending}
                   onChange={e => { if (e.target.value) void run(() => coordinationApi.addMember(team.id, e.target.value), 'Участник добавлен'); }}>
                   <option value="">Добавить участника…</option>
                   {free.map(p => <option key={p.userId} value={p.userId}>{p.name}</option>)}
@@ -220,7 +231,7 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
                   {editable && (
                     <div className="flex gap-2">
                       <Button size="sm" variant="secondary" onClick={() => setDialog({ kind: 'need', need })}>Изменить</Button>
-                      <Button size="sm" variant="ghost" onClick={() => remove(`Удалить «${need.name}»?`, () => coordinationApi.deleteNeed(need.id), 'Потребность удалена')}>Удалить</Button>
+                      <Button size="sm" variant="ghost" disabled={pending} onClick={() => remove(`Удалить «${need.name}»?`, () => coordinationApi.deleteNeed(need.id), 'Потребность удалена')}>Удалить</Button>
                     </div>
                   )}
                 </li>
@@ -263,8 +274,8 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
   );
 }
 
-function TaskCard({ task, board, editable, onEdit, onDelete, onAssign, onAssignTeam, onUnassign, onStatus }: {
-  task: Task; board: Board; editable: boolean;
+function TaskCard({ task, board, editable, pending, onEdit, onDelete, onAssign, onAssignTeam, onUnassign, onStatus }: {
+  task: Task; board: Board; editable: boolean; /** идёт другое действие доски — кнопки заблокированы */ pending: boolean;
   onEdit: () => void; onDelete: () => void; onAssign: (userId: string) => void; onAssignTeam: () => void;
   onUnassign: (id: string, who: string) => void; onStatus: (to: TaskLifecycle) => void;
 }) {
@@ -277,7 +288,7 @@ function TaskCard({ task, board, editable, onEdit, onDelete, onAssign, onAssignT
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="card-title">{task.title}</h2>
+            <h2 className="card-title min-w-0">{task.title}</h2>
             <StatusBadge tone={look.tone}>{look.label}</StatusBadge>
             {task.overdue && <StatusBadge tone="error">Просрочена</StatusBadge>}
             {task.volunteersNeeded !== null && (
@@ -295,12 +306,12 @@ function TaskCard({ task, board, editable, onEdit, onDelete, onAssign, onAssignT
             {task.dueAt && <> · срок {formatDateTime(task.dueAt)}</>}
           </p>
           {task.taskStatus === 'Draft' && <p className="meta mt-0.5"><i className="far fa-eye-slash mr-1" aria-hidden />Черновик видят только организаторы и администраторы. Исполнители узнают о задаче, когда вы её опубликуете.</p>}
-          {task.description && <p className="text-sm text-ink-500 mt-1 whitespace-pre-line">{task.description}</p>}
+          {task.description && <p className="text-sm text-ink-500 mt-1 whitespace-pre-line break-words">{task.description}</p>}
         </div>
         {editable && (
           <div className="flex gap-2">
             <Button size="sm" variant="secondary" onClick={onEdit}>Изменить</Button>
-            <Button size="sm" variant="ghost" onClick={onDelete}>Удалить</Button>
+            <Button size="sm" variant="ghost" disabled={pending} onClick={onDelete}>Удалить</Button>
           </div>
         )}
       </div>
@@ -309,7 +320,7 @@ function TaskCard({ task, board, editable, onEdit, onDelete, onAssign, onAssignT
         <div className="flex flex-wrap gap-2" role="group" aria-label={`Статус задачи: ${task.title}`}>
           {TASK_MOVES[task.taskStatus]?.map(m => (
             <Button key={m.to} size="sm" variant={m.to === 'Published' || m.to === 'Completed' ? 'success' : m.to === 'Cancelled' ? 'ghost' : 'secondary'}
-              onClick={() => onStatus(m.to)}>{m.label}</Button>
+              disabled={pending} onClick={() => onStatus(m.to)}>{m.label}</Button>
           ))}
         </div>
       )}
@@ -319,7 +330,7 @@ function TaskCard({ task, board, editable, onEdit, onDelete, onAssign, onAssignT
           {task.assignments.map(a => (
             <li key={a.id} className="inline-flex items-center gap-2 rounded-full border border-line px-3 py-1 text-sm text-ink-700">
               {a.userName}
-              {editable && <button type="button" aria-label={`Снять с задачи: ${a.userName}`} onClick={() => onUnassign(a.id, a.userName)}><i className="fas fa-xmark" aria-hidden /></button>}
+              {editable && <button type="button" disabled={pending} className="disabled:opacity-50" aria-label={`Снять с задачи: ${a.userName}`} onClick={() => onUnassign(a.id, a.userName)}><i className="fas fa-xmark" aria-hidden /></button>}
             </li>
           ))}
         </ul>
@@ -328,13 +339,13 @@ function TaskCard({ task, board, editable, onEdit, onDelete, onAssign, onAssignT
       {editable && !closed && (
         <div className="flex flex-wrap gap-2">
           {free.length > 0 && !full && (
-            <select aria-label={`Назначить исполнителя: ${task.title}`} className="px-3 py-2 text-sm" value="" onChange={e => { if (e.target.value) onAssign(e.target.value); }}>
+            <select aria-label={`Назначить исполнителя: ${task.title}`} className="px-3 py-2 text-sm" value="" disabled={pending} onChange={e => { if (e.target.value) onAssign(e.target.value); }}>
               <option value="">Назначить исполнителя…</option>
               {free.map(p => <option key={p.userId} value={p.userId}>{p.name}</option>)}
             </select>
           )}
           {board.participants.length === 0 && <p className="meta">Исполнителей можно будет назначить, когда появятся одобренные участники мероприятия.</p>}
-          {task.teamId && !full && <Button size="sm" variant="secondary" onClick={onAssignTeam}>Назначить всю команду</Button>}
+          {task.teamId && !full && <Button size="sm" variant="secondary" disabled={pending} onClick={onAssignTeam}>Назначить всю команду</Button>}
         </div>
       )}
     </Card>

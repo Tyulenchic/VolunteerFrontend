@@ -95,7 +95,7 @@ export function OrganizerParticipationsPage() {
                 <li key={p.id} className="flex flex-wrap items-start gap-4 px-5 py-4">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Link to={`/users/${p.userId}`} className="font-semibold text-ink-900 hover:underline no-underline">{p.userName}</Link>
+                      <Link to={`/users/${p.userId}`} className="min-w-0 break-words font-semibold text-ink-900 hover:underline no-underline">{p.userName}</Link>
                       <StatusBadge tone={STATUS_TONE[p.status] ?? 'neutral'}>{STATUS_LABEL[p.status]}</StatusBadge>
                     </div>
                     <p className="text-[14px] text-ink-700 mt-1">

@@ -18,17 +18,9 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
       integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw=="
       crossorigin="anonymous" referrerpolicy="no-referrer" />
-    <!-- Тема ставится до первой отрисовки, чтобы при тёмной теме страница не мигала светлым. Логика — src/utils/theme.ts. -->
-    <script>
-      (function () {
-        var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-        function pick(key) { try { var v = localStorage.getItem(key); return v === 'light' || v === 'dark' ? v : dark; } catch (e) { return dark; } }
-        var root = document.documentElement, site = pick('vol-theme');
-        root.setAttribute('data-theme', site);
-        root.setAttribute('data-admin-theme', pick('vol-admin-theme'));
-        if (site === 'dark') document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0B1220');
-      })();
-    </script>
+    <!-- Тема ставится до первой отрисовки, чтобы при тёмной теме страница не мигала светлым. Логика — src/utils/theme.ts.
+         Отдельным файлом, а не inline: CSP на сервере (script-src 'self') блокирует встроенные скрипты. -->
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <noscript>Для работы сайта включите JavaScript в настройках браузера.</noscript>

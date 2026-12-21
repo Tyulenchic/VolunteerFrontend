@@ -70,8 +70,9 @@ body { margin: 0; }
 .page-title { font-family: "Montserrat", "Inter", sans-serif; @apply text-ws-title; color: theme('colors.ink.900'); }
 .page-sub   { margin-top: .3rem; font-size: .875rem; color: theme('colors.ink.500'); max-width: 64ch; }
 .section-title { font-family: "Montserrat", "Inter", sans-serif; @apply text-ws-section; color: theme('colors.ink.900'); }
-.card-title { font-size: .875rem; font-weight: 600; color: theme('colors.ink.900'); }
-.meta { @apply text-ws-meta; color: theme('colors.ink.400'); }
+.card-title { font-size: .875rem; font-weight: 600; color: theme('colors.ink.900'); overflow-wrap: break-word; }
+/* длинные e-mail, ссылки и слова без пробелов переносятся, а не вылезают за карточку */
+.meta { @apply text-ws-meta; color: theme('colors.ink.400'); overflow-wrap: break-word; }
 .eyebrow { font-size: .6875rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: theme('colors.ink.400'); }
 .mono { font-family: ui-monospace, "JetBrains Mono", "Cascadia Mono", Consolas, monospace; font-size: .75rem; }
 
@@ -317,7 +318,7 @@ body { margin: 0; }
 .vol-lead { @apply text-lead; color: var(--vol-muted); max-width: 62ch; }
 .vol-text { @apply text-body; color: var(--vol-fg); }
 .vol-text-sm { @apply text-body-sm; color: var(--vol-muted); }
-.vol-meta { @apply text-meta; color: var(--vol-faint); }
+.vol-meta { @apply text-meta; color: var(--vol-faint); overflow-wrap: break-word; }
 .on-dark :is(.vol-h1, .vol-h1-detail, .vol-h2, .vol-compact, .vol-h3) { color: #fff; }
 .on-dark .vol-lead { color: color-mix(in srgb, #fff 82%, transparent); }
 .on-dark :focus-visible { outline-color: #fff; }

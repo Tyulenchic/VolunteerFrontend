@@ -90,6 +90,8 @@ export function BookletScansPanel() {
   const [hasBooklet, setHasBooklet] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Сбой загрузки — не «сканов нет»: иначе человек загрузит страницы заново.
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -97,8 +99,10 @@ export function BookletScansPanel() {
       setScans(state.scans ?? []);
       setMax(state.maxScans ?? 6);
       setHasBooklet(!!state.booklet);
-    } catch { setScans([]); }
+      setLoadFailed(false);
+    } catch { setLoadFailed(true); }
   }, []);
+  const retry = () => { setLoadFailed(false); void load(); };
   useEffect(() => { void load(); }, [load]);
 
   const pick = async (files: FileList | null) => {
@@ -144,7 +148,11 @@ export function BookletScansPanel() {
         <p className="mt-1 text-meta text-vol-faint">JPG, PNG или WebP до 15 МБ, до {max} страниц. Снимайте при хорошем свете, чтобы номер и ФИО читались. Скан видите только вы и администраторы книжек.</p>
       </div>
 
-      {scans === null ? <p className="text-meta text-vol-faint">Загрузка…</p> : (
+      {scans === null && loadFailed ? (
+        <p className="text-meta text-vol-muted" role="alert">
+          Не удалось загрузить сканы. <button type="button" className="press-flat font-semibold text-primary underline" onClick={retry}>Повторить</button>
+        </p>
+      ) : scans === null ? <p className="text-meta text-vol-faint">Загрузка…</p> : (
         <>
           <BookletScanGallery scans={scans} onRemove={remove} busyId={busyId} />
           <div className="flex flex-wrap items-center gap-3">

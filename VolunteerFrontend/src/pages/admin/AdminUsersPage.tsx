@@ -87,7 +87,8 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
   const [showDossier, setShowDossier] = useState(false);
   const [blockReason, setBlockReason] = useState('');
 
-  const name = `${user.firstName} ${user.lastName}`.trim() || user.email.split('@')[0];
+  // Пустые части имени (null или '') пропускаем, чтобы не получить «null null».
+  const name = [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.email.split('@')[0];
 
   const do_ = async (key: string, fn: () => Promise<void>, msg: string, ask?: { title: string; message: string; confirmLabel: string; danger?: boolean }) => {
     if (actionLoading) return;
@@ -114,9 +115,9 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
         {/* Avatar + name */}
         <div className="flex items-center gap-4 p-4 bg-surface-2 rounded-xl">
           <Avatar name={name} src={user.avatarUrl} size="lg" square className="border-2 border-line-strong" />
-          <div>
-            <p className="text-ink-900 text-lg font-bold">{name}</p>
-            <p className="text-ink-500 text-sm">{user.email}</p>
+          <div className="min-w-0">
+            <p className="text-ink-900 text-lg font-bold break-words">{name}</p>
+            <p className="text-ink-500 text-sm break-words">{user.email}</p>
             <div className="flex items-center gap-2 mt-1">
             <StatusBadge tone={ROLE_TONE[user.role] ?? 'neutral'}>{user.role === 'Admin' ? adminRoleLabel(sections) : ROLE_LABEL[user.role]}</StatusBadge>
               <StatusBadge tone={accountStatus(user).tone}>{accountStatus(user).label}</StatusBadge>

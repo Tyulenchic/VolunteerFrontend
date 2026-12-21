@@ -134,7 +134,7 @@ export function ProfileView({
           {actions && <div className="flex w-full items-center gap-2 sm:flex-wrap sm:gap-2.5 lg:w-auto lg:shrink-0 lg:pt-5 max-sm:[&>*:first-child]:flex-1">{actions}</div>}
         </div>
 
-        {user.bio && !user.isClosed && <p className="vol-text mt-4 max-w-[70ch] whitespace-pre-line lg:ml-[148px]">{user.bio}</p>}
+        {user.bio && !user.isClosed && <p className="vol-text mt-4 max-w-[70ch] whitespace-pre-line break-words lg:ml-[148px]">{user.bio}</p>}
 
         {stats.length > 0 && !user.isClosed && (
           <dl className={`mt-5 grid gap-2 sm:gap-4 lg:ml-[148px] lg:max-w-[860px] ${stats.length === 3 ? 'grid-cols-3' : stats.length === 2 ? 'grid-cols-2' : 'grid-cols-1 sm:max-w-xs'}`}>
