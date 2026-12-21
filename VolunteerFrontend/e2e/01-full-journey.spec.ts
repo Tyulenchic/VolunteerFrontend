@@ -179,6 +179,9 @@ test('Шаг 10. Волонтёр видит решение', async ({ browser }
 });
 
 test('Шаг 11. Завершение и подтверждение присутствия', async ({ browser }) => {
+  // API завершает мероприятие только после его окончания (Event::complete: endsAt <= now), а создано оно с концом
+  // через 3 часа, чтобы шаги 7–10 успели подать и одобрить заявку. Переносим окончание в прошлое прямо в тестовой БД.
+  await query(`UPDATE events SET ends_at = ? WHERE title = ?`, [new Date(Date.now() - 60_000), eventTitle]);
   const page = await pageAs(browser, 'organizer');
   await page.goto('/#/organizer/events');
   const row = page.locator('li', { hasText: eventTitle });
