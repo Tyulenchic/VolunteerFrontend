@@ -140,9 +140,14 @@ test('Шаг 8. Волонтёр подаёт заявку', async ({ browser })
     [volunteer.email, eventId]);
   expect(p.status).toBe('Pending');
 
-  // Повторная заявка — конфликт.
-  const again = await apiFrom(page, 'POST', `/api/events/${eventId}/apply`);
-  expect(again.status).toBe(409);
+  // PHP-4: повторная заявка (повтор после потерянного ответа, двойной клик) — 200 с той же заявкой, новой не появляется.
+  const again = await apiFrom<{ status: string }>(page, 'POST', `/api/events/${eventId}/apply`);
+  expect(again.status).toBe(200);
+  expect(again.body.status).toBe('Pending');
+  const [count] = await query<{ c: number }>(
+    `SELECT COUNT(*) AS c FROM participations p JOIN users u ON u.id = p.user_id WHERE u.email = ? AND p.event_id = UUID_TO_BIN(?)`,
+    [volunteer.email, eventId]);
+  expect(Number(count.c)).toBe(1);
 });
 
 test('Шаг 9. Организатор одобряет заявку', async ({ browser }) => {
