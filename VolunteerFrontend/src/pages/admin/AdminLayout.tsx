@@ -7,7 +7,7 @@ import { AdminScopeContext } from '../../components/ui/AdminScope';
 import { Avatar } from '../../components/ui/Avatar';
 import { ConfirmProvider } from '../../components/ui/ConfirmDialog';
 import { NotificationBell } from '../../components/ui/NotificationBell';
-import { navBadges, useAdminNavCounters, type NavBadge } from '../../utils/adminCounters';
+import { AdminNavCountersContext, navBadges, useAdminNavCounters, type NavBadge } from '../../utils/adminCounters';
 import type { AdminSectionKey } from '../../utils/adminSections';
 
 /** `section` — раздел, который нужно открыть администратору контента; 'system' — только системному администратору. */
@@ -132,6 +132,7 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
 
   return (
     <AdminScopeContext.Provider value={true}>
+      <AdminNavCountersContext.Provider value={counters}>
       <ConfirmProvider>
         <div className="admin-shell flex h-dvh bg-canvas overflow-hidden">
           <a href="#admin-main" onClick={(e) => { e.preventDefault(); document.getElementById('admin-main')?.focus(); }} className="sr-only focus:not-sr-only focus:absolute focus:z-[60] focus:top-2 focus:left-2 focus:px-3 focus:py-2 focus:rounded-control focus:bg-brand-600 focus:text-white">
@@ -220,6 +221,7 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
           </div>
         </div>
       </ConfirmProvider>
+      </AdminNavCountersContext.Provider>
     </AdminScopeContext.Provider>
   );
 }
