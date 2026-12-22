@@ -47,7 +47,7 @@ let scrollTo: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  getActual.mockResolvedValue({ items: NEWS, total: NEWS.length });
+  getActual.mockResolvedValue({ items: NEWS, totalCount: NEWS.length });
   getById.mockImplementation(async (id: string) => NEWS.find(n => n.id === id));
   scrollTo = vi.fn();
   window.scrollTo = scrollTo as unknown as typeof window.scrollTo;

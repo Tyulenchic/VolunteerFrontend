@@ -22,7 +22,7 @@ describe('новости: ошибка загрузки', () => {
   afterEach(cleanup);
 
   it('страница «Новости» показывает ошибку и после «Повторить» загружает список', async () => {
-    getActual.mockRejectedValueOnce(new Error('500')).mockResolvedValueOnce({ items: [item], total: 1 });
+    getActual.mockRejectedValueOnce(new Error('500')).mockResolvedValueOnce({ items: [item], totalCount: 1 });
     render(<MemoryRouter><NewsPage /></MemoryRouter>);
 
     expect(await screen.findByText(ERROR)).toBeTruthy();
@@ -35,14 +35,14 @@ describe('новости: ошибка загрузки', () => {
   });
 
   it('пустой ответ сервера — по-прежнему «Ничего не найдено»', async () => {
-    getActual.mockResolvedValueOnce({ items: [], total: 0 });
+    getActual.mockResolvedValueOnce({ items: [], totalCount: 0 });
     render(<MemoryRouter><NewsPage /></MemoryRouter>);
     expect(await screen.findByText('Ничего не найдено')).toBeTruthy();
     expect(screen.queryByText(ERROR)).toBeNull();
   });
 
   it('блок на главной показывает ошибку вместо «новостей нет» и умеет повторить', async () => {
-    getActual.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ items: [item], total: 1 });
+    getActual.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ items: [item], totalCount: 1 });
     render(<MemoryRouter><News /></MemoryRouter>);
 
     expect(await screen.findByText(ERROR)).toBeTruthy();
