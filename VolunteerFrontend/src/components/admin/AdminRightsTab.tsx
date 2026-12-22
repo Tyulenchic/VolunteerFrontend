@@ -51,6 +51,8 @@ export function AdminRightsTab() {
   const [adminsTotal, setAdminsTotal] = useState(0);
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  // У кого сейчас снимаются права: кнопка в его строке заблокирована, второй такой же запрос не уйдёт.
+  const [revoking, setRevoking] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setFailed(false);
@@ -61,13 +63,17 @@ export function AdminRightsTab() {
   useEffect(() => { load(); }, [load]);
 
   const revoke = async (u: AdminUserListItemDto) => {
+    if (revoking) return;
     if (!(await confirm({ title: 'Снять права?', message: `${u.fullName} потеряет доступ к админ-панели и станет волонтёром.`, confirmLabel: 'Снять права', danger: true }))) return;
+    setRevoking(u.id);
     try {
       await adminApi.changeUserRole(u.id, 'Volunteer');
       notify(`${u.fullName}: права сняты`);
       load();
     } catch (e) {
       notify(adminErrorMessage(e, 'Не удалось снять права. Попробуйте ещё раз.'), 'error');
+    } finally {
+      setRevoking(null);
     }
   };
 
@@ -113,7 +119,7 @@ export function AdminRightsTab() {
                             {editing === u.id ? 'Закрыть' : 'Изменить права'}
                           </Button>
                         )}
-                        <Button size="sm" variant="danger" onClick={() => void revoke(u)}>Снять права</Button>
+                        <Button size="sm" variant="danger" onClick={() => void revoke(u)} loading={revoking === u.id} disabled={revoking !== null}>Снять права</Button>
                       </div>
                     )}
                   </div>
@@ -132,6 +138,8 @@ export function AdminRightsTab() {
 }
 
 /** Выдать права человеку, у которого их ещё нет: найти его, выбрать готовую роль или галочки, сохранить. */
+const DEFAULT_SECTIONS = orderedSections(ADMIN_ROLE_PRESETS[0].sections);
+
 function GrantRights({ onGranted }: { onGranted: () => void }) {
   const { user: me, isSystemAdmin } = useAuth();
   const { notify } = useNotification();
@@ -143,9 +151,17 @@ function GrantRights({ onGranted }: { onGranted: () => void }) {
   const [searchAttempt, setSearchAttempt] = useState(0);
   const [person, setPerson] = useState<AdminUserListItemDto | null>(null);
   const [full, setFull] = useState(false);
-  const [sections, setSections] = useState<string[]>(orderedSections(ADMIN_ROLE_PRESETS[0].sections));
+  const [sections, setSections] = useState<string[]>(DEFAULT_SECTIONS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Каждый новый человек начинает с ограниченных прав и первого готового набора: выбор для прошлого не переносится.
+  const choose = (u: AdminUserListItemDto) => {
+    setPerson(u);
+    setFull(false);
+    setSections(DEFAULT_SECTIONS);
+    setError(null);
+  };
 
   useEffect(() => {
     if (query.length < 2) return;
@@ -219,7 +235,7 @@ function GrantRights({ onGranted }: { onGranted: () => void }) {
             <ul className="divide-y divide-line rounded-control border border-line" aria-label="Найденные люди">
               {shown.map(u => (
                 <li key={u.id}>
-                  <button type="button" onClick={() => setPerson(u)} className="w-full px-3 py-2 text-left hover:bg-surface-2">
+                  <button type="button" onClick={() => choose(u)} className="w-full px-3 py-2 text-left hover:bg-surface-2">
                     <span className="font-medium text-ink-900">{u.fullName}</span>
                     <span className="meta ml-2">{u.email} · {ROLE_NAMES[u.role]}</span>
                   </button>

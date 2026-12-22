@@ -18,8 +18,8 @@ export function SectionChecklist({ chosen, onChange, allowRights = false }: Prop
   const toggle = (key: string) => onChange(orderedSections(
     chosen.includes(key) ? chosen.filter(k => k !== key) : key === 'rights' ? [...chosen, 'rights', 'users'] : [...chosen, key],
   ));
-  // Готовый набор не снимает уже выданные «Права».
-  const applyPreset = (sections: readonly string[]) => onChange(orderedSections(withRights ? [...sections, 'rights', 'users'] : sections));
+  // Готовый набор ставит ровно свои разделы: «Права» к нему не прибавляются (их отмечают отдельно, на виду).
+  const applyPreset = (sections: readonly string[]) => onChange(orderedSections(sections));
   const shown = ADMIN_SECTIONS.filter(s => s.key !== 'rights' || allowRights);
 
   return (

@@ -38,6 +38,9 @@ export function RoleAssignPanel({ userId, name, role, onDone, isSystemAdmin = tr
   const [orgSearch, setOrgSearch] = useState('');
   const query = useDebounced(orgSearch.trim(), 300);
   const [orgs, setOrgs] = useState<OrganizationListItem[] | null>(null);
+  // Список не загрузился — это ошибка с «Повторить», а не «организаций нет».
+  const [orgsFailed, setOrgsFailed] = useState(false);
+  const [orgsAttempt, setOrgsAttempt] = useState(0);
   const [orgId, setOrgId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,10 +49,10 @@ export function RoleAssignPanel({ userId, name, role, onDone, isSystemAdmin = tr
     if (target !== 'organizer') return;
     let alive = true;
     organizationsApi.list({ search: query || undefined, take: 30 })
-      .then(page => { if (alive) setOrgs(page.items.filter(o => o.isActive)); })
-      .catch(() => { if (alive) setOrgs([]); });
+      .then(page => { if (alive) { setOrgs(page.items.filter(o => o.isActive)); setOrgsFailed(false); } })
+      .catch(() => { if (alive) { setOrgs([]); setOrgsFailed(true); } });
     return () => { alive = false; };
-  }, [target, query]);
+  }, [target, query, orgsAttempt]);
 
   const org = orgs?.find(o => o.id === orgId);
   const canSave = target === 'organizer' ? !!org : target === 'admin';
@@ -108,6 +111,10 @@ export function RoleAssignPanel({ userId, name, role, onDone, isSystemAdmin = tr
           <SearchInput value={orgSearch} onChange={setOrgSearch} label="Поиск организации" placeholder="Название организации" />
           {orgs === null ? (
             <p className="text-xs text-ink-400">Загрузка организаций…</p>
+          ) : orgsFailed ? (
+            <p role="alert" className="text-xs text-danger-700">
+              Не удалось загрузить организации. <button type="button" className="underline" onClick={() => { setOrgs(null); setOrgsAttempt(n => n + 1); }}>Повторить</button>
+            </p>
           ) : orgs.length === 0 ? (
             <p className="text-xs text-ink-400">Активных организаций не найдено.</p>
           ) : (
