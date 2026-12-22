@@ -17,6 +17,26 @@ const ROLE_NAMES: Record<AdminUserListItemDto['role'], string> = { Volunteer: '�
 const sectionNames = (sections: readonly string[]) =>
   ADMIN_SECTIONS.filter(s => sections.includes(s.key)).map(s => s.label).join(', ') || 'нет разделов';
 
+/** Сервер отдаёт не больше 100 строк за раз: администраторов догружаем страницами, но не больше этого числа. */
+const ADMINS_PAGE = 100;
+const ADMINS_LIMIT = 1000;
+/** Поиск берёт у сервера максимум строк (100), отбрасывает администраторов и показывает первые 20 из оставшихся. */
+const SEARCH_FETCH = 100;
+const SEARCH_SHOW = 20;
+
+async function loadAdmins(): Promise<{ items: AdminUserListItemDto[]; total: number }> {
+  const items: AdminUserListItemDto[] = [];
+  let total: number;
+  do {
+    const r = await adminApi.getUsers(items.length, ADMINS_PAGE, undefined, 'Admin', undefined, undefined, 'name', 'asc');
+    const page = r.Items ?? [];
+    total = r.Total ?? page.length;
+    for (const u of page) if (!items.some(x => x.id === u.id)) items.push(u);
+    if (page.length === 0) break;
+  } while (items.length < total && items.length < ADMINS_LIMIT);
+  return { items, total: Math.max(total, items.length) };
+}
+
 /**
  * Вкладка «Права» в «Пользователях» (только главному администратору): кто сейчас администратор и с какими правами,
  * выдача прав новому человеку (модератор, аналитик, контент-администратор, координатор, свои галочки или полный доступ),
@@ -27,13 +47,14 @@ export function AdminRightsTab() {
   const { notify } = useNotification();
   const confirm = useConfirm();
   const [admins, setAdmins] = useState<AdminUserListItemDto[] | null>(null);
+  const [adminsTotal, setAdminsTotal] = useState(0);
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setFailed(false);
-    adminApi.getUsers(0, 100, undefined, 'Admin', undefined, undefined, 'name', 'asc')
-      .then(r => setAdmins(r.Items ?? []))
+    loadAdmins()
+      .then(r => { setAdmins(r.items); setAdminsTotal(r.total); })
       .catch(() => { setAdmins([]); setFailed(true); });
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -62,6 +83,10 @@ export function AdminRightsTab() {
         ) : admins.length === 0 ? (
           <p className="text-sm text-ink-400">Администраторов нет.</p>
         ) : (
+          <>
+          {adminsTotal > admins.length && (
+            <p className="text-xs text-ink-400">Показаны первые {admins.length} из {adminsTotal} администраторов.</p>
+          )}
           <ul className="divide-y divide-line rounded-card border border-line" aria-label="Администраторы">
             {admins.map(u => {
               const self = u.id === me?.id;
@@ -92,6 +117,7 @@ export function AdminRightsTab() {
               );
             })}
           </ul>
+          </>
         )}
       </section>
     </div>
@@ -106,6 +132,8 @@ function GrantRights({ onGranted }: { onGranted: () => void }) {
   const [search, setSearch] = useState('');
   const query = useDebounced(search.trim(), 300);
   const [found, setFound] = useState<AdminUserListItemDto[] | null>(null);
+  const [searchFailed, setSearchFailed] = useState(false);
+  const [searchAttempt, setSearchAttempt] = useState(0);
   const [person, setPerson] = useState<AdminUserListItemDto | null>(null);
   const [full, setFull] = useState(false);
   const [sections, setSections] = useState<string[]>(orderedSections(ADMIN_ROLE_PRESETS[0].sections));
@@ -115,11 +143,17 @@ function GrantRights({ onGranted }: { onGranted: () => void }) {
   useEffect(() => {
     if (query.length < 2) return;
     let alive = true;
-    adminApi.getUsers(0, 20, query, undefined, true)
-      .then(r => { if (alive) setFound((r.Items ?? []).filter(u => u.role !== 'Admin' && u.id !== me?.id)); })
-      .catch(() => { if (alive) setFound([]); });
+    // Администраторов отбрасываем из широкой выборки, а не из первых 20 совпадений: иначе за двадцатью администраторами
+    // с тем же именем волонтёра не найти.
+    adminApi.getUsers(0, SEARCH_FETCH, query, undefined, true)
+      .then(r => {
+        if (!alive) return;
+        setFound((r.Items ?? []).filter(u => u.role !== 'Admin' && u.id !== me?.id).slice(0, SEARCH_SHOW));
+        setSearchFailed(false);
+      })
+      .catch(() => { if (alive) { setFound([]); setSearchFailed(true); } });
     return () => { alive = false; };
-  }, [query, me?.id]);
+  }, [query, me?.id, searchAttempt]);
 
   // Короче двух букв не ищем; прошлый ответ тогда просто не показываем.
   const shown = query.length < 2 ? null : found;
@@ -168,7 +202,11 @@ function GrantRights({ onGranted }: { onGranted: () => void }) {
       ) : (
         <div className="space-y-2">
           <SearchInput label="Найти человека" placeholder="Имя или email, от 2 букв" value={search} onChange={setSearch} />
-          {shown !== null && (shown.length === 0 ? (
+          {shown !== null && (searchFailed ? (
+            <p role="alert" className="text-xs text-danger-700">
+              Не удалось выполнить поиск. <button type="button" className="underline" onClick={() => setSearchAttempt(n => n + 1)}>Повторить</button>
+            </p>
+          ) : shown.length === 0 ? (
             <p className="text-xs text-ink-400">Никого не нашлось. Администраторы и заблокированные в поиск не попадают.</p>
           ) : (
             <ul className="divide-y divide-line rounded-control border border-line" aria-label="Найденные люди">

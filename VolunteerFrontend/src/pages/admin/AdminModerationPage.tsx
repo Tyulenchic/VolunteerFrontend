@@ -15,6 +15,7 @@ import { useNotification } from '../../context/NotificationContext';
 import { useAuthBlobUrl } from '../../components/SecureImage';
 import { adminErrorMessage } from '../../utils/adminErrors';
 import { useAdminCounters } from '../../utils/adminCounters';
+import { announceAdminCountersChanged } from '../../utils/adminCountersEvent';
 
 const TAKE = 12;
 const MAX_REASON = 500;
@@ -73,6 +74,15 @@ export function AdminModerationPage() {
   const tab: Tab = requested && TABS.includes(requested) ? requested : 'avatars';
   // Те же числа, что у «Модерации» в меню: по вкладкам они в сумме дают число в меню и обновляются после каждого решения.
   const { moderation } = useAdminCounters();
+  // Число открытых жалоб из самого списка свежее числа меню (оно обновляется раз в минуту): пока вкладка «Жалобы»
+  // открыта, кружок показывает то, что видно в списке, а меню просим перечитать числа, если они разошлись.
+  const [openReports, setOpenReports] = useState<number | null>(null);
+  const reportsInMenu = moderation?.reports ?? 0;
+  const onOpenReports = useCallback((count: number) => {
+    setOpenReports(count);
+    announceAdminCountersChanged();
+  }, []);
+  const reportsCount = tab === 'reports' && openReports !== null ? openReports : reportsInMenu;
   const select = (t: Tab) => setParams(t === 'avatars' ? {} : { tab: t }, { replace: true });
 
   return (
@@ -81,11 +91,11 @@ export function AdminModerationPage() {
       <Segmented label="Раздел модерации" value={tab} onChange={select} options={[
         { value: 'avatars', label: 'Аватары', icon: 'fa-image', count: moderation?.avatars, countTone: 'action', countLabel: `Аватаров на проверке: ${moderation?.avatars ?? 0}` },
         { value: 'covers', label: 'Обложки', icon: 'fa-panorama', count: moderation?.covers, countTone: 'action', countLabel: `Обложек на проверке: ${moderation?.covers ?? 0}` },
-        { value: 'reports', label: 'Жалобы', icon: 'fa-flag', count: moderation?.reports, countTone: 'action', countLabel: `Открытых жалоб: ${moderation?.reports ?? 0}` },
+        { value: 'reports', label: 'Жалобы', icon: 'fa-flag', count: reportsCount, countTone: 'action', countLabel: `Открытых жалоб: ${reportsCount}` },
         { value: 'terms', label: 'Запрещённые выражения', icon: 'fa-ban' },
       ]} />
       {(tab === 'avatars' || tab === 'covers') && <PictureQueue key={tab} kind={tab} />}
-      {tab === 'reports' && <ReportsQueue />}
+      {tab === 'reports' && <ReportsQueue onOpenCountChange={onOpenReports} />}
       {tab === 'terms' && <BlockedTermsPanel />}
     </div>
   );

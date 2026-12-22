@@ -228,7 +228,15 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
         setLoading(false);
         return;
       }
-      if (new Date(formData.endsAt) <= new Date(formData.startsAt)) {
+      // Поля показывают время Тирасполя (toDatetimeLocal), поэтому и читаем их по Тирасполю, а не по поясу браузера.
+      const startsAtIso = fromDatetimeLocal(formData.startsAt);
+      const endsAtIso = fromDatetimeLocal(formData.endsAt);
+      if (!startsAtIso || !endsAtIso) {
+        setError('Укажите корректные даты начала и окончания');
+        setLoading(false);
+        return;
+      }
+      if (new Date(endsAtIso) <= new Date(startsAtIso)) {
         setError('Дата окончания должна быть позже даты начала');
         setLoading(false);
         return;
@@ -257,7 +265,7 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
           setLoading(false);
           return;
         }
-        if (new Date(publishAtIso) >= new Date(formData.endsAt)) {
+        if (new Date(publishAtIso) >= new Date(endsAtIso)) {
           setError('Публикация должна быть запланирована раньше окончания мероприятия');
           setLoading(false);
           return;
@@ -278,8 +286,8 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
       const payload = {
         title: formData.title,
         description: formData.description,
-        startsAt: new Date(formData.startsAt).toISOString(),
-        endsAt: new Date(formData.endsAt).toISOString(),
+        startsAt: startsAtIso,
+        endsAt: endsAtIso,
         location: formData.location,
         ...(formData.maxParticipants && { maxParticipants: parseInt(formData.maxParticipants) }),
         category: formData.category,

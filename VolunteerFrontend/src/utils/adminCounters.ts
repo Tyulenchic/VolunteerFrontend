@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { adminApi, type AdminNavCounters } from '../api/admin';
 import { ADMIN_COUNTERS_CHANGED, announceAdminCountersChanged } from './adminCountersEvent';
 
@@ -14,9 +14,14 @@ export const announceFeedbackRead = announceAdminCountersChanged;
  */
 export function useAdminNavCounters(enabled: boolean): AdminNavCounters {
   const [counters, setCounters] = useState<AdminNavCounters>({});
+  // Номер последнего запроса: ответ, обогнанный более новым запросом (опрос ушёл до одобрения, пришёл после), не применяем.
+  const latest = useRef(0);
   const refresh = useCallback(async () => {
-    try { setCounters(await adminApi.getNavCounters()); }
-    catch { /* числа необязательны: при сбое остаются прежние */ }
+    const request = ++latest.current;
+    try {
+      const fresh = await adminApi.getNavCounters();
+      if (request === latest.current) setCounters(fresh);
+    } catch { /* числа необязательны: при сбое остаются прежние */ }
   }, []);
 
   useEffect(() => {

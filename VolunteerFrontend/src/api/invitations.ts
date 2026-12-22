@@ -9,7 +9,7 @@ export interface Invitation {
   id: string; status: 'Pending' | 'Accepted' | 'Declined';
   eventId: string; eventTitle: string; invitedByName: string | null; createdAt: string;
   /** Задачи, на которые человек уже отмечался (после принятия). */
-  wishedTaskIds: string[];
+  wishedTaskIds: string[] | null;
 }
 
 export const invitationsApi = {

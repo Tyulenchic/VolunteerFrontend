@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import axios from 'axios';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { invitationsApi, type Invitation } from '../../api/invitations';
 import { publicEventsApi, type PublicTask } from '../../api/publicEvents';
@@ -24,6 +25,7 @@ export function InvitationPage() {
   const [invitation, setInvitation] = useState<Invitation | null>(null);
   const [event, setEvent] = useState<EventResponseDto | null>(null);
   const [tasks, setTasks] = useState<PublicTask[]>([]);
+  const [tasksFailed, setTasksFailed] = useState(false);
   const [wishes, setWishes] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'accept' | 'decline' | null>(null);
@@ -33,11 +35,15 @@ export function InvitationPage() {
     (async () => {
       try {
         const inv = await invitationsApi.get(id);
-        const [ev, work] = await Promise.all([publicEventsApi.getById(inv.eventId), publicEventsApi.tasks(inv.eventId).catch(() => ({ tasks: [], bring: [] }))]);
+        // Задачи не обязательны для ответа, но молча прятать их нельзя: человек должен знать, что они есть.
+        const [ev, work] = await Promise.all([publicEventsApi.getById(inv.eventId), publicEventsApi.tasks(inv.eventId).catch(() => null)]);
         if (!alive) return;
-        setInvitation(inv); setEvent(ev); setTasks(work.tasks); setWishes(inv.wishedTaskIds);
+        setInvitation(inv); setEvent(ev); setTasks(work?.tasks ?? []); setTasksFailed(work === null); setWishes(inv.wishedTaskIds ?? []);
       } catch (err) {
-        if (alive) setError(adminErrorMessage(err, 'Приглашение не найдено или больше не действует.'));
+        if (!alive) return;
+        // Чужое или удалённое приглашение — 404: говорим о приглашении, а не админское «запись не найдена».
+        if (axios.isAxiosError(err) && err.response?.status === 404) setError('Приглашение не найдено или больше не действует.');
+        else setError(adminErrorMessage(err, 'Не удалось загрузить приглашение. Попробуйте ещё раз.'));
       }
     })();
     return () => { alive = false; };
@@ -83,6 +89,11 @@ export function InvitationPage() {
 
       {invitation.status !== 'Accepted' && (
         <>
+          {tasksFailed && (
+            <p role="alert" className="vol-text text-danger-700">
+              Не удалось загрузить задачи мероприятия. Принять приглашение можно и сейчас, а задачи выбрать позже — или обновите страницу.
+            </p>
+          )}
           <TaskWishList tasks={tasks} selected={wishes} onChange={setWishes} />
           <div className="flex flex-wrap gap-3">
             <Button onClick={() => answer('accept')} loading={busy === 'accept'} disabled={busy !== null}>Принять приглашение</Button>

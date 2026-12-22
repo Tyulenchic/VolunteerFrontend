@@ -6,7 +6,7 @@ import { useCallback, useSyncExternalStore } from 'react';
  *  - 'admin' — админка и кабинет организатора (html[data-admin-theme], действует внутри .admin-shell / .admin-modal).
  * Выбор хранится в localStorage. Пока пользователь ничего не выбрал, тема следует системной (prefers-color-scheme)
  * и меняется вместе с ней. Цвета обеих тем — src/theme.css. Начальная тема ставится ещё до загрузки React
- * скриптом в index.html, чтобы страница не мигала светлым при тёмной теме.
+ * скриптом public/theme-init.js (подключён в index.html), чтобы страница не мигала светлым при тёмной теме.
  */
 export type Theme = 'light' | 'dark';
 export type ThemeScope = 'site' | 'admin';
@@ -15,6 +15,9 @@ const KEYS: Record<ThemeScope, string> = { site: 'vol-theme', admin: 'vol-admin-
 const ATTRS: Record<ThemeScope, string> = { site: 'data-theme', admin: 'data-admin-theme' };
 /** Цвет адресной строки мобильного браузера: фон страницы сайта в каждой теме. */
 const META_COLOR: Record<Theme, string> = { light: '#F1F6FD', dark: '#0B1220' };
+
+/** Выбор, который не удалось записать в localStorage (приватный режим, переполненное хранилище): действует до перезагрузки. */
+const unsaved: Partial<Record<ThemeScope, Theme>> = {};
 
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(l => l());
@@ -31,6 +34,8 @@ export function systemTheme(): Theme {
 
 /** Явный выбор пользователя или null, если тема следует системной. */
 export function storedTheme(scope: ThemeScope): Theme | null {
+  const pending = unsaved[scope];
+  if (pending) return pending;
   try {
     const v = localStorage.getItem(KEYS[scope]);
     return v === 'light' || v === 'dark' ? v : null;
@@ -54,7 +59,12 @@ export function applyThemes(): void {
 }
 
 export function setTheme(scope: ThemeScope, theme: Theme): void {
-  try { localStorage.setItem(KEYS[scope], theme); } catch { /* приватный режим: тема действует до перезагрузки */ }
+  try {
+    localStorage.setItem(KEYS[scope], theme);
+    delete unsaved[scope];
+  } catch {
+    unsaved[scope] = theme; // приватный режим или нет места: тема действует до перезагрузки
+  }
   applyThemes();
   emit();
 }
