@@ -96,7 +96,9 @@ test('Шаг 6. Организатор создаёт мероприятие (ч
   await dates.nth(0).fill(localInput(hoursFromNow(-1)));
   await dates.nth(1).fill(localInput(hoursFromNow(3)));
   await dialog.getByPlaceholder('Не ограничено').fill('2');
-  await dialog.locator('#event-category').selectOption({ index: 1 });
+  // Категория — свой выпадающий список (CategoryPicker), не <select>: открыть и выбрать первую категорию.
+  await dialog.locator('#event-category').click();
+  await page.getByRole('listbox', { name: 'Категории' }).getByRole('option').first().click();
   const create = waitForApi(page, 'POST', /\/api\/events$/);
   await dialog.getByRole('button', { name: 'Создать мероприятие' }).click();
   const response = await create;
