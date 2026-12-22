@@ -307,5 +307,41 @@ describe("Счётчики: сбои сервера", () => {
   });
 });
 
-// Найденные баги PR2-1 и PR2-2 (красные) не здесь: по правилу PROC-5 они живут отдельно от блокирующего прогона,
-// см. AdminModerationPage.known-bugs.test.tsx в отчёте QA (qa/pr2-counters/).
+// Баги PR2-1 и PR2-2 из отчёта QA (qa/pr2-counters/) исправлены в PR #6: их проверки — ниже.
+describe("Счётчики: свежесть чисел (PR2-1, PR2-2)", () => {
+  it("PR2-1: вкладка «Жалобы» показывает число из списка, даже пока меню ещё не перечитало числа", async () => {
+    world.report(1, target); world.report(2, target); world.report(3, target);
+    await renderPage();
+    await waitFor(() => expect(tabCount("Жалобы")).toBe("3"));
+
+    // Жалобы закрыл другой администратор; следующее обновление чисел меню задерживается.
+    world.reports.forEach(r => { r.status = "Resolved"; });
+    holdNextCounters = {};
+    fireEvent.click(tab("Жалобы"));
+
+    expect(await screen.findByText("Открытых жалоб нет")).toBeTruthy();
+    await waitFor(() => expect(tabCount("Жалобы")).toBeNull());
+  });
+
+  it("PR2-2: устаревший ответ nav-counters (ушёл до одобрения, пришёл после) не перезаписывает свежий", async () => {
+    avatars = [pic(1, "Мария"), pic(2, "Олег")];
+    await renderPage();
+    await waitFor(() => expect(tabCount("Аватары")).toBe("2"));
+
+    // Плановый опрос: сервер посчитал «2», но ответ задержался в сети.
+    holdNextCounters = {};
+    const stale = holdNextCounters;
+    const before = countersAsked();
+    act(() => { window.dispatchEvent(new Event(ADMIN_COUNTERS_CHANGED)); });
+    await waitFor(() => expect(countersAsked()).toBe(before + 1));
+
+    const card = (await screen.findByText("Мария")).closest("li") as HTMLElement;
+    fireEvent.click(within(card).getByRole("button", { name: /Одобрить/ }));
+    await waitFor(() => expect(tabCount("Аватары")).toBe("1"));
+
+    act(() => { stale.release?.(); });
+    await new Promise(r => setTimeout(r, 50));
+    expect(tabCount("Аватары")).toBe("1");
+    expect(avatars.filter(a => a.status === "Pending")).toHaveLength(1);
+  });
+});
