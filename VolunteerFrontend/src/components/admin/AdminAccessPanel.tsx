@@ -11,6 +11,11 @@ interface Props {
   /** Что сохранено сейчас: null — системный администратор (всё), список — администратор контента. */
   initial: string[] | null;
   onSaved: (sections: string[] | null) => void;
+  /**
+   * Смотрит главный администратор: можно выдать полный доступ и раздел «Права». Владельцу «Прав» сервер это
+   * запрещает (403), поэтому ему этих вариантов не показываем.
+   */
+  isSystemAdmin?: boolean;
 }
 
 /**
@@ -18,7 +23,7 @@ interface Props {
  * и импортом), администратор контента видит только те разделы панели, которые здесь отмечены галочками.
  * Панель показывается только системному администратору и не для него самого (чтобы не остаться без доступа).
  */
-export function AdminAccessPanel({ userId, initial, onSaved }: Props) {
+export function AdminAccessPanel({ userId, initial, onSaved, isSystemAdmin = true }: Props) {
   const { notify } = useNotification();
   const [limited, setLimited] = useState(initial !== null);
   const [chosen, setChosen] = useState<string[]>(initial ?? []);
@@ -48,16 +53,18 @@ export function AdminAccessPanel({ userId, initial, onSaved }: Props) {
       <p id="admin-access-hint" className="text-xs text-ink-400">
         Главный администратор управляет всем. Администратор с ограниченными правами видит только отмеченные разделы и не видит системные страницы, роли и удаление аккаунтов.
       </p>
-      <label className="flex items-start gap-2 text-sm text-ink-700">
-        <input type="radio" name={`access-${userId}`} checked={!limited} onChange={() => setLimited(false)} className="mt-1" />
-        <span><span className="font-medium">Главный (системный) администратор</span> — полный доступ</span>
-      </label>
+      {isSystemAdmin && (
+        <label className="flex items-start gap-2 text-sm text-ink-700">
+          <input type="radio" name={`access-${userId}`} checked={!limited} onChange={() => setLimited(false)} className="mt-1" />
+          <span><span className="font-medium">Главный (системный) администратор</span> — полный доступ</span>
+        </label>
+      )}
       <label className="flex items-start gap-2 text-sm text-ink-700">
         <input type="radio" name={`access-${userId}`} checked={limited} onChange={() => setLimited(true)} className="mt-1" />
         <span><span className="font-medium">Ограниченные права</span> — только отмеченные разделы</span>
       </label>
 
-      {limited && <SectionChecklist chosen={chosen} onChange={setChosen} />}
+      {limited && <SectionChecklist chosen={chosen} onChange={setChosen} allowRights={isSystemAdmin} />}
       {error && <p role="alert" className="text-xs text-danger-700">{error}</p>}
       <Button onClick={() => void save()} loading={busy} disabled={!changed}>Сохранить права</Button>
     </fieldset>

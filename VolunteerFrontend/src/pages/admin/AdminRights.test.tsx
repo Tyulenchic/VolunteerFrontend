@@ -6,9 +6,9 @@ import { NotificationProvider } from "../../context/NotificationContext";
 import type { AdminUserListItemDto } from "../../types/admin";
 import { AdminUsersPage } from "./AdminUsersPage";
 
-const auth = vi.hoisted(() => ({ system: true }));
+const auth = vi.hoisted(() => ({ system: true, rights: false }));
 vi.mock("../../context/AuthContext", () => ({
-  useAuth: () => ({ user: { id: "me", role: "Admin" }, isSystemAdmin: auth.system, canUse: () => true }),
+  useAuth: () => ({ user: { id: "me", role: "Admin" }, isSystemAdmin: auth.system, canUse: (key: string) => auth.system || key !== "rights" || auth.rights }),
 }));
 vi.mock("../../components/ui/ConfirmDialog", async (original) => ({ ...(await original<typeof import("../../components/ui/ConfirmDialog")>()), useConfirm: () => async () => true }));
 
@@ -21,7 +21,7 @@ const admins = [
   person({ id: "m1", fullName: "Мария Модер", email: "m@x.test", role: "Admin", adminSections: ["dashboard", "users", "feedback", "moderation"] }),
 ];
 
-beforeEach(() => { cleanup(); auth.system = true; });
+beforeEach(() => { cleanup(); auth.system = true; auth.rights = false; });
 afterEach(() => { vi.restoreAllMocks(); });
 
 const renderPage = () => render(<NotificationProvider><MemoryRouter><AdminUsersPage /></MemoryRouter></NotificationProvider>);
@@ -64,8 +64,15 @@ describe("Users: the «Права» tab", () => {
     await waitFor(() => expect(change).toHaveBeenCalledWith("m1", "Volunteer"));
   });
 
+  it("is there for an administrator who was given the «Права» section", () => {
+    auth.system = false; auth.rights = true;
+    vi.spyOn(adminApi, "getUsers").mockResolvedValue({ Items: [], Total: 0 });
+    renderPage();
+    expect(screen.getByRole("button", { name: "Права" })).toBeTruthy();
+  });
+
   it("is not there for an administrator with limited rights", () => {
-    auth.system = false;
+    auth.system = false; auth.rights = false;
     vi.spyOn(adminApi, "getUsers").mockResolvedValue({ Items: [], Total: 0 });
     renderPage();
     expect(screen.queryByRole("button", { name: "Права" })).toBeNull();

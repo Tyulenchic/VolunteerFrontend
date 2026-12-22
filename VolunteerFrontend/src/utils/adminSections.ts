@@ -16,6 +16,8 @@ export const ADMIN_SECTIONS = [
   { key: 'moderation', label: 'Модерация', hint: 'Аватары, жалобы, запрещённые слова' },
   { key: 'content', label: 'Тексты сайта', hint: 'Редактируемые тексты страниц' },
   { key: 'booklets', label: 'Книжки', hint: 'Заявки на добровольческую книжку, номера, печать PDF' },
+  // Выдаёт только главный администратор; сервер вместе с ним всегда открывает «Пользователи» (там живёт вкладка «Права»).
+  { key: 'rights', label: 'Права', hint: 'Выдавать и менять права администраторам (кроме главных), назначать организаторов' },
 ] as const;
 
 export type AdminSectionKey = (typeof ADMIN_SECTIONS)[number]['key'];
@@ -39,6 +41,13 @@ export const ADMIN_ROLE_PRESETS: readonly { key: string; label: string; hint: st
   { key: 'coordinator', label: 'Координатор волонтёров', hint: 'Мероприятия, заявки волонтёров, организации и книжки', sections: ['dashboard', 'events', 'participations', 'organizations', 'booklets'] },
   { key: 'analyst', label: 'Аналитик', hint: 'Только просмотр: дашборд и аналитика', sections: ['dashboard', 'analytics'] },
 ];
+
+/**
+ * Права этого администратора может менять только главный: он сам главный (null) или владелец «Прав».
+ * Поле не пришло (undefined) — права неизвестны, тоже не трогаем.
+ */
+export const isProtectedAdmin = (sections: readonly string[] | null | undefined): boolean =>
+  sections == null || sections.includes('rights');
 
 /** Набор разделов в порядке меню, без повторов и неизвестных ключей. */
 export const orderedSections = (sections: readonly string[]): AdminSectionKey[] => ALL_SECTION_KEYS.filter(k => sections.includes(k));

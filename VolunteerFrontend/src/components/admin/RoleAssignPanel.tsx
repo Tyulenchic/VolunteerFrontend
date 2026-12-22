@@ -19,15 +19,17 @@ interface Props {
   name: string;
   role: Role;
   onDone: () => void;
+  /** Главный администратор может выдать полный доступ и раздел «Права»; владелец «Прав» — нет (сервер: 403). */
+  isSystemAdmin?: boolean;
 }
 
 /**
  * Назначение роли из раздела «Пользователи»: организатор (роль выдаётся вместе с организацией, как в разделе
  * «Организации») или администратор — с полным доступом либо с ограниченными правами (готовый набор или свои галочки).
  * Права уже назначенного администратора меняются в «Правах в админ-панели», поэтому ему здесь доступен только перевод
- * в организаторы. Панель видит только главный администратор и не для себя.
+ * в организаторы. Панель видят главный администратор и владелец раздела «Права», и не для себя.
  */
-export function RoleAssignPanel({ userId, name, role, onDone }: Props) {
+export function RoleAssignPanel({ userId, name, role, onDone, isSystemAdmin = true }: Props) {
   const { notify } = useNotification();
   const confirm = useConfirm();
   const [target, setTarget] = useState<Target | null>(null);
@@ -123,11 +125,13 @@ export function RoleAssignPanel({ userId, name, role, onDone }: Props) {
             <input type="radio" name={`admin-level-${userId}`} checked={!full} onChange={() => setFull(false)} className="mt-1" />
             <span><span className="font-medium">Ограниченные права</span> — только отмеченные разделы, без системных страниц, ролей и удаления аккаунтов</span>
           </label>
-          {!full && <SectionChecklist chosen={sections} onChange={setSections} />}
-          <label className="flex items-start gap-2 text-sm text-ink-700">
-            <input type="radio" name={`admin-level-${userId}`} checked={full} onChange={() => setFull(true)} className="mt-1" />
-            <span><span className="font-medium">Главный администратор</span> — полный доступ</span>
-          </label>
+          {!full && <SectionChecklist chosen={sections} onChange={setSections} allowRights={isSystemAdmin} />}
+          {isSystemAdmin && (
+            <label className="flex items-start gap-2 text-sm text-ink-700">
+              <input type="radio" name={`admin-level-${userId}`} checked={full} onChange={() => setFull(true)} className="mt-1" />
+              <span><span className="font-medium">Главный администратор</span> — полный доступ</span>
+            </label>
+          )}
         </div>
       )}
 
