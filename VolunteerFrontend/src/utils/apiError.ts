@@ -96,3 +96,9 @@ export function mapApiError(err: unknown): string {
   // Строка: HTML (прокси) и любой «сырой» текст не показываем.
   return MESSAGES.generic;
 }
+
+/**
+ * Сервер ответил «нет такой записи» (404). Только в этом случае страница пишет «не найдено»;
+ * обрыв связи и ошибки сервера показываются как сбой загрузки с кнопкой «Повторить».
+ */
+export const isNotFoundError = (err: unknown): boolean => axios.isAxiosError(err) && err.response?.status === 404;

@@ -6,6 +6,7 @@ import { MediaPlaceholder } from '../ui/MediaPlaceholder';
 import { Spinner } from '../Spinner';
 import { VolIcon, type IconName } from '../afisha/VolIcon';
 import { CAT, plural } from '../../utils/afisha';
+import { siteParts } from '../../utils/siteTime';
 import { useProfileEvents } from './useProfileEvents';
 import { ACHIEVEMENTS, earnedAchievements } from './achievements';
 import defaultCover from '../../assets/profile/cover-default.webp';
@@ -96,10 +97,14 @@ export function ProfileView({
   return (
     <div className="vol-profile">
       {/* ── Обложка ── */}
-      <div className="vol-profile-cover-photo relative h-[150px] overflow-hidden rounded-[22px] sm:h-[200px] lg:h-[236px]">
-        <img src={cover ?? defaultCover} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent" aria-hidden />
-        {coverAction && <div className="absolute right-3 top-3 sm:right-4 sm:top-4">{coverAction}</div>}
+      {/* Карандаш вынесен из рамки с overflow-hidden, чтобы его меню не обрезалось на низкой обложке телефона. */}
+      <div className="vol-profile-cover-wrap relative">
+        <div className="vol-profile-cover-photo relative h-[150px] overflow-hidden rounded-[22px] sm:h-[200px] lg:h-[236px]">
+          {/* Показывается область, выбранная владельцем; без неё — картинка по центру. Своя рамка у каждого размера экрана. */}
+          <CroppedImage src={cover ?? defaultCover} crop={cover ? user.coverCrop : null} fill className="!rounded-none" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/25 via-transparent to-transparent" aria-hidden />
+        </div>
+        {coverAction && <div className="vol-cover-action absolute right-3 top-3 sm:right-4 sm:top-4">{coverAction}</div>}
       </div>
 
       {/* ── Шапка: фото, имя, кнопки ── */}
@@ -129,7 +134,7 @@ export function ProfileView({
           {actions && <div className="flex w-full items-center gap-2 sm:flex-wrap sm:gap-2.5 lg:w-auto lg:shrink-0 lg:pt-5 max-sm:[&>*:first-child]:flex-1">{actions}</div>}
         </div>
 
-        {user.bio && !user.isClosed && <p className="vol-text mt-4 max-w-[70ch] whitespace-pre-line lg:ml-[148px]">{user.bio}</p>}
+        {user.bio && !user.isClosed && <p className="vol-text mt-4 max-w-[70ch] whitespace-pre-line break-words lg:ml-[148px]">{user.bio}</p>}
 
         {stats.length > 0 && !user.isClosed && (
           <dl className={`mt-5 grid gap-2 sm:gap-4 lg:ml-[148px] lg:max-w-[860px] ${stats.length === 3 ? 'grid-cols-3' : stats.length === 2 ? 'grid-cols-2' : 'grid-cols-1 sm:max-w-xs'}`}>
@@ -195,8 +200,8 @@ function EventsSection({ events, loading, isOwner }: { events: ProfileEventDto[]
   const [year, setYear] = useState<number | null>(null);
   useEffect(() => { try { localStorage.setItem('profile-events-view', view); } catch { /* приватный режим */ } }, [view]);
 
-  const years = useMemo(() => [...new Set((events ?? []).filter(e => e.startsAt).map(e => new Date(e.startsAt).getFullYear()))].sort((a, b) => b - a), [events]);
-  const list = (events ?? []).filter(e => year == null || new Date(e.startsAt).getFullYear() === year);
+  const years = useMemo(() => [...new Set((events ?? []).filter(e => e.startsAt).map(e => siteParts(e.startsAt).y))].sort((a, b) => b - a), [events]);
+  const list = (events ?? []).filter(e => year == null || siteParts(e.startsAt).y === year);
 
   if (events === null) {
     return (

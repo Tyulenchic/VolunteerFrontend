@@ -30,8 +30,8 @@ const booklet = (over: Partial<BookletDto> = {}): BookletDto => ({
 });
 const bookletAccount = (over: Partial<BookletAccount> = {}): BookletAccount => ({
   id: ACCOUNT_ID, email: "anna@example.org", name: "Петрова Анна Ивановна", lastName: "Петрова", firstName: "Анна", middleName: "Ивановна",
-  birthYear: 2004, phone: "+37377712345", role: "Volunteer", legacyWpId: 414, userLogin: "anna414", profileBookNumber: null,
-  bookletLabel: null, suggestedLabel: "V-00414", ...over,
+  birthYear: 2004, phone: "+37377712345", role: "Volunteer", userNumber: 414, legacyWpId: 414, userLogin: "anna414", profileBookNumber: null,
+  bookletLabel: null, suggestedLabel: "V-00414", suggestedFree: true, ...over,
 });
 
 const admin = phpUser(100, { role: "Admin" });
@@ -183,6 +183,7 @@ const renderPage = async (sections: string[] | null = null) => {
 };
 const req = () => db.requests[0];
 
+// Номер книжки (автоподстановка, проверка, без PDF) после PR #6 проверяется в AdminBooklets.mocked.test.tsx.
 describe("AdminBookletsPage", () => {
   it("lists the requests that wait for a decision and counts them on the tab", async () => {
     db.requests.push(request({ id: uuid("1b", 2), status: "Issued", lastName: "Иванов", firstName: "Пётр", middleName: null }));
@@ -192,20 +193,6 @@ describe("AdminBookletsPage", () => {
     expect(screen.queryByText(/Иванов Пётр/)).toBeNull();
     expect(screen.getByRole("button", { name: "Рассмотреть" })).toBeTruthy();
     await waitFor(() => expect(within(screen.getByRole("button", { name: /Заявки/ })).getByText("1")).toBeTruthy());
-  });
-
-  it("issues the booklet from the request, with the number typed by the administrator", async () => {
-    await renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Рассмотреть" }));
-
-    const number = await screen.findByLabelText(/Номер книжки/);
-    expect((number as HTMLInputElement).placeholder).toBe("V-00501");
-    fireEvent.change(number, { target: { value: "v 00415" } });
-    fireEvent.change(screen.getByLabelText(/Дата выдачи/), { target: { value: "2026-11-20" } });
-    fireEvent.click(screen.getByRole("button", { name: "Выдать книжку" }));
-
-    await waitFor(() => expect(req().status).toBe("Issued"));
-    expect(db.booklets.at(-1)).toMatchObject({ number: 415, label: "V-00415", issuedAt: "2026-11-20", lastName: "Петрова" });
   });
 
   it("without a typed number the server chooses one", async () => {
@@ -270,43 +257,6 @@ describe("AdminBookletsPage", () => {
     fireEvent.change(screen.getByLabelText("Поиск по номеру или ФИО"), { target: { value: "500" } });
     await waitFor(() => expect(screen.queryByText("V-00414")).toBeNull());
     expect(screen.getByText("V-00500")).toBeTruthy();
-  });
-
-  it("opens a booklet: print, and the number is editable for a system administrator only", async () => {
-    const tab = { location: { href: "" }, close: vi.fn() };
-    vi.stubGlobal("open", vi.fn(() => tab));
-    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:pdf"), revokeObjectURL: vi.fn() }));
-    await renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /Книжки/ }));
-    fireEvent.click((await screen.findAllByRole("button", { name: "Открыть" }))[0]);
-
-    expect(await screen.findByRole("button", { name: "Изменить номер" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Печать/ }));
-    await waitFor(() => expect(tab.location.href).toBe("blob:pdf"));
-    expect(db.pdfs).toEqual([B1]);
-
-    cleanup();
-    await renderPage(["booklets"]);
-    fireEvent.click(await screen.findByRole("button", { name: /Книжки/ }));
-    fireEvent.click((await screen.findAllByRole("button", { name: "Открыть" }))[0]);
-    expect(await screen.findByText(/Менять номер может только системный администратор/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Изменить номер" })).toBeNull();
-  });
-
-  it("changes the number and shows the refusal for a taken one", async () => {
-    await renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /Книжки/ }));
-    fireEvent.click((await screen.findAllByRole("button", { name: "Открыть" }))[0]);
-
-    fireEvent.change(await screen.findByLabelText(/V-00 и число/), { target: { value: "V-00500" } });
-    fireEvent.click(screen.getByRole("button", { name: "Изменить номер" }));
-
-    expect((await screen.findByRole("alert")).textContent).toContain("Номер V-00500 уже занят");
-    expect(db.booklets[0].number).toBe(414);
-
-    fireEvent.change(screen.getByLabelText(/V-00 и число/), { target: { value: "V-00777" } });
-    fireEvent.click(screen.getByRole("button", { name: "Изменить номер" }));
-    await waitFor(() => expect(db.booklets[0].label).toBe("V-00777"));
   });
 
   it("server failure (500) on the list of requests is shown as an error, not as «no requests»", async () => {
@@ -404,31 +354,4 @@ describe("CSV import window", () => {
     expect(screen.getByText(/Склеивать может только системный администратор/)).toBeTruthy();
   });
 
-  it("shows the account the number goes to: its id, data from the profile and the old id", async () => {
-    await renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Рассмотреть" }));
-
-    const card = await screen.findByRole("region", { name: "Аккаунт, которому присваивается номер" });
-    expect(within(card).getByText("ID пользователя")).toBeTruthy();
-    expect(within(card).getByText(ACCOUNT_ID)).toBeTruthy();
-    expect(within(card).getByText("414")).toBeTruthy();
-    expect(within(card).getByText("+37377712345")).toBeTruthy();
-    expect(screen.getByText(/по id 414 со старого сайта/)).toBeTruthy();
-  });
-
-  it("gives a booklet without a request to an account found by search, with the names taken from the profile", async () => {
-    db.booklets = db.booklets.filter(b => b.number !== 414);
-    await renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /Выдать без заявки/ }));
-
-    fireEvent.change(screen.getByLabelText(/Аккаунт/), { target: { value: "anna" } });
-    fireEvent.click(await screen.findByRole("button", { name: /Петрова Анна/ }));
-
-    expect(screen.getByText(ACCOUNT_ID)).toBeTruthy();
-    expect((screen.getByLabelText(/Фамилия/) as HTMLInputElement).value).toBe("Петрова");
-    expect((screen.getByLabelText(/Год рождения/) as HTMLInputElement).value).toBe("2004");
-    fireEvent.click(screen.getByRole("button", { name: "Выдать книжку" }));
-
-    await waitFor(() => expect(db.booklets.find(b => b.userId === ACCOUNT_ID)).toMatchObject({ number: 414, label: "V-00414", lastName: "Петрова", birthYear: 2004 }));
-  });
 });

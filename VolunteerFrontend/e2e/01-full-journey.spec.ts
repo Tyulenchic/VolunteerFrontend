@@ -96,7 +96,9 @@ test('Шаг 6. Организатор создаёт мероприятие (ч
   await dates.nth(0).fill(localInput(hoursFromNow(-1)));
   await dates.nth(1).fill(localInput(hoursFromNow(3)));
   await dialog.getByPlaceholder('Не ограничено').fill('2');
-  await dialog.locator('#event-category').selectOption({ index: 1 });
+  // Категория — свой выпадающий список (CategoryPicker), не <select>: открыть и выбрать первую категорию.
+  await dialog.locator('#event-category').click();
+  await page.getByRole('listbox', { name: 'Категории' }).getByRole('option').first().click();
   const create = waitForApi(page, 'POST', /\/api\/events$/);
   await dialog.getByRole('button', { name: 'Создать мероприятие' }).click();
   const response = await create;
@@ -140,9 +142,14 @@ test('Шаг 8. Волонтёр подаёт заявку', async ({ browser })
     [volunteer.email, eventId]);
   expect(p.status).toBe('Pending');
 
-  // Повторная заявка — конфликт.
-  const again = await apiFrom(page, 'POST', `/api/events/${eventId}/apply`);
-  expect(again.status).toBe(409);
+  // PHP-4: повторная заявка (повтор после потерянного ответа, двойной клик) — 200 с той же заявкой, новой не появляется.
+  const again = await apiFrom<{ status: string }>(page, 'POST', `/api/events/${eventId}/apply`);
+  expect(again.status).toBe(200);
+  expect(again.body.status).toBe('Pending');
+  const [count] = await query<{ c: number }>(
+    `SELECT COUNT(*) AS c FROM participations p JOIN users u ON u.id = p.user_id WHERE u.email = ? AND p.event_id = UUID_TO_BIN(?)`,
+    [volunteer.email, eventId]);
+  expect(Number(count.c)).toBe(1);
 });
 
 test('Шаг 9. Организатор одобряет заявку', async ({ browser }) => {
@@ -174,6 +181,9 @@ test('Шаг 10. Волонтёр видит решение', async ({ browser }
 });
 
 test('Шаг 11. Завершение и подтверждение присутствия', async ({ browser }) => {
+  // API завершает мероприятие только после его окончания (Event::complete: endsAt <= now), а создано оно с концом
+  // через 3 часа, чтобы шаги 7–10 успели подать и одобрить заявку. Переносим окончание в прошлое прямо в тестовой БД.
+  await query(`UPDATE events SET ends_at = ? WHERE title = ?`, [new Date(Date.now() - 60_000), eventTitle]);
   const page = await pageAs(browser, 'organizer');
   await page.goto('/#/organizer/events');
   const row = page.locator('li', { hasText: eventTitle });

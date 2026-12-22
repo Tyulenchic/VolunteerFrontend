@@ -1,3 +1,4 @@
+import { siteDayKey } from './siteTime';
 import type { EventCategory, EventResponseDto } from '../types/event';
 import type { IconName } from '../components/afisha/VolIcon';
 
@@ -35,11 +36,8 @@ export function plural(n: number, [a, b, c]: [string, string, string]) {
   return c;
 }
 
-/** Calendar day of an instant in the viewer's time zone ("2026-10-12"), so an event at 00:30 lands on the right day. */
-export const dayKey = (iso: string | Date) => {
-  const d = typeof iso === 'string' ? new Date(iso) : iso;
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
+/** Calendar day of an instant in Tiraspol time ("2026-10-12"), so an event at 00:30 lands on the right day. */
+export const dayKey = (iso: string | Date) => siteDayKey(iso);
 export const parseDay = (key: string) => {
   const [y, m, d] = key.split('-').map(Number);
   return { y, m, d, date: new Date(y, m - 1, d) };

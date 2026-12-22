@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { EventsPage } from "./EventsPage";
 import { FakeServer } from "../../test/fakeServer";
@@ -23,7 +23,7 @@ beforeEach(() => {
 
 const seed = (count: number) => { db.events = Array.from({ length: count }, (_, i) => phpEvent(i + 1)); };
 const openAfisha = () => renderRoutes([{ path: "/events", element: <EventsPage /> }], ["/events"]);
-const settled = () => screen.findAllByText(/Не удалось загрузить мероприятия|Пока нет предстоящих мероприятий|Мероприятие №/, {}, { timeout: 5000 });
+const settled = () => screen.findAllByText(/Не удалось загрузить мероприятия|Пока нет предстоящих мероприятий|Мероприятие №/, {}, { timeout: 15_000 });
 
 /** Названия мероприятий, которые пользователь видит на экране (заголовки билетов). */
 const shownTitles = () => new Set(screen.queryAllByRole("heading").map(h => h.textContent ?? "").filter(t => t.startsWith("Мероприятие №")));
@@ -31,6 +31,9 @@ const missing = (count: number) => {
   const shown = shownTitles();
   return db.events.slice(0, count).map(e => e.title).filter(t => !shown.has(t));
 };
+
+// 100–150 карточек в jsdom под нагрузкой полного прогона рисуются дольше 5 с по умолчанию.
+vi.setConfig({ testTimeout: 20_000 });
 
 describe("EventsPage: граничные объёмы (контроль: эти тесты зелёные)", () => {
   it("0 мероприятий — пустое состояние без ошибки", async () => {

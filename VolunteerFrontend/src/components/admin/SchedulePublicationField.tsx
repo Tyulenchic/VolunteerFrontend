@@ -17,7 +17,7 @@ function nextHour(): string {
   return toDatetimeLocal(d.toISOString());
 }
 
-/** Выбор времени, когда черновик станет виден всем сам. Время — по часовому поясу администратора. */
+/** Выбор времени, когда черновик станет виден всем сам. Время — по Тирасполю. */
 export function SchedulePublicationField({ value, onChange, subject, disabled }: Props) {
   const enabled = value !== '';
 
@@ -45,7 +45,7 @@ export function SchedulePublicationField({ value, onChange, subject, disabled }:
             className="w-full px-3 py-2 text-sm"
           />
           <p className="text-xs text-ink-400 mt-1">
-            {subject} сохранится как черновик и опубликуется автоматически в это время (по вашему часовому поясу).
+            {subject} сохранится как черновик и опубликуется автоматически в это время (по Тирасполю).
           </p>
         </div>
       ) : (

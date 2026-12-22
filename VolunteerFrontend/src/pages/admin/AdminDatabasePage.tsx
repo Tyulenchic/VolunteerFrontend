@@ -8,10 +8,15 @@ import { Card } from '../../components/ui/Card';
 import { Field, SearchInput, Select } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Pagination } from '../../components/ui/Pagination';
+import { Segmented } from '../../components/ui/Segmented';
 import { EmptyState, ErrorState } from '../../components/ui/PageStates';
 import { ListSkeleton } from '../../components/ui/Skeleton';
 import { DOSSIER_FORMATS, type DossierFormat } from '../../utils/downloadFile';
 import { mapApiError } from '../../utils/apiError';
+import { ExportSection } from './database/ExportSection';
+import { ImportSection } from './database/ImportSection';
+import { WordPressMigrationSection } from './database/WordPressMigrationSection';
+import { IntegritySection } from './database/IntegritySection';
 
 const TAKE = 50;
 
@@ -25,7 +30,6 @@ export function AdminDatabasePage() {
   const { user } = useAuth();
   const { notify } = useNotification();
   const [expiresAt, setExpiresAt] = useState<number | null>(() => dbAccess.expiresAt(user?.id));
-
   // Ключ кончился: возвращаемся к вводу пароля. Сервер к этому моменту и так отказывает.
   useEffect(() => {
     if (!expiresAt) return;
@@ -48,7 +52,7 @@ export function AdminDatabasePage() {
     <div className="space-y-5">
       <PageHeader
         title="База данных"
-        description="Таблицы подключённой базы только для чтения. Секретные поля (пароли, токены, тексты писем со ссылками) скрыты."
+        description="Все операции с данными: просмотр таблиц, импорт и экспорт пользователей, проверка целостности. Секретные поля (пароли, токены, тексты писем со ссылками) скрыты."
         actions={expiresAt ? (
           <div className="flex items-center gap-3">
             <span className="meta"><i className="fas fa-lock-open mr-1.5" aria-hidden />Доступ до {fmtTime(expiresAt)}</span>
@@ -57,7 +61,7 @@ export function AdminDatabasePage() {
         ) : undefined}
       />
       {expiresAt && user
-        ? <DatabaseBrowser onAccessLost={lockAgain} />
+        ? <DatabaseWorkspace onAccessLost={lockAgain} />
         : <AccessGate userId={user?.id ?? ''} onGranted={() => setExpiresAt(dbAccess.expiresAt(user?.id))} />}
     </div>
   );
@@ -145,6 +149,33 @@ function AccessGate({ userId, onGranted }: { userId: string; onGranted: () => vo
   );
 }
 
+// ─── Управление БД ───────────────────────────────────────────────────────────
+
+type Tab = 'tables' | 'import' | 'wordpress' | 'export' | 'integrity';
+
+const TABS: { value: Tab; label: string; icon: string }[] = [
+  { value: 'tables', label: 'Таблицы', icon: 'fa-table' },
+  { value: 'import', label: 'Импорт данных', icon: 'fa-file-arrow-up' },
+  { value: 'wordpress', label: 'Миграция WordPress', icon: 'fa-people-arrows' },
+  { value: 'export', label: 'Экспорт данных', icon: 'fa-file-arrow-down' },
+  { value: 'integrity', label: 'Проверка целостности', icon: 'fa-shield-halved' },
+];
+
+/** Разделы «Управления БД». Все они открываются только с тем же ключом доступа (пароль + код из письма). */
+function DatabaseWorkspace({ onAccessLost }: { onAccessLost: () => void }) {
+  const [tab, setTab] = useState<Tab>('tables');
+  return (
+    <div className="space-y-4">
+      <Segmented label="Управление БД" value={tab} onChange={setTab} options={TABS} />
+      {tab === 'tables' && <DatabaseBrowser onAccessLost={onAccessLost} />}
+      {tab === 'import' && <ImportSection onAccessLost={onAccessLost} />}
+      {tab === 'wordpress' && <WordPressMigrationSection onAccessLost={onAccessLost} />}
+      {tab === 'export' && <ExportSection onAccessLost={onAccessLost} />}
+      {tab === 'integrity' && <IntegritySection onAccessLost={onAccessLost} />}
+    </div>
+  );
+}
+
 // ─── Таблицы ─────────────────────────────────────────────────────────────────
 
 function DatabaseBrowser({ onAccessLost }: { onAccessLost: () => void }) {
@@ -159,7 +190,7 @@ function DatabaseBrowser({ onAccessLost }: { onAccessLost: () => void }) {
   const [page, setPage] = useState<DbTablePage | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [exporting, setExporting] = useState<DossierFormat | null>(null);
+  const [exporting, setExporting] = useState<DossierFormat | 'csv' | 'all' | null>(null);
   const beginRequest = useLatestRequest();
 
   const handleError = useCallback((err: unknown) => {
@@ -204,10 +235,11 @@ function DatabaseBrowser({ onAccessLost }: { onAccessLost: () => void }) {
   const toggleSort = (column: string) =>
     setSort(s => (s?.column !== column ? { column, desc: false } : s.desc ? null : { column, desc: true }));
 
-  const exportAs = async (format: DossierFormat) => {
+  const exportAs = async (format: DossierFormat | 'csv' | 'all') => {
     setExporting(format);
     try {
-      await databaseApi.exportTable(table, format, { search, sort: sort?.column, desc: sort?.desc });
+      if (format === 'all') await databaseApi.exportAllTables();
+      else await databaseApi.exportTable(table, format, { search, sort: sort?.column, desc: sort?.desc });
     } catch (err) {
       if (!handleError(err)) notify(mapApiError(err), 'error');
     } finally {
@@ -245,6 +277,14 @@ function DatabaseBrowser({ onAccessLost }: { onAccessLost: () => void }) {
         <div className="flex flex-wrap items-center gap-3">
           <SearchInput label="Поиск по таблице" placeholder="Поиск по всем открытым полям…" value={searchInput} onChange={setSearchInput} />
           <div className="flex flex-wrap gap-2 ml-auto" role="group" aria-label="Скачать таблицу">
+            <Button variant="secondary" size="sm" loading={exporting === 'csv'} disabled={!!exporting || !page}
+              onClick={() => exportAs('csv')} title="Вся таблица целиком в CSV: открывается в Excel, кириллица читается">
+              <i className="fas fa-file-csv" aria-hidden />CSV
+            </Button>
+            <Button variant="secondary" size="sm" loading={exporting === 'all'} disabled={!!exporting}
+              onClick={() => exportAs('all')} title="Каждая таблица базы — отдельный CSV, всё в одном ZIP">
+              <i className="fas fa-file-zipper" aria-hidden />Все таблицы (ZIP)
+            </Button>
             {DOSSIER_FORMATS.map(f => (
               <Button key={f.key} variant="secondary" size="sm" loading={exporting === f.key} disabled={!!exporting || !page}
                 onClick={() => exportAs(f.key)}>
@@ -305,7 +345,7 @@ function DatabaseBrowser({ onAccessLost }: { onAccessLost: () => void }) {
           )}
           {page && <Pagination skip={skip} take={TAKE} total={page.total} onChange={setSkip} />}
         </Card>
-        {page && <p className="meta">Строк: {page.total.toLocaleString('ru-RU')}. В файл выгружается до 5000 строк с текущими поиском и сортировкой.</p>}
+        {page && <p className="meta">Строк: {page.total.toLocaleString('ru-RU')}. CSV выгружает все строки (до 100 000), Excel, PDF и Word — до 5000; поиск и сортировка учитываются. «Все таблицы (ZIP)» — вся база: по файлу CSV на таблицу.</p>}
       </div>
     </div>
   );

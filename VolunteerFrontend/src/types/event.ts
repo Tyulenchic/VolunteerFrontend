@@ -72,6 +72,8 @@ export type ParticipationStatus = 'Pending' | 'Approved' | 'Rejected' | 'Attenda
 import type { ImageCropDto, OrganizationSummary } from './organization';
 
 export interface EventResponseDto {
+  /** Отпечаток редактируемых полей: отправляется при сохранении, чтобы не затереть чужую правку. */
+  revision?: string;
   id: string;
   title: string;
   description: string;

@@ -54,6 +54,9 @@ export function EventsPage() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [mine, setMine] = useState<Map<string, ParticipationResponseDto>>(new Map());
+  // Свои заявки не загрузились — кнопки не предлагают «Подать заявку» вслепую (см. applyButton).
+  const [mineFailed, setMineFailed] = useState(false);
+  const [mineAttempt, setMineAttempt] = useState(0);
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [cancelTarget, setCancelTarget] = useState<{ ev: EventResponseDto; participation: ParticipationResponseDto } | null>(null);
 
@@ -101,10 +104,13 @@ export function EventsPage() {
         // Отозванная заявка — это «заявки нет»: кнопка снова предлагает подать её.
         [...list].filter(p => p.status !== 'Withdrawn').sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()).forEach(p => m.set(p.eventId, p));
         setMine(m);
+        setMineFailed(false);
       })
-      .catch(() => { /* without it the buttons simply show "Подать заявку" */ });
+      .catch(() => { if (alive) setMineFailed(true); });
     return () => { alive = false; };
-  }, [user]);
+  }, [user, mineAttempt]);
+  const mineUnknown = !!user && mineFailed;
+  const retryMine = () => { setMineFailed(false); setMineAttempt(a => a + 1); };
 
   const setBusyFor = (id: string, on: boolean) =>
     setBusy(s => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
@@ -253,6 +259,12 @@ export function EventsPage() {
             {!loading && !failed && totalCount !== null && (
               <p className="mb-6 text-[13px] text-vol-muted" role="note">Загружены первые {events.length} из {totalCount} мероприятий: поиск и фильтры работают по ним.</p>
             )}
+            {mineUnknown && !loading && !failed && (
+              <p className="mb-4 text-[13px] text-vol-muted" role="status">
+                Не удалось проверить ваши заявки, поэтому кнопки заявок временно недоступны.{' '}
+                <button type="button" onClick={retryMine} className="font-semibold text-vol-accent underline">Повторить</button>
+              </p>
+            )}
             {loading ? (
               <div className="flex flex-col gap-6" role="status" aria-label="Загрузка мероприятий">
                 {[0, 1, 2].map(i => <div key={i} className="h-44 animate-pulse rounded-2xl border border-vol-line bg-vol-surface" />)}
@@ -267,7 +279,7 @@ export function EventsPage() {
               // Плитка: общая сетка без ленты дней; первая плитка дня получает id дня, чтобы календарь мог к ней прокрутить.
               <div className="grid grid-cols-1 gap-5 min-[420px]:grid-cols-2 xl:grid-cols-3">
                 {groups.flatMap(([key, items]) => items.map((e, i) => (
-                  <EventTile key={e.id} e={e} mine={mine.get(e.id)} busy={busy.has(e.id)} onToggle={toggleApplication} anchorId={i === 0 ? 'day-' + key : undefined} />
+                  <EventTile key={e.id} e={e} mine={mine.get(e.id)} busy={busy.has(e.id)} mineUnknown={mineUnknown} onToggle={toggleApplication} anchorId={i === 0 ? 'day-' + key : undefined} />
                 )))}
               </div>
             ) : groups.length ? (
@@ -283,7 +295,7 @@ export function EventsPage() {
                       </div>
                       <span className="absolute left-[calc(6.25rem+1rem-4px)] top-[1.05rem] hidden h-2 w-2 rounded-full bg-vol-green ring-[1.5px] ring-vol-fg md:block" aria-hidden="true" />
                       <div className="flex min-w-0 flex-col gap-6">
-                        {items.map(e => <Ticket key={e.id} e={e} mine={mine.get(e.id)} busy={busy.has(e.id)} onToggle={toggleApplication} onTag={t => setQuery('#' + t)} />)}
+                        {items.map(e => <Ticket key={e.id} e={e} mine={mine.get(e.id)} busy={busy.has(e.id)} mineUnknown={mineUnknown} onToggle={toggleApplication} onTag={t => setQuery('#' + t)} />)}
                       </div>
                     </section>
                   );

@@ -15,6 +15,7 @@ import { STATUS_TONE, StatusBadge } from '../../components/ui/StatusBadge';
 import { useNotification } from '../../context/NotificationContext';
 import { useLatestRequest } from '../../hooks/useListHelpers';
 import { adminErrorMessage } from '../../utils/adminErrors';
+import { hasEnded } from '../../utils/eventTime';
 import { EventFormModal } from '../admin/EventFormModal';
 import type { AdminEventListDto } from '../../types/admin';
 import type { EventResponseDto, EventStatus } from '../../types/event';
@@ -29,7 +30,7 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('ru-RU', { day: 'numer
 
 /** Форма редактирования рассчитана на запись списка администратора — собираем её из ответа API мероприятий. */
 const toFormEvent = (e: EventResponseDto): AdminEventListDto => ({
-  id: e.id, title: e.title, startsAt: e.startsAt, location: e.location, totalParticipations: e.approvedCount,
+  id: e.id, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, location: e.location, totalParticipations: e.approvedCount,
   approvedParticipations: e.approvedCount, createdAt: e.createdAt, createdBy: e.createdByUserId, status: e.status,
 });
 
@@ -122,7 +123,8 @@ export function OrganizerEventsPage() {
                       <Button size="sm" variant="secondary" onClick={() => setForm({ open: true, event: toFormEvent(e) })}><i className="fas fa-pen" aria-hidden /> Изменить</Button>}
                     {e.status === 'Draft' && <Button size="sm" variant="success" loading={busyId === e.id} onClick={() => act(e, 'publish')}>Опубликовать</Button>}
                     {e.status === 'Published' && <>
-                      <Button size="sm" variant="info" loading={busyId === e.id} onClick={() => act(e, 'complete')}>Завершить</Button>
+                      {hasEnded(e.endsAt) &&
+                        <Button size="sm" variant="info" loading={busyId === e.id} onClick={() => act(e, 'complete')}>Завершить</Button>}
                       <Button size="sm" variant="danger" loading={busyId === e.id} onClick={() => act(e, 'cancel')}>Отменить</Button>
                     </>}
                     {(e.status === 'Draft' || e.status === 'Cancelled') &&

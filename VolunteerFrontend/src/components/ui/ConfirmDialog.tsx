@@ -5,7 +5,10 @@ import { Button } from './Button';
 interface ConfirmOptions { title?: string; message: string; confirmLabel?: string; danger?: boolean; }
 type ConfirmFn = (opts: ConfirmOptions | string) => Promise<boolean>;
 
-const ConfirmContext = createContext<ConfirmFn>(async () => false);
+// Без ConfirmProvider выше по дереву не молчим (раньше возвращали false, и кнопка просто ничего не делала),
+// а спрашиваем обычным окном браузера.
+const fallbackConfirm: ConfirmFn = async (o) => window.confirm(typeof o === 'string' ? o : o.message);
+const ConfirmContext = createContext<ConfirmFn>(fallbackConfirm);
 
 /** Promise-based replacement for window.confirm: `if (await confirm('…')) { … }` */
 export const useConfirm = () => useContext(ConfirmContext);

@@ -16,8 +16,12 @@ import { useNotification } from '../../context/NotificationContext';
 import { eventsApi } from '../../api/events';
 import type { ParticipationResponseDto } from '../../types/event';
 import { CancelParticipationDialog } from '../../components/CancelParticipationDialog';
-import { mapApiError } from '../../utils/apiError';
+import { mapApiError, isNotFoundError } from '../../utils/apiError';
+import { PublicError } from '../../components/PublicStates';
 import { loginState } from '../../utils/redirect';
+import { EventTasksSection } from '../../components/afisha/EventTasksSection';
+import { TaskWishList } from '../../components/afisha/TaskWishList';
+import type { PublicTask } from '../../api/publicEvents';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -46,6 +50,13 @@ function ApplyModal({ event, onClose, onApplied }: { event: EventResponseDto; on
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [tasks, setTasks] = useState<PublicTask[]>([]);
+  const [wishes, setWishes] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    publicEventsApi.tasks(event.id).then(d => { if (alive) setTasks(d.tasks); }).catch(() => { /* без задач форма та же */ });
+    return () => { alive = false; };
+  }, [event.id]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,7 +68,7 @@ function ApplyModal({ event, onClose, onApplied }: { event: EventResponseDto; on
     }
     setLoading(true);
     try {
-      const created = await eventsApi.apply(event.id);
+      const created = await eventsApi.apply(event.id, wishes);
       onApplied(created);
       notify('Заявка подана. Организатор рассмотрит её и пришлёт ответ.');
       onClose();
@@ -83,6 +94,7 @@ function ApplyModal({ event, onClose, onApplied }: { event: EventResponseDto; on
             </p>
           </div>
         </div>
+        <TaskWishList tasks={tasks} selected={wishes} onChange={setWishes} />
         <label className="flex items-start gap-3 cursor-pointer">
           <input
               type="checkbox"
@@ -109,10 +121,16 @@ export function EventDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [event, setEvent] = useState<EventResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
+  // «Не найдено» — только при ответе 404; сбой связи или сервера показываем с кнопкой «Повторить».
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [applyOpen, setApplyOpen] = useState(false);
   const { user } = useAuth();
   const { notify } = useNotification();
   const [mine, setMine] = useState<ParticipationResponseDto | null>(null);
+  // Своя заявка не загрузилась — не предлагаем «Подать заявку» вслепую, показываем «Повторить».
+  const [mineFailed, setMineFailed] = useState(false);
+  const [mineAttempt, setMineAttempt] = useState(0);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -121,10 +139,12 @@ export function EventDetailPage() {
     if (!id || !user) { setMine(null); return; }
     let alive = true;
     eventsApi.getMyParticipations()
-      .then(list => { if (alive) setMine(list.find(p => p.eventId === id && p.status !== 'Withdrawn') ?? null); })
-      .catch(() => { /* without it the block simply offers "Подать заявку" */ });
+      .then(list => { if (alive) { setMine(list.find(p => p.eventId === id && p.status !== 'Withdrawn') ?? null); setMineFailed(false); } })
+      .catch(() => { if (alive) setMineFailed(true); });
     return () => { alive = false; };
-  }, [id, user]);
+  }, [id, user, mineAttempt]);
+  const mineUnknown = !!user && mineFailed;
+  const retryMine = () => { setMineFailed(false); setMineAttempt(a => a + 1); };
 
   const cancelApproved = async (reason: string) => {
     if (!mine) return;
@@ -144,17 +164,29 @@ export function EventDetailPage() {
 
   useEffect(() => {
     if (!id) return;
+    let alive = true;
     setLoading(true);
+    setLoadFailed(false);
     publicEventsApi.getById(id)
-        .then(setEvent)
-        .catch(() => setEvent(null))
-        .finally(() => setLoading(false));
-  }, [id]);
+        .then(ev => { if (alive) setEvent(ev); })
+        .catch(e => { if (alive) { setEvent(null); setLoadFailed(!isNotFoundError(e)); } })
+        .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [id, attempt]);
 
   if (loading) {
     return (
         <div className="flex items-center justify-center min-h-[60vh]">
           <Spinner />
+        </div>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+        <div className="wrap min-h-[60vh] py-12 text-center">
+          <PublicError message="Не удалось загрузить мероприятие. Проверьте подключение и попробуйте ещё раз." onRetry={() => setAttempt(a => a + 1)} />
+          <Link to="/events" className="text-primary hover:underline inline-block">← Все мероприятия</Link>
         </div>
     );
   }
@@ -240,6 +272,7 @@ export function EventDetailPage() {
                       <p key={i}>{line}</p>
                   ))}
                 </div>
+                <div className="mt-8"><EventTasksSection eventId={event.id} /></div>
               </section>
 
               {/* Facts + action: compact, sticky only when there is room */}
@@ -257,6 +290,13 @@ export function EventDetailPage() {
                       <dt className="w-4 text-center text-primary pt-0.5"><i className="fas fa-map-marker-alt" aria-hidden /><span className="sr-only">Место</span></dt>
                       <dd className="min-w-0 font-semibold text-vol-fg break-words">{event.location}</dd>
                     </div>
+                    {/* A finished event without a seat limit still shows how many people took part. */}
+                    {event.maxParticipants == null && event.status === 'Completed' && event.approvedCount > 0 && (
+                      <div className="flex gap-3">
+                        <dt className="w-4 text-center text-primary pt-0.5"><i className="fas fa-users" aria-hidden /><span className="sr-only">Участники</span></dt>
+                        <dd className="min-w-0 font-semibold text-vol-fg">Участников: {event.approvedCount}</dd>
+                      </div>
+                    )}
                     {event.maxParticipants != null && (
                       <div className="flex gap-3">
                         <dt className="w-4 text-center text-primary pt-0.5"><i className="fas fa-users" aria-hidden /><span className="sr-only">Места</span></dt>
@@ -302,6 +342,13 @@ export function EventDetailPage() {
                           Отказаться от участия
                         </Button>
                       )}
+                    </div>
+                  ) : mineUnknown && canApply && !isFull ? (
+                    <div className="space-y-2" role="status">
+                      <p className="flex min-h-11 w-full items-center justify-center rounded-control bg-vol-bg px-3 text-center text-ctrl font-medium text-vol-muted">
+                        Не удалось проверить вашу заявку
+                      </p>
+                      <Button variant="outline" size="lg" full onClick={retryMine}>Повторить</Button>
                     </div>
                   ) : canApply && !isFull ? (
                     <Button size="lg" full onClick={() => setApplyOpen(true)} aria-haspopup="dialog">Подать заявку</Button>

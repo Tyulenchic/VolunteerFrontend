@@ -12,6 +12,7 @@ export interface CoverUploadResult {
   coverThumbnailUrl: string | null;
   coverPreviewUrl: string;
   coverStatus: 'Pending' | 'Approved';
+  coverCrop: ImageCropDto | null;
 }
 
 export const usersApi = {
@@ -49,11 +50,23 @@ export const usersApi = {
   /**
    * Обложка (шапка) профиля. Проверяется модератором, как аватар: пока статус Pending, coverUrl пустой, а своя
    * обложка доступна по coverPreviewUrl с токеном. DELETE убирает обложку (204).
+   * Кадр (доли 0…1) выбирается в редакторе фото; оригинал не режется, область показа хранится рядом с файлом.
    */
-  uploadCover: async (file: File): Promise<CoverUploadResult> => {
+  uploadCover: async (file: File, crop?: ImageCropDto | null): Promise<CoverUploadResult> => {
     const form = new FormData();
     form.append('file', file);
+    appendCrop(form, crop);
     const { data } = await apiClient.post<CoverUploadResult>('/api/users/me/cover', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+    return data;
+  },
+  // Только область показа — без повторной загрузки файла и без повторной проверки модератором.
+  setCoverCrop: async (crop: ImageCropDto): Promise<CoverUploadResult> => {
+    const { data } = await apiClient.put<CoverUploadResult>('/api/users/me/cover/crop', crop);
+    return data;
+  },
+  // Сбросить область: обложка показывается по центру.
+  resetCoverCrop: async (): Promise<CoverUploadResult> => {
+    const { data } = await apiClient.delete<CoverUploadResult>('/api/users/me/cover/crop');
     return data;
   },
   deleteCover: async (): Promise<void> => {

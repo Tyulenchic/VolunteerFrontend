@@ -1,10 +1,12 @@
 import { PAGE_TEXT_DEFAULT as PG } from '../../content/defaults';
 import { useSiteText } from '../../context/SiteContentContext';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { fromList } from '../../utils/listReturn';
 import { newsApi, type NewsResponseDto } from '../../api/news';
 import { fetchAllPages } from '../../api/paging';
 import { Spinner } from '../../components/Spinner';
+import { PublicError } from '../../components/PublicStates';
 import PhoneNewsImage from '../../assets/PhoneNews.webp';
 import { IMAGE_POSITIONS } from '../../constants/imagePositions';
 import { CroppedImage } from '../../components/ImageCropper';
@@ -35,12 +37,36 @@ export function NewsPage() {
   const heroLead = useSiteText('pages.news.lead', PG.newsLead);
   const [items, setItems] = useState<NewsResponseDto[]>([]);
   const [loading, setLoading] = useState(true);
-  const [cat, setCat] = useState('all');
-  const [search, setSearch] = useState('');
-  const [searchRaw, setSearchRaw] = useState('');
-  const [page, setPage] = useState(1);
-  const [view, setViewRaw] = useViewMode<NewsView>('news', ['cards', 'portrait'], 'cards');
-  const setView = (v: NewsView) => { setViewRaw(v); setPage(1); };
+  // Отдельно от «ничего не найдено»: при ошибке сервера показываем «Повторить», а не пустой список.
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  // Страница, поиск, категория и вид — в адресе (?page=2&q=…&cat=…&view=…): при возврате из новости кнопкой «Назад»
+  // список открывается тем же, что был. Меняются они с replace — без лишних записей в истории браузера.
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
+  const cat = params.get('cat') || 'all';
+  const search = (params.get('q') ?? '').trim();
+  const page = Math.max(1, Math.floor(Number(params.get('page'))) || 1);
+  const [searchRaw, setSearchRaw] = useState(params.get('q') ?? '');
+  // Адрес сменился снаружи (ссылка «Новости» в меню, «Вперёд») — поле поиска показывает то, что в адресе.
+  const urlQ = params.get('q') ?? '';
+  const [seenQ, setSeenQ] = useState(urlQ);
+  if (seenQ !== urlQ) {
+    setSeenQ(urlQ);
+    if (urlQ.trim() !== searchRaw.trim()) setSearchRaw(urlQ);
+  }
+  const [savedView, setViewRaw] = useViewMode<NewsView>('news', ['cards', 'portrait'], 'cards');
+  const urlView = params.get('view');
+  const view: NewsView = urlView === 'cards' || urlView === 'portrait' ? urlView : savedView;
+  const patch = (next: Record<string, string | null>) => setParams(prev => {
+    const p = new URLSearchParams(prev);
+    for (const [k, v] of Object.entries(next)) { if (v === null || v === '') p.delete(k); else p.set(k, v); }
+    return p;
+  }, { replace: true });
+  const setPage = (p: number) => patch({ page: p > 1 ? String(p) : null });
+  const setCat = (c: string) => patch({ cat: c === 'all' ? null : c, page: null });
+  const setSearch = (q: string) => patch({ q: q || null, page: null });
+  const setView = (v: NewsView) => { setViewRaw(v); patch({ view: v, page: null }); };
   const perPage = view === 'portrait' ? PER_PAGE_PORTRAIT : PER_PAGE;
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -49,19 +75,20 @@ export function NewsPage() {
   useEffect(() => {
     let alive = true;
     setLoading(true);
+    setFailed(false);
     fetchAllPages((skip, take) => newsApi.getActual(skip, take))
       .then(res => { if (!alive) return; setItems(res.items); setTotalCount(res.truncated ? res.totalCount : null); })
-      .catch(() => { if (alive) setItems([]); })
+      .catch(() => { if (alive) { setItems([]); setFailed(true); } })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, []);
+  }, [attempt]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const onSearch = (v: string) => {
     setSearchRaw(v);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => { setSearch(v.trim()); setPage(1); }, 300);
+    timer.current = setTimeout(() => setSearch(v.trim()), 300);
   };
 
   const categories = useMemo(() => {
@@ -79,7 +106,10 @@ export function NewsPage() {
     });
 
   const totalPages = Math.ceil(filtered.length / perPage);
-  const paged = filtered.slice((page - 1) * perPage, page * perPage);
+  // Номер из адреса больше, чем страниц (новостей стало меньше), — показываем последнюю.
+  const current = loading ? page : Math.min(page, Math.max(1, totalPages));
+  const paged = filtered.slice((current - 1) * perPage, current * perPage);
+  const linkState = fromList(location);
 
   const goPage = (p: number) => { setPage(p); window.scrollTo({ top: 300, behavior: 'smooth' }); };
 
@@ -133,7 +163,7 @@ export function NewsPage() {
             {categories.length > 0 && (
               <div className="flex gap-2 overflow-x-auto md:flex-wrap md:justify-center w-full md:w-auto pb-1 no-scrollbar">
                 {[['all', 'Все', items.length] as const, ...categories.map(([c, n]) => [c, c, n] as const)].map(([key, label, count]) => (
-                  <button key={key} onClick={() => { setCat(key); setPage(1); }} aria-pressed={cat === key}
+                  <button key={key} onClick={() => setCat(key)} aria-pressed={cat === key}
                     className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition ${cat === key ? 'bg-primary text-white shadow-sm' : 'bg-white text-gray-600 hover:bg-gray-50 border border-gray-200'}`}>
                     {label} <span className="opacity-70">{count}</span>
                   </button>
@@ -148,7 +178,7 @@ export function NewsPage() {
       <section className="py-16 sm:py-20">
         <div className="wrap">
           <div className="mb-6 flex items-center justify-between gap-3">
-            <p className="text-sm font-medium text-gray-600" aria-live="polite">{loading ? '' : `Найдено: ${filtered.length}`}</p>
+            <p className="text-sm font-medium text-gray-600" aria-live="polite">{loading || failed ? '' : `Найдено: ${filtered.length}`}</p>
             <ViewSwitcher value={view} options={VIEWS} onChange={setView} />
           </div>
           {!loading && totalCount !== null && (
@@ -156,6 +186,8 @@ export function NewsPage() {
           )}
           {loading ? (
             <div className="flex justify-center py-20"><Spinner /></div>
+          ) : failed ? (
+            <PublicError message="Не удалось загрузить новости. Проверьте подключение и попробуйте ещё раз." onRetry={() => setAttempt(a => a + 1)} />
           ) : paged.length === 0 ? (
             <div className="text-center py-20">
               <div className="inline-flex items-center justify-center w-20 h-20 bg-gray-200 rounded-full mb-4">
@@ -168,7 +200,7 @@ export function NewsPage() {
             <div className="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
               {paged.map(n => (
                 <article key={n.id} className="group relative overflow-hidden rounded-2xl border border-gray-200 bg-white transition hover:-translate-y-0.5 hover:shadow-xl">
-                  <Link to={`/news/${n.id}`} className="block no-underline">
+                  <Link to={`/news/${n.id}`} state={linkState} className="block no-underline">
                     <div className="relative aspect-[4/5] overflow-hidden">
                       {/* полное фото (плитка крупнее миниатюры) и свой кадр 4:5; без него — заполнение вокруг центра основного кадра */}
                       <CroppedImage src={n.imageUrl ?? n.imageThumbnailUrl} crop={n.imageTileCrop} focus={n.imageCrop} fill alt={n.title}
@@ -193,7 +225,7 @@ export function NewsPage() {
                 // Карточки одной высоты в ряду (grid stretch + flex-колонка): «Читать далее» всегда внизу,
                 // независимо от длины заголовка/текста и наличия фото.
                 <article key={n.id} className="flex h-full flex-col bg-white rounded-2xl overflow-hidden border border-gray-200 hover:shadow-xl transition-all duration-300 group">
-                  <Link to={`/news/${n.id}`} className="flex flex-1 flex-col no-underline">
+                  <Link to={`/news/${n.id}`} state={linkState} className="flex flex-1 flex-col no-underline">
                     <div className="relative aspect-[16/10] overflow-hidden">
                       <CroppedImage src={n.imageThumbnailUrl ?? n.imageUrl} crop={n.imageCrop} fill alt={n.title}
                         className="!rounded-none transition duration-500 group-hover:scale-105"
@@ -237,24 +269,24 @@ export function NewsPage() {
         <section className="py-8">
           <div className="wrap max-w-7xl">
             <div className="flex justify-center items-center gap-2">
-              {page > 1 && (
-                <button onClick={() => goPage(page - 1)} className="px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition">
+              {current > 1 && (
+                <button onClick={() => goPage(current - 1)} aria-label="Предыдущая страница" className="px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition">
                   <i className="fas fa-chevron-left" />
                 </button>
               )}
               {Array.from({ length: totalPages }, (_, i) => i + 1).map(p => {
-                const show = p === 1 || p === totalPages || (p >= page - 1 && p <= page + 1);
-                if (!show && p !== page - 2 && p !== page + 2) return null;
-                if (p === page - 2 || p === page + 2) return <span key={p} className="px-2 text-gray-400">…</span>;
+                const show = p === 1 || p === totalPages || (p >= current - 1 && p <= current + 1);
+                if (!show && p !== current - 2 && p !== current + 2) return null;
+                if (p === current - 2 || p === current + 2) return <span key={p} className="px-2 text-gray-400">…</span>;
                 return (
-                  <button key={p} onClick={() => goPage(p)}
-                    className={`px-4 py-2 rounded-lg transition ${p === page ? 'bg-primary text-white' : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'}`}>
+                  <button key={p} onClick={() => goPage(p)} aria-current={p === current ? 'page' : undefined} aria-label={`Страница ${p}`}
+                    className={`px-4 py-2 rounded-lg transition ${p === current ? 'bg-primary text-white' : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'}`}>
                     {p}
                   </button>
                 );
               })}
-              {page < totalPages && (
-                <button onClick={() => goPage(page + 1)} className="px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition">
+              {current < totalPages && (
+                <button onClick={() => goPage(current + 1)} aria-label="Следующая страница" className="px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition">
                   <i className="fas fa-chevron-right" />
                 </button>
               )}

@@ -3,6 +3,7 @@ import { bookletAdminApi } from '../../../api/booklet';
 import type { BookletAccount } from '../../../types/booklet';
 import { copyText } from '../../profile/ShareProfileButton';
 import { useNotification } from '../../../context/NotificationContext';
+import { BookletScanGallery } from '../../profile/BookletScans';
 
 const ROLE: Record<string, string> = { Volunteer: 'волонтёр', Organizer: 'организатор', Admin: 'администратор' };
 
@@ -13,16 +14,21 @@ const ROLE: Record<string, string> = { Volunteer: 'волонтёр', Organizer:
  */
 export function BookletAccountCard({ account, title = 'Аккаунт, которому присваивается номер' }: { account: BookletAccount; title?: string }) {
   const { notify } = useNotification();
-  const copyId = async () => notify(await copyText(account.id) ? 'Идентификатор скопирован' : 'Не получилось скопировать', 'info');
+  const copy = async (text: string, what: string) => notify(await copyText(text) ? `${what} скопирован` : 'Не получилось скопировать', 'info');
+  const copyButton = (text: string, what: string) => (
+    <button type="button" onClick={() => void copy(text, what)} className="shrink-0 text-brand-600 hover:text-brand-700" aria-label={`Скопировать: ${what}`} title="Скопировать">
+      <i className="far fa-copy" aria-hidden />
+    </button>
+  );
   const rows: Array<[string, React.ReactNode]> = [
-    ['ID пользователя', (
-      <span className="inline-flex max-w-full items-center gap-2">
-        <code className="truncate rounded bg-surface-3 px-1.5 py-0.5 text-[12.5px] text-ink-900">{account.id}</code>
-        <button type="button" onClick={copyId} className="shrink-0 text-brand-600 hover:text-brand-700" aria-label="Скопировать идентификатор" title="Скопировать">
-          <i className="far fa-copy" aria-hidden />
-        </button>
+    // Первым — числовой ID: из него складывается номер книжки (V- и пять цифр). Длинный технический ID — в конце.
+    ['ID пользователя', account.userNumber != null ? (
+      <span className="inline-flex flex-wrap items-center gap-2">
+        <strong className="text-base tabular-nums">{account.userNumber}</strong>
+        {account.suggestedLabel && <span className="text-ink-400">→ номер книжки {account.suggestedLabel}</span>}
+        {copyButton(String(account.userNumber), 'ID')}
       </span>
-    )],
+    ) : <span className="text-ink-400">ещё не выдан (выдастся вместе с книжкой)</span>],
     ['ФИО в профиле', account.name || <span className="text-ink-400">не заполнено</span>],
     ['Год рождения', account.birthYear ?? <span className="text-ink-400">не указан</span>],
     ['Телефон', account.phone ? <a href={`tel:${account.phone}`} className="text-brand-600 hover:underline">{account.phone}</a> : <span className="text-ink-400">не указан</span>],
@@ -33,6 +39,12 @@ export function BookletAccountCard({ account, title = 'Аккаунт, кото�
       : <span className="text-ink-400">нет (аккаунт создан на новом сайте)</span>],
     ['Номер в профиле', account.profileBookNumber ?? <span className="text-ink-400">не вписан</span>],
     ['Выданная книжка', account.bookletLabel ? <span className="font-semibold text-warning-700">{account.bookletLabel}</span> : <span className="text-ink-400">нет</span>],
+    ['Технический ID', (
+      <span className="inline-flex max-w-full items-center gap-2">
+        <code className="truncate rounded bg-surface-3 px-1.5 py-0.5 text-[12px] text-ink-500">{account.id}</code>
+        {copyButton(account.id, 'Технический ID')}
+      </span>
+    )],
   ];
   return (
     <section aria-label={title} className="rounded-lg border border-line bg-surface-2 p-3">
@@ -47,6 +59,12 @@ export function BookletAccountCard({ account, title = 'Аккаунт, кото�
       </dl>
       {account.bookletLabel && (
         <p role="alert" className="mt-2 text-xs text-warning-700">У аккаунта уже есть книжка {account.bookletLabel}: на человека приходится одна.</p>
+      )}
+      {!!account.scans?.length && (
+        <div className="mt-3 space-y-2">
+          <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-400">Скан бумажной книжки ({account.scans.length} стр.)</h4>
+          <BookletScanGallery scans={account.scans} admin />
+        </div>
       )}
     </section>
   );

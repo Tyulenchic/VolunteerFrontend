@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { imagesApi } from '../../api/images';
 import { organizationsApi } from '../../api/organizations';
 import { organizerApi } from '../../api/organizer';
@@ -34,6 +34,9 @@ export function OrganizerPostsPage() {
   const confirm = useConfirm();
 
   const [orgs, setOrgs] = useState<OrganizationSummary[] | null>(null);
+  // Сбой загрузки организаций — не «у вас нет организации»: показываем ошибку с «Повторить».
+  const [orgsError, setOrgsError] = useState<string | null>(null);
+  const [orgsAttempt, setOrgsAttempt] = useState(0);
   const [orgId, setOrgId] = useState('');
   const [events, setEvents] = useState<EventResponseDto[]>([]);
 
@@ -51,28 +54,40 @@ export function OrganizerPostsPage() {
   const [postBusy, setPostBusy] = useState<string | null>(null);
 
   useEffect(() => {
+    let alive = true;
     organizerApi.summary().then(s => {
+      if (!alive) return;
       setOrgs(s.organizations);
       setOrgId(prev => prev || s.organizations[0]?.id || '');
-    }).catch(() => setOrgs([]));
-  }, []);
+    }).catch(err => { if (alive) setOrgsError(adminErrorMessage(err, 'Не удалось загрузить ваши организации.')); });
+    return () => { alive = false; };
+  }, [orgsAttempt]);
+  const retryOrgs = () => { setOrgsError(null); setOrgs(null); setOrgsAttempt(a => a + 1); };
 
+  // Номер последнего запроса публикаций: после смены организации ответ по прошлой не ложится поверх новой.
+  const postsRequest = useRef(0);
   const loadPosts = useCallback(async (skip: number) => {
     if (!orgId) return;
+    const id = ++postsRequest.current;
     setLoading(true); setError(null);
     try {
       const page = await organizationsApi.posts(orgId, skip, TAKE);
+      if (id !== postsRequest.current) return;
       setPosts(prev => (skip === 0 ? page.items : [...prev, ...page.items]));
       setTotal(page.totalCount);
-    } catch (err) { setError(adminErrorMessage(err, 'Не удалось загрузить публикации.')); }
-    finally { setLoading(false); }
+    } catch (err) { if (id === postsRequest.current) setError(adminErrorMessage(err, 'Не удалось загрузить публикации.')); }
+    finally { if (id === postsRequest.current) setLoading(false); }
   }, [orgId]);
 
   useEffect(() => {
     setPosts([]); setTotal(0); setEventId('');
     if (!orgId) return;
     void loadPosts(0);
-    organizationsApi.events(orgId, 0, 100).then(p => setEvents(p.items)).catch(() => setEvents([]));
+    let alive = true;
+    organizationsApi.events(orgId, 0, 100)
+      .then(p => { if (alive) setEvents(p.items); })
+      .catch(() => { if (alive) setEvents([]); });
+    return () => { alive = false; };
   }, [orgId, loadPosts]);
 
   const publish = async () => {
@@ -122,6 +137,7 @@ export function OrganizerPostsPage() {
     finally { setPostBusy(null); }
   };
 
+  if (orgsError) return <ErrorState message={orgsError} onRetry={retryOrgs} />;
   if (orgs === null) return <ListSkeleton />;
   if (orgs.length === 0) {
     return <EmptyState icon="fa-images" title="Нет организации для публикаций" hint="Публикации ведут организаторы организаций. Попросите администратора назначить вас организатором." />;

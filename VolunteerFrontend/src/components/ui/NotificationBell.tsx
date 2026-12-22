@@ -10,15 +10,23 @@ const fmt = (iso: string) => new Date(iso).toLocaleString('ru-RU', { day: 'numer
 const ORGANIZER_LINKS: Record<string, string> = {
   NewOrganizationApplication: '/organizer/applications',
   NewParticipationApplication: '/organizer/participations',
+  TaskSubmitted: '/organizer/coordination',
+  TaskOverdue: '/organizer/coordination',
+  ResponsibleAssigned: '/organizer/coordination',
+  HelpRequestUpdated: '/organizer/help-requests',
 };
 
 /** Куда вести по нажатию на уведомление администратора. */
 const ADMIN_LINKS: Record<string, string> = {
   AvatarPendingModeration: '/admin/moderation',
   CoverPendingModeration: '/admin/moderation?tab=covers',
+  BookletScanUploaded: '/admin/booklets?tab=scans',
   UserComplaintReceived: '/admin/moderation?tab=reports',
   FeedbackReceived: '/admin/feedback',
   BookletRequested: '/admin/booklets',
+  HelpRequestCreated: '/admin/help-requests',
+  TaskSubmitted: '/admin/coordination',
+  TaskOverdue: '/admin/coordination',
 };
 
 /**

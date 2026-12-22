@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { useCallback, useEffect, useState, type ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { adminApi } from '../../api/admin';
 import { useNotification } from '../../context/NotificationContext';
@@ -8,18 +8,22 @@ import { Modal } from '../../components/Modal';
 import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
+import { ColumnsToggle } from '../../components/ui/ColumnsToggle';
+import { useHiddenColumns, type ColumnDef } from '../../hooks/useHiddenColumns';
 import { EmptyState, ErrorState } from '../../components/ui/PageStates';
-import { useDebounced, useLatestRequest, usePaging } from '../../hooks/useListHelpers';
-import { Pagination } from '../../components/ui/Pagination';
+import { useDebounced } from '../../hooks/useListHelpers';
+import { useAdminList } from '../../hooks/useAdminList';
+import { useSelection } from '../../hooks/useSelection';
+import { useBulkAction } from '../../hooks/useBulkAction';
+import { useWindowedRows } from '../../hooks/useWindowedRows';
+import { BulkBar, ListFooter, RowSelect, Spacer, allows, selectedOf, selectedRowCls, type BulkAction } from '../../components/ui/BulkSelect';
 import { Segmented } from '../../components/ui/Segmented';
 import { ListSkeleton } from '../../components/ui/Skeleton';
 import { STATUS_TONE, StatusBadge } from '../../components/ui/StatusBadge';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { SearchInput } from '../../components/ui/Input';
-import { useConfirm } from '../../components/ui/ConfirmDialog';
 import type { AdminParticipationDto } from '../../types/admin';
 
-const TAKE = 20;
 
 const STATUS_LABEL: Record<string, string> = {
   Pending: 'Ожидает',
@@ -29,6 +33,13 @@ const STATUS_LABEL: Record<string, string> = {
   Withdrawn: 'Отозвана',
 };
 
+
+const PARTICIPATION_COLUMNS: ColumnDef[] = [
+  { key: 'volunteer', label: 'Волонтёр' },
+  { key: 'event', label: 'Мероприятие' },
+  { key: 'createdAt', label: 'Подана' },
+  { key: 'status', label: 'Статус' },
+];
 
 type ParticipationAction =
     | 'approve'
@@ -178,6 +189,9 @@ function ActionModal({ participation, action, onClose, onSuccess }: ActionModalP
   const [comment, setComment] = useState('');
   const [loading, setLoading] = useState(false);
   const config = ACTION_CONFIG[action];
+  // Одобренный участник мог быть в командах и задачах: после отклонения или возврата он из них выходит.
+  const leavesTeams = (action === 'reject' || action === 'reject-approved' || action === 'return-to-pending')
+    && (participation.status === 'Approved' || participation.status === 'AttendanceConfirmed');
 
   const handleAction = async () => {
     setLoading(true);
@@ -211,6 +225,13 @@ function ActionModal({ participation, action, onClose, onSuccess }: ActionModalP
           <p className="text-ink-500 text-sm mb-2">Мероприятие</p>
           <p className="text-ink-900 font-medium">{participation.eventTitle}</p>
         </div>
+
+        {leavesTeams && (
+          <p role="alert" className="rounded-control border border-warning-200 bg-warning-50 px-3 py-2 text-sm text-warning-700">
+            <i className="fas fa-triangle-exclamation mr-1.5" aria-hidden />
+            Точно {action === 'return-to-pending' ? 'вернуть заявку на рассмотрение' : 'отклонить заявку'}? {participation.userName} автоматически выйдет из команд и групп задач этого мероприятия.
+          </p>
+        )}
 
         <div>
           <label className="block text-[13px] font-medium text-ink-700 mb-1.5">Комментарий (опционально)</label>
@@ -330,142 +351,40 @@ function CommentModal({ participation, onClose, onSuccess }: CommentModalProps) 
 }
 
 export function AdminParticipationsPage() {
-  const [participations, setParticipations] = useState<AdminParticipationDto[]>([]);
-  const [total, setTotal] = useState(0);
   const [searchInput, setSearchInput] = useState('');
   const search = useDebounced(searchInput);
   const [params, setParams] = useSearchParams();
   // Same default as before (all statuses); the dashboard links here with ?status=Pending.
   const status = params.get('status') ?? '';
   const setStatus = (v: string) => setParams({ status: v }, { replace: true });
-  const [skip, setSkip] = usePaging(`${search}|${status}`);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const beginRequest = useLatestRequest();
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [bulkBusy, setBulkBusy] = useState<'approve' | 'reject' | null>(null);
-  const confirm = useConfirm();
+  const filterKey = `${search}|${status}`;
+  const list = useAdminList<AdminParticipationDto>({
+    listKey: 'participations', filterKey, getId: p => p.id,
+    fetchPage: (skip, take) => adminApi.getParticipations(skip, take, search || undefined, status || undefined).then(r => ({ items: r.Items || [], total: r.Total || 0 })),
+  });
+  const { items: participations, loading, failed, reload: load } = list;
+  const selection = useSelection(filterKey, list.total);
+  const bulk = useBulkAction('participations', selection, list);
+  const [windowRef, windowed] = useWindowedRows<HTMLTableSectionElement>(participations.length, { enabled: list.all, estimate: 65 });
   const [actionModal, setActionModal] = useState<{ participation: AdminParticipationDto; action: ParticipationAction } | null>(null);
   const [commentModal, setCommentModal] = useState<AdminParticipationDto | null>(null);
-  const { notify } = useNotification();
 
-  const load = useCallback(async () => {
-    const isCurrent = beginRequest();
-    setLoading(true);
-    setFailed(false);
-    try {
-      const res = await adminApi.getParticipations(skip, TAKE, search || undefined, status || undefined);
-      if (!isCurrent()) return;
-      setParticipations(res.Items || []);
-      setTotal(res.Total || 0);
-    } catch (e) {
-      if (!isCurrent()) return;
-      console.error('Error loading participations:', e);
-      setParticipations([]);
-      setTotal(0);
-      setFailed(true);
-    } finally {
-      if (isCurrent()) setLoading(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [skip, search, status]);
+  const cols = useHiddenColumns('adminParticipations', PARTICIPATION_COLUMNS);
+  const { shown } = cols;
+  const colSpan = cols.shownCount + 1 + (selection.isSelectionMode ? 1 : 0);
 
-  useEffect(() => {
-    setSelectedIds(new Set());
-  }, [search, status]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  // Выбор (чекбоксы + "выбрать все") доступен только для заявок в статусе Pending.
-  const pendingParticipations = participations.filter((p) => p.status === 'Pending');
-  const allPendingSelected =
-      pendingParticipations.length > 0 && pendingParticipations.every((p) => selectedIds.has(p.id));
-
-  // Если после обновления списка часть выбранных заявок перестала быть Pending
-  // (например, по ней выполнили индивидуальное действие) — убираем их из выбора.
-  useEffect(() => {
-    setSelectedIds((prev) => {
-      if (prev.size === 0) return prev;
-      const pendingIds = new Set(participations.filter((p) => p.status === 'Pending').map((p) => p.id));
-      let changed = false;
-      const next = new Set<string>();
-      prev.forEach((id) => {
-        if (pendingIds.has(id)) {
-          next.add(id);
-        } else {
-          changed = true;
-        }
-      });
-      return changed ? next : prev;
-    });
-  }, [participations]);
-
-  const handleBulkApprove = async () => {
-    if (bulkBusy) return;
-    if (selectedIds.size === 0) {
-      notify('Выберите заявки', 'error');
-      return;
-    }
-    if (!(await confirm({ title: 'Одобрить заявки?', message: `Будет одобрено заявок: ${selectedIds.size}. Волонтёры получат уведомления.`, confirmLabel: 'Одобрить', danger: false }))) return;
-
-    setBulkBusy('approve');
-    try {
-      const res = await adminApi.bulkApproveParticipations(Array.from(selectedIds));
-      notify(`${res.ApprovedCount} заявок одобрено`);
-      setSelectedIds(new Set());
-      load();
-    } catch (e) {
-      console.error('Error bulk approving:', e);
-      notify(adminErrorMessage(e, 'Не удалось одобрить заявки'), 'error');
-    } finally {
-      setBulkBusy(null);
-    }
-  };
-
-  const handleBulkReject = async () => {
-    if (bulkBusy) return;
-    if (selectedIds.size === 0) {
-      notify('Выберите заявки', 'error');
-      return;
-    }
-    if (!(await confirm({ title: 'Отклонить заявки?', message: `Будет отклонено заявок: ${selectedIds.size}. Волонтёры получат уведомления.`, confirmLabel: 'Отклонить', danger: true }))) return;
-
-    setBulkBusy('reject');
-    try {
-      const res = await adminApi.bulkRejectParticipations(Array.from(selectedIds));
-      notify(`${res.RejectedCount} заявок отклонено`);
-      setSelectedIds(new Set());
-      load();
-    } catch (e) {
-      console.error('Error bulk rejecting:', e);
-      notify(adminErrorMessage(e, 'Не удалось отклонить заявки'), 'error');
-    } finally {
-      setBulkBusy(null);
-    }
-  };
-
-  const toggleSelectAll = () => {
-    const newIds = new Set(selectedIds);
-    if (allPendingSelected) {
-      pendingParticipations.forEach((p) => newIds.delete(p.id));
-    } else {
-      pendingParticipations.forEach((p) => newIds.add(p.id));
-    }
-    setSelectedIds(newIds);
-  };
-
-  const toggleSelect = (id: string) => {
-    const newIds = new Set(selectedIds);
-    if (newIds.has(id)) {
-      newIds.delete(id);
-    } else {
-      newIds.add(id);
-    }
-    setSelectedIds(newIds);
-  };
-
+  // Отозванную заявку выбрать нельзя: с ней ничего сделать нельзя. Остальные — видны только переходы, подходящие
+  // выбранным; сервер всё равно применит переход только к тем заявкам, для которых он допустим.
+  const canSelect = (p: AdminParticipationDto) => p.status !== 'Withdrawn';
+  const sel = selectedOf(selection, list, p => p.id);
+  const has = (...st: string[]) => !allows(sel, p => st.includes(p.status));
+  const bulkActions: BulkAction[] = [
+    { key: 'approve', group: 'status', label: 'Одобрить', icon: 'fa-check', hidden: has('Pending'), onRun: () => bulk.run({ action: 'approve', title: 'Одобрить заявки?', message: 'Ожидающие заявки будут одобрены, волонтёры получат уведомления. Если мест не хватит, лишние будут пропущены.', confirmLabel: 'Одобрить', doneLabel: 'Одобрено' }) },
+    { key: 'reject', group: 'status', label: 'Отклонить', icon: 'fa-xmark', danger: true, hidden: has('Pending', 'Approved'), onRun: () => bulk.run({ action: 'reject', title: 'Отклонить заявки?', message: 'Ожидающие и одобренные заявки будут отклонены, волонтёры получат уведомления. Одобренные участники автоматически выйдут из команд и групп задач мероприятия.', confirmLabel: 'Отклонить', danger: true, doneLabel: 'Отклонено' }) },
+    { key: 'confirm-attendance', group: 'status', label: 'Подтвердить присутствие', icon: 'fa-user-check', hidden: has('Approved'), onRun: () => bulk.run({ action: 'confirm-attendance', title: 'Подтвердить присутствие?', message: 'Одобренные участники будут отмечены как присутствовавшие.', confirmLabel: 'Подтвердить', doneLabel: 'Присутствие подтверждено' }) },
+    { key: 'return-to-pending', group: 'status', label: 'Вернуть на рассмотрение', icon: 'fa-rotate-left', hidden: has('Approved', 'Rejected'), onRun: () => bulk.run({ action: 'return-to-pending', title: 'Вернуть на рассмотрение?', message: 'Одобренные и отклонённые заявки снова будут ждать решения. Одобренные участники автоматически выйдут из команд и групп задач мероприятия.', confirmLabel: 'Вернуть', doneLabel: 'Возвращено' }) },
+    { key: 'revoke-attendance', group: 'status', label: 'Отменить подтверждение присутствия', icon: 'fa-user-xmark', hidden: has('AttendanceConfirmed'), onRun: () => bulk.run({ action: 'revoke-attendance', title: 'Отменить подтверждение присутствия?', message: 'Отметка «присутствовал» будет снята.', confirmLabel: 'Отменить подтверждение', doneLabel: 'Отменено' }) },
+  ];
 
   return (
       <div className="space-y-6">
@@ -482,19 +401,11 @@ export function AdminParticipationsPage() {
               { value: 'Withdrawn', label: 'Отозваны' },
             ]} />
           <SearchInput label="Поиск по заявкам" placeholder="Волонтёр или мероприятие…" value={searchInput} onChange={setSearchInput} />
+          <div className="ml-auto"><ColumnsToggle state={cols} /></div>
         </div>
 
-        <Card className="overflow-hidden">
-          {selectedIds.size > 0 && (
-            <div className="glass sticky top-0 z-10 flex flex-wrap items-center gap-3 px-4 py-2.5 border-b border-line-strong">
-              <span className="text-[13px] text-ink-900 font-medium">Выбрано: {selectedIds.size}</span>
-              <div className="flex gap-2 ml-auto">
-                <Button size="sm" variant="success" loading={bulkBusy === 'approve'} disabled={bulkBusy !== null} onClick={handleBulkApprove}><i className="fas fa-check" />Одобрить</Button>
-                <Button size="sm" variant="secondary" loading={bulkBusy === 'reject'} disabled={bulkBusy !== null} onClick={handleBulkReject}>Отклонить</Button>
-                <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>Снять выбор</Button>
-              </div>
-            </div>
-          )}
+        <Card className="overflow-clip">
+          {!failed && (participations.length > 0 || selection.isSelectionMode) && <BulkBar selection={selection} pageIds={participations.filter(canSelect).map(p => p.id)} list={list} actions={bulkActions} busy={bulk.busy} />}
           {loading && participations.length === 0 ? (
             <ListSkeleton rows={8} />
           ) : failed ? (
@@ -509,30 +420,28 @@ export function AdminParticipationsPage() {
               <table className="rtable w-full text-sm">
                 <thead>
                   <tr>
-                    <th className="pl-4 pr-1 w-10 text-left">
-                      {pendingParticipations.length > 0 && (
-                        <input type="checkbox" checked={allPendingSelected} onChange={toggleSelectAll} aria-label="Выбрать все ожидающие заявки" title="Выбрать все заявки в ожидании" className="w-4 h-4 rounded cursor-pointer" />
-                      )}
-                    </th>
-                    <th className="px-4 text-left">Волонтёр</th>
-                    <th className="px-4 text-left">Мероприятие</th>
-                    <th className="px-4 text-left hidden md:table-cell">Подана</th>
-                    <th className="px-4 text-left">Статус</th>
-                    <th className="px-4 text-right">Действия</th>
+                    {selection.isSelectionMode && <th className="pl-4 pr-1 w-10 text-left"><span className="sr-only">Выбор</span></th>}
+                    {shown('volunteer') && <th className="px-4 text-left">Волонтёр</th>}
+                    {shown('event') && <th className="px-4 text-left">Мероприятие</th>}
+                    {shown('createdAt') && <th className="px-4 text-left hidden md:table-cell">Подана</th>}
+                    {shown('status') && <th className="px-4 text-left">Статус</th>}
+                    <th className="px-4 text-right w-px whitespace-nowrap">Действия</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line">
-                  {participations.map((p) => {
+                <tbody ref={windowRef} className="divide-y divide-line">
+                  <Spacer as="tr" colSpan={colSpan} height={windowed.padTop} />
+                  {participations.slice(windowed.start, windowed.end).map((p) => {
                     const actions = STATUS_ACTIONS[p.status] || [];
                     const isPending = p.status === 'Pending';
+                    const selected = canSelect(p) && selection.isSelected(p.id);
                     return (
-                      <tr key={p.id} className={isPending ? 'bg-warning-50/40 shadow-[inset_3px_0_0_0_theme(colors.warning.600)]' : ''}>
-                        <td className="pl-4 pr-1 py-3">
-                          {isPending && (
-                            <input type="checkbox" checked={selectedIds.has(p.id)} onChange={() => toggleSelect(p.id)} aria-label={`Выбрать заявку: ${p.userName}`} className="w-4 h-4 rounded cursor-pointer" />
-                          )}
-                        </td>
-                        <td className="px-4 py-3 rt-grow">
+                      <tr key={p.id} className={selected ? selectedRowCls(true) : isPending ? 'bg-warning-50/40 shadow-[inset_3px_0_0_0_theme(colors.warning.600)]' : ''}>
+                        {selection.isSelectionMode && (
+                          <td className="pl-4 pr-1 py-3">
+                            <RowSelect selection={selection} id={p.id} label={`заявка ${p.userName}`} disabled={!canSelect(p)} />
+                          </td>
+                        )}
+                        {shown('volunteer') && <td className="px-4 py-3 rt-grow">
                           <div className="flex items-center gap-3 min-w-0">
                             <Avatar name={p.userName} thumb={p.userAvatarThumbnailUrl} />
                             <div className="min-w-0">
@@ -540,14 +449,14 @@ export function AdminParticipationsPage() {
                               <p className="meta truncate max-w-[14rem]">{p.userEmail}</p>
                             </div>
                           </div>
-                        </td>
-                        <td className="px-4 py-3 text-ink-700 rt-full">
+                        </td>}
+                        {shown('event') && <td className="px-4 py-3 text-ink-700 rt-full">
                           <p className="line-clamp-2 max-w-[20rem]">{p.eventTitle}</p>
                           {p.adminComment && <p className="meta mt-0.5 line-clamp-1 max-w-[20rem]"><i className="far fa-comment mr-1" />{p.adminComment}</p>}
                           {p.withdrawalReason && <p className="meta mt-0.5 line-clamp-2 max-w-[20rem]" title={p.withdrawalReason}><i className="far fa-comment-dots mr-1" />Волонтёр: {p.withdrawalReason}</p>}
-                        </td>
-                        <td className="px-4 py-3 hidden md:table-cell text-ink-500 whitespace-nowrap">{new Date(p.createdAt).toLocaleDateString('ru-RU')}</td>
-                        <td className="px-4 py-3"><StatusBadge tone={STATUS_TONE[p.status] ?? 'neutral'}>{STATUS_LABEL[p.status] ?? p.status}</StatusBadge></td>
+                        </td>}
+                        {shown('createdAt') && <td className="px-4 py-3 hidden md:table-cell text-ink-500 whitespace-nowrap">{new Date(p.createdAt).toLocaleDateString('ru-RU')}</td>}
+                        {shown('status') && <td className="px-4 py-3"><StatusBadge tone={STATUS_TONE[p.status] ?? 'neutral'}>{STATUS_LABEL[p.status] ?? p.status}</StatusBadge></td>}
                         <td className="px-4 py-3 rt-end">
                           <div className="flex items-center justify-end gap-1.5">
                             {isPending ? (
@@ -571,11 +480,12 @@ export function AdminParticipationsPage() {
                       </tr>
                     );
                   })}
+                  <Spacer as="tr" colSpan={colSpan} height={windowed.padBottom} />
                 </tbody>
               </table>
             </div>
           )}
-          <Pagination skip={skip} take={TAKE} total={total} onChange={setSkip} />
+          <ListFooter list={list} />
         </Card>
 
         {/* Action Modal */}

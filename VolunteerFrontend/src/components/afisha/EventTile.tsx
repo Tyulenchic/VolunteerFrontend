@@ -7,11 +7,14 @@ import { CroppedImage } from '../ImageCropper';
 import { MediaPlaceholder } from '../ui/MediaPlaceholder';
 import { useEventCategories } from '../../utils/eventCategories';
 import { applyButton } from './Ticket';
+import { siteParts } from '../../utils/siteTime';
 
 interface Props {
   e: EventResponseDto;
   mine?: ParticipationResponseDto;
   busy?: boolean;
+  /** Свои заявки не загрузились: неизвестно, подана ли заявка, поэтому «Подать заявку» не предлагаем. */
+  mineUnknown?: boolean;
   onToggle: (e: EventResponseDto) => void;
   /** id для перехода из календаря к дню (ставится на первую плитку дня). */
   anchorId?: string;
@@ -21,14 +24,14 @@ interface Props {
  * Мероприятие плиткой 4:5, как пост в Instagram: фото крупно (вертикальные снимки помещаются почти целиком), поверх —
  * дата, категория, название, время и место; под фото — кнопка заявки и места. Клик по плитке открывает мероприятие.
  */
-export function EventTile({ e, mine, busy = false, onToggle, anchorId }: Props) {
+export function EventTile({ e, mine, busy = false, mineUnknown = false, onToggle, anchorId }: Props) {
   const navigate = useNavigate();
   const categories = useEventCategories();
   const cat = e.category ? (CAT[e.category as keyof typeof CAT] ?? { label: categories.labelOf(e.category), icon: 'tag' as const }) : undefined;
   const left = seatsLeft(e);
   const closed = left === 0;
   const low = left != null && left > 0 && left <= 5;
-  const { btnClass, btnText, disabled, title, checked } = applyButton(mine, closed, busy);
+  const { btnClass, btnText, disabled, title, checked } = applyButton(mine, closed, busy, mineUnknown);
   const start = new Date(e.startsAt);
   const seats = e.maxParticipants == null ? 'Без лимита' : closed ? 'Мест нет' : `${left} ${plural(left ?? 0, ['место', 'места', 'мест'])}`;
 
@@ -49,8 +52,8 @@ export function EventTile({ e, mine, busy = false, onToggle, anchorId }: Props) 
           placeholder={<MediaPlaceholder kind="event" icon={cat?.icon} />} />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-black/80 via-black/40 to-transparent" aria-hidden />
         <p className="absolute left-3 top-3 grid min-w-[3.1rem] place-items-center rounded-xl bg-white/95 px-2 py-1.5 text-center leading-none text-vol-fg shadow-sm">
-          <span className="font-display text-[1.25rem] font-extrabold tabular-nums">{start.getDate()}</span>
-          <span className="mt-0.5 text-[11px] font-semibold uppercase text-vol-muted">{MONTH_SHORT[start.getMonth()]}</span>
+          <span className="font-display text-[1.25rem] font-extrabold tabular-nums">{siteParts(start).d}</span>
+          <span className="mt-0.5 text-[11px] font-semibold uppercase text-vol-muted">{MONTH_SHORT[siteParts(start).m - 1]}</span>
         </p>
         {(low || closed) && (
           <p className={`absolute right-3 top-3 rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${closed ? 'bg-black/60 text-white' : 'bg-amber-400 text-black'}`}>{seats}</p>

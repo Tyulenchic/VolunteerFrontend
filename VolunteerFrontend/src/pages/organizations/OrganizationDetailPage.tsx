@@ -295,7 +295,7 @@ function AboutTab({ org }: { org: OrganizationDetails }) {
                 <div className="px-6 py-4 text-sm space-y-1.5">
                   <p className="text-gray-700"><i className="fas fa-user-tie w-5 text-gray-400" aria-hidden />Руководитель: <span className="font-medium">{m.leaderName}</span></p>
                   {m.phone && <p className="text-gray-700"><i className="fas fa-phone w-5 text-gray-400" aria-hidden />{m.phone}</p>}
-                  {m.email && <p><i className="fas fa-envelope w-5 text-gray-400" aria-hidden /><a className="text-primary hover:underline" href={`mailto:${m.email}`}>{m.email}</a></p>}
+                  {m.email && <p className="break-words"><i className="fas fa-envelope w-5 text-gray-400" aria-hidden /><a className="text-primary hover:underline" href={`mailto:${m.email}`}>{m.email}</a></p>}
                 </div>
               </article>
             ))}

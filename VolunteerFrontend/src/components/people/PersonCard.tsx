@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Avatar } from '../ui/Avatar';
+import { CroppedImage } from '../ImageCropper';
 import { VolIcon, type IconName } from '../afisha/VolIcon';
 import { ProfileMenu } from '../profile/ProfileMenu';
 import { ShareProfileDialog, copyText, profileUrl } from '../profile/ShareProfileButton';
@@ -133,8 +134,11 @@ export function PersonCard({ user, stats, view, from }: Props) {
       className="group relative flex h-full flex-col rounded-[20px] border border-vol-line bg-vol-surface shadow-[0_14px_32px_-24px_rgba(11,32,56,.5)] transition duration-300 hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-raise focus-within:z-20">
       <div className="relative h-[88px] sm:h-[96px]">
         <div className="absolute inset-0 overflow-hidden rounded-t-[19px]">
-          <img src={user.coverUrl || defaultCover} alt="" aria-hidden loading="lazy" style={user.coverUrl ? undefined : { objectPosition: coverPos(user.id) }}
-          className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" />
+          {user.coverUrl
+            // своя обложка — в области, которую выбрал владелец
+            ? <div className="absolute inset-0 transition duration-500 group-hover:scale-[1.04]"><CroppedImage src={user.coverUrl} crop={user.coverCrop} fill className="!rounded-none" /></div>
+            : <img src={defaultCover} alt="" aria-hidden loading="lazy" style={{ objectPosition: coverPos(user.id) }}
+                className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" />}
         </div>
         <div className="absolute right-2.5 top-2.5">{menu}</div>
       </div>

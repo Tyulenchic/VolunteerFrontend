@@ -5,6 +5,7 @@ import { SideArt } from './afisha/SideArt';
 import { SiteFooter } from './afisha/SiteFooter';
 import { SiteHeader } from './afisha/SiteHeader';
 import { SkipToMain } from './afisha/SkipToMain';
+import { RouteErrorBoundary } from './ErrorBoundary';
 
 /**
  * Shell of the public pages built on Tailwind utilities (news, organisations, about, profiles, ...).
@@ -19,7 +20,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <SideArt />
       <SkipToMain />
       <SiteHeader />
-      <main ref={mainRef} id="main" tabIndex={-1} className="vol-enter relative z-10 flex-grow focus:outline-none">{children}</main>
+      <main ref={mainRef} id="main" tabIndex={-1} className="vol-enter relative z-10 flex-grow focus:outline-none"><RouteErrorBoundary>{children}</RouteErrorBoundary></main>
       <SiteFooter />
       <MobileTabBar />
     </div>

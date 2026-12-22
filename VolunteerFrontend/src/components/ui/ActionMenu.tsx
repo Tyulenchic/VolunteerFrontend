@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 export interface MenuAction {
@@ -14,7 +14,11 @@ export interface MenuAction {
  * never clip it; it flips above the button near the bottom edge and stays inside the viewport.
  * Keyboard: Enter/Space/ArrowDown open, ArrowUp/Down move, Escape closes and returns focus.
  */
-export function ActionMenu({ actions, label = 'Действия' }: { actions: MenuAction[]; label?: string }) {
+export function ActionMenu({ actions, label = 'Действия', trigger, triggerClassName = 'icon-btn' }: {
+  actions: MenuAction[]; label?: string;
+  /** Содержимое кнопки вместо «трёх точек» (например, «Статус ▾» в панели массовых действий). */
+  trigger?: ReactNode; triggerClassName?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
@@ -69,9 +73,9 @@ export function ActionMenu({ actions, label = 'Действия' }: { actions: M
   if (visible.length === 0) return null;
   return (
     <>
-      <button ref={btn} type="button" className="icon-btn" aria-label={label} aria-haspopup="menu" aria-expanded={open}
+      <button ref={btn} type="button" className={triggerClassName} aria-label={trigger ? undefined : label} aria-haspopup="menu" aria-expanded={open}
         onClick={() => { setPos(null); setOpen(o => !o); }}>
-        <i className="fas fa-ellipsis-vertical" />
+        {trigger ?? <i className="fas fa-ellipsis-vertical" />}
       </button>
       {open && createPortal(
         <div ref={menu} role="menu" aria-label={label}

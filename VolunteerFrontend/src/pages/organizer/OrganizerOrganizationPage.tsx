@@ -67,6 +67,8 @@ export function OrganizerOrganizationPage({ organizationId }: { organizationId?:
   const [members, setMembers] = useState<OrganizationMember[]>([]);
   const [membersTotal, setMembersTotal] = useState(0);
   const [membersLoading, setMembersLoading] = useState(false);
+  // Участник, исключение которого уже отправлено: кнопки «Исключить» заблокированы до ответа.
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setError(null);
@@ -85,10 +87,13 @@ export function OrganizerOrganizationPage({ organizationId }: { organizationId?:
   useEffect(() => { void loadMembers(); }, [loadMembers]);
 
   const remove = async (m: OrganizationMember) => {
+    if (removingId) return;
     const ok = await confirm({ message: `Исключить «${m.fullName}» из организации? Она пропадёт из его профиля.`, confirmLabel: 'Исключить', danger: true });
     if (!ok) return;
+    setRemovingId(m.userId);
     try { await organizationsApi.removeMember(id, m.userId); notify('Участник исключён'); await loadMembers(); load(); }
     catch (err) { notify(adminErrorMessage(err, 'Не удалось исключить участника.'), 'error'); }
+    finally { setRemovingId(null); }
   };
 
   if (error) return <ErrorState message={error} onRetry={load} />;
@@ -120,7 +125,7 @@ export function OrganizerOrganizationPage({ organizationId }: { organizationId?:
                   <Avatar name={m.fullName} src={m.avatarThumbnailUrl} size="md" />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Link to={`/users/${m.userId}`} className="font-semibold text-ink-900 hover:underline no-underline">{m.fullName}</Link>
+                      <Link to={`/users/${m.userId}`} className="min-w-0 break-words font-semibold text-ink-900 hover:underline no-underline">{m.fullName}</Link>
                       <StatusBadge tone={m.role === 'Organizer' ? 'brand' : 'neutral'}>{m.role === 'Organizer' ? 'Организатор' : 'Волонтёр'}</StatusBadge>
                     </div>
                     <p className="meta">
@@ -128,7 +133,7 @@ export function OrganizerOrganizationPage({ organizationId }: { organizationId?:
                       {m.phoneNumber && <> · {m.phoneNumber}</>}{m.city && <> · {m.city}</>} · с {new Date(m.joinedAt).toLocaleDateString('ru-RU')}
                     </p>
                   </div>
-                  {(m.role === 'Volunteer' || isAdmin) && <Button size="sm" variant="ghost" onClick={() => remove(m)} aria-label={`Исключить ${m.fullName}`}><i className="fas fa-user-minus" aria-hidden /> Исключить</Button>}
+                  {(m.role === 'Volunteer' || isAdmin) && <Button size="sm" variant="ghost" loading={removingId === m.userId} disabled={removingId !== null} onClick={() => remove(m)} aria-label={`Исключить ${m.fullName}`}><i className="fas fa-user-minus" aria-hidden /> Исключить</Button>}
                 </li>
               ))}
             </ul>
