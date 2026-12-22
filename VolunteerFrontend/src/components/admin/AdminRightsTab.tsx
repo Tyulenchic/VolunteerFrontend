@@ -90,6 +90,8 @@ export function AdminRightsTab() {
           <ul className="divide-y divide-line rounded-card border border-line" aria-label="Администраторы">
             {admins.map(u => {
               const self = u.id === me?.id;
+              // Сервер присылает разделы не всем, кто смотрит: нет поля — права неизвестны, это не «Главный администратор».
+              const known = u.adminSections !== undefined;
               return (
                 <li key={u.id} className="px-4 py-3 space-y-3">
                   <div className="flex flex-wrap items-center gap-3">
@@ -98,19 +100,21 @@ export function AdminRightsTab() {
                       <p className="meta truncate">{u.email}</p>
                     </div>
                     <div className="text-sm text-right">
-                      <p className="font-medium text-ink-900">{adminRoleLabel(u.adminSections)}</p>
-                      <p className="meta">{u.adminSections == null ? 'все разделы и системные страницы' : sectionNames(u.adminSections)}</p>
+                      <p className="font-medium text-ink-900">{known ? adminRoleLabel(u.adminSections) : 'Администратор'}</p>
+                      {known && <p className="meta">{u.adminSections == null ? 'все разделы и системные страницы' : sectionNames(u.adminSections)}</p>}
                     </div>
                     {!self && (
                       <div className="flex gap-2">
-                        <Button size="sm" variant="secondary" onClick={() => setEditing(editing === u.id ? null : u.id)} aria-expanded={editing === u.id}>
-                          {editing === u.id ? 'Закрыть' : 'Изменить права'}
-                        </Button>
+                        {known && (
+                          <Button size="sm" variant="secondary" onClick={() => setEditing(editing === u.id ? null : u.id)} aria-expanded={editing === u.id}>
+                            {editing === u.id ? 'Закрыть' : 'Изменить права'}
+                          </Button>
+                        )}
                         <Button size="sm" variant="danger" onClick={() => void revoke(u)}>Снять права</Button>
                       </div>
                     )}
                   </div>
-                  {editing === u.id && (
+                  {known && editing === u.id && (
                     <AdminAccessPanel userId={u.id} initial={u.adminSections ?? null} onSaved={() => { setEditing(null); load(); }} />
                   )}
                 </li>
