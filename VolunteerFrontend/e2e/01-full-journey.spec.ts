@@ -77,6 +77,11 @@ test('Шаг 4. Подтверждение email', async ({ page }) => {
 
 test('Шаг 5. Вход и профиль', async ({ page }) => {
   await loginViaUi(page, volunteer.email);
+  // После входа сайт сам идёт /profile → /users/{id}. Переход на /#/profile посреди этого перенаправления сбивал его:
+  // адрес оставался /profile, а уже отработавший <Navigate> второй раз не срабатывал — пустая страница. Ждём, пока дойдёт.
+  // Адрес меняется сразу, а страница рисуется в переходе React, пока грузится её чанк, — поэтому ждём сам профиль.
+  await expect(page).toHaveURL(/#\/users\//);
+  await expect(page.getByRole('main').getByText(volunteer.lastName).first()).toBeVisible();
   await page.goto('/#/profile');
   await expect(page).toHaveURL(/#\/(profile|users\/)/);
   await expect(page.getByRole('main').getByText(volunteer.lastName).first()).toBeVisible();
