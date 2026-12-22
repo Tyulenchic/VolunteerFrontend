@@ -40,5 +40,10 @@ export default defineConfig({
   ],
   webServer: process.env.E2E_BASE_URL
     ? undefined
-    : { command: 'npm run dev', url: baseURL, reuseExistingServer: true, timeout: 120_000 },
+    // В CI — собранный сайт (vite build + preview), как на хостинге: у dev-сервера первая загрузка страницы ждёт компиляции,
+    // а пересборка зависимостей посреди прогона (новая ?v= у react) оставляла ленивую страницу пустой («Шаг 5»).
+    // Пустой VITE_API_URL — API на том же адресе; preview берёт прокси /api из server.proxy. Локально — dev-сервер.
+    : process.env.CI
+      ? { command: 'VITE_API_URL= npx vite build && npx vite preview --port 3000 --strictPort', url: baseURL, reuseExistingServer: false, timeout: 240_000 }
+      : { command: 'npm run dev', url: baseURL, reuseExistingServer: true, timeout: 120_000 },
 });
