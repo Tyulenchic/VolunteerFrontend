@@ -34,20 +34,21 @@ const matrix: { role: Role | 'guest'; allowed: string[]; denied: string[] }[] = 
   { role: 'organizer', allowed: [...AUTHED, ...ORGANIZER], denied: ['/admin'] },
   { role: 'admin', allowed: [...AUTHED, ...ADMIN, '/organizer'], denied: [] },
 ];
+// Роль в названии теста: Testomat.io склеивает тесты с одинаковым названием в одном файле (без учёта describe).
 
 for (const { role, allowed, denied } of matrix) {
   test.describe(`Экраны: ${role}`, () => {
     if (role !== 'guest') test.use({ storageState: storageStatePath(role) });
 
     for (const route of allowed) {
-      test(`открывается ${route}`, async ({ page }) => {
+      test(`${role}: открывается ${route}`, async ({ page }) => {
         await visit(page, route);
         if (!['/login', '/register', '/forgot-password'].includes(route)) await expect(page, 'не должно перебрасывать на вход').not.toHaveURL(/#\/login/);
       });
     }
 
     for (const route of denied) {
-      test(`закрыт ${route}`, async ({ page }) => {
+      test(`${role}: закрыт ${route}`, async ({ page }) => {
         await page.goto(`/#${route}`);
         await page.waitForLoadState('networkidle');
         await expect(page).not.toHaveURL(new RegExp(`#${route.replace(/\//g, '\\/')}$`));
