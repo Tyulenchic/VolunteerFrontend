@@ -17,6 +17,12 @@ html { --fs: 16px; --k: 1; font-size: calc(var(--fs) * var(--k)); }
    :where — нулевая специфичность: любые grid-cols-* (в том числе sm:/lg:) по-прежнему главнее. */
 @layer base {
   :where(.grid) { grid-template-columns: minmax(0, 1fr); }
+  /* Поля публичных страниц (вход, регистрация, формы) — цвета темы сайта (src/theme.css): без явного цвета браузер
+     с принудительной тёмной темой рисует их чёрными на белой карточке. В админке свои правила ниже. */
+  :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=submit]):not([type=button]), textarea, select) {
+    background-color: var(--vol-surface); color: var(--vol-fg); color-scheme: var(--vol-scheme, light);
+  }
+  :where(input, textarea)::placeholder { color: rgb(var(--c-gray-400)); }
 }
 
 /* Page container: one rem-based width (76rem, same as the shared header) on every page and screen.
@@ -57,15 +63,16 @@ body { margin: 0; }
    ═══════════════════════════════════════════════════════════════ */
 :root { --ease: cubic-bezier(.2,.7,.2,1); --dur-fast: 120ms; }
 
-.admin-shell, .admin-modal { font-family: "Inter", system-ui, sans-serif; color: theme('colors.ink.900'); color-scheme: dark; }
+.admin-shell, .admin-modal { font-family: "Inter", system-ui, sans-serif; color: theme('colors.ink.900'); color-scheme: var(--admin-scheme, dark); }
 .admin-shell ::selection, .admin-modal ::selection { background: theme('colors.brand.500 / 35%'); }
 
 /* type scale: page title / section / card / body / secondary / meta */
 .page-title { font-family: "Montserrat", "Inter", sans-serif; @apply text-ws-title; color: theme('colors.ink.900'); }
 .page-sub   { margin-top: .3rem; font-size: .875rem; color: theme('colors.ink.500'); max-width: 64ch; }
 .section-title { font-family: "Montserrat", "Inter", sans-serif; @apply text-ws-section; color: theme('colors.ink.900'); }
-.card-title { font-size: .875rem; font-weight: 600; color: theme('colors.ink.900'); }
-.meta { @apply text-ws-meta; color: theme('colors.ink.400'); }
+.card-title { font-size: .875rem; font-weight: 600; color: theme('colors.ink.900'); overflow-wrap: break-word; }
+/* длинные e-mail, ссылки и слова без пробелов переносятся, а не вылезают за карточку */
+.meta { @apply text-ws-meta; color: theme('colors.ink.400'); overflow-wrap: break-word; }
 .eyebrow { font-size: .6875rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: theme('colors.ink.400'); }
 .mono { font-family: ui-monospace, "JetBrains Mono", "Cascadia Mono", Consolas, monospace; font-size: .75rem; }
 
@@ -102,7 +109,7 @@ body { margin: 0; }
 /* Старые кнопки страниц входа и регистрации покрашены классами (bg-primary text-white): то же свечение. */
 :is(button, a).bg-primary.text-white:not(:disabled) { box-shadow: 0 0 0 3px rgba(37, 99, 235, .22), 0 4px 14px rgba(37, 99, 235, .35); }
 .btn-primary:active:not(:disabled) { background: #1E40AF; }
-.btn-secondary { background: #fff; color: theme('colors.gray.700'); border-color: theme('colors.gray.400'); }
+.btn-secondary { background: var(--vol-surface); color: theme('colors.gray.700'); border-color: theme('colors.gray.400'); }
 .btn-secondary:hover:not(:disabled) { background: theme('colors.gray.100'); border-color: theme('colors.gray.600'); color: theme('colors.gray.900'); }
 .btn-danger { background: theme('colors.danger.500'); color: #fff; }
 .btn-danger:hover:not(:disabled) { background: theme('colors.danger.800'); }
@@ -113,7 +120,7 @@ body { margin: 0; }
 .btn-ghost { background: transparent; color: theme('colors.gray.600'); }
 .btn-ghost:hover:not(:disabled) { background: theme('colors.gray.100'); color: theme('colors.gray.900'); }
 /* outline — синоним secondary; light — светлая кнопка на тёмной/фото-секции */
-.btn-outline { background: #fff; color: theme('colors.gray.900'); border: 1.5px solid theme('colors.gray.400'); }
+.btn-outline { background: var(--vol-surface); color: theme('colors.gray.900'); border: 1.5px solid theme('colors.gray.400'); }
 .btn-outline:hover:not(:disabled) { border-color: theme('colors.pal.brand'); color: theme('colors.pal.brand'); }
 .btn-light { background: #fff; color: theme('colors.pal.brand'); box-shadow: 0 10px 26px rgba(2,12,32,.3); }
 .btn-light:hover:not(:disabled) { background: color-mix(in srgb, theme('colors.pal.brand') 10%, #fff); }
@@ -173,6 +180,26 @@ body { margin: 0; }
 :is(.admin-shell, .admin-modal) button:not(:disabled):active { transform: translateY(1px); }
 :is(.admin-shell, .admin-modal) button:disabled { cursor: not-allowed; opacity: .5; }
 
+/* bulk selection (Telegram-like): checkbox, highlighted rows, the bar that turns into the actions panel */
+.select-box { appearance: none; -webkit-appearance: none; width: 1.125rem; height: 1.125rem; flex-shrink: 0; margin: 0; border-radius: 9999px; cursor: pointer; border: 1.5px solid theme('colors.ink.400'); background: transparent; display: inline-grid; place-content: center; transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
+.select-box:hover { border-color: #60A5FA; }
+.select-box:checked { background: #3B82F6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' d='M4 8.5l2.6 2.5L12 5.5'/%3E%3C/svg%3E") center / 80% no-repeat; border-color: #3B82F6; }
+.select-box:indeterminate { background: #3B82F6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath stroke='white' stroke-width='2.2' stroke-linecap='round' d='M4.5 8h7'/%3E%3C/svg%3E") center / 80% no-repeat; border-color: #3B82F6; }
+.select-box:disabled { cursor: not-allowed; opacity: .35; border-style: dashed; }
+.row-select { animation: selectIn .14s var(--ease) both; }
+@keyframes selectIn { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+.select-mode-btn { display: inline-flex; align-items: center; gap: .4rem; height: 2rem; padding: 0 .8rem; border-radius: 9999px; font-size: .8125rem; font-weight: 600; color: #93C5FD; background: rgba(59, 130, 246, .14); border: 1px solid rgba(59, 130, 246, .45); transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.select-mode-btn:hover { background: rgba(59, 130, 246, .26); color: #fff; }
+.select-mode-btn:focus-visible { outline: 2px solid theme('colors.brand.500'); outline-offset: 2px; }
+.select-mode-btn:disabled { opacity: .45; cursor: not-allowed; }
+.select-box:focus-visible { outline: 2px solid theme('colors.brand.500'); outline-offset: 2px; }
+.bulk-count { display: inline-flex; align-items: center; height: 1.75rem; padding: 0 .7rem; border-radius: 9999px; background: rgba(59, 130, 246, .18); color: #60A5FA; font-size: .8125rem; font-weight: 600; }
+.bulk-bar { background: theme('colors.surface.DEFAULT / 88%'); border-color: theme('colors.line.DEFAULT'); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.bulk-bar.is-active { background: color-mix(in srgb, #2563EB 14%, theme('colors.surface.DEFAULT') 86%); border-color: rgba(59, 130, 246, .45); box-shadow: 0 6px 18px -10px rgba(37, 99, 235, .6); animation: popIn .16s var(--ease) both; }
+.admin-shell .is-selected, .admin-shell tbody tr.is-selected { background-color: rgba(37, 99, 235, .12); box-shadow: inset 3px 0 0 0 #3B82F6; }
+.admin-shell .is-selected:hover, .admin-shell tbody tr.is-selected:hover { background-color: rgba(37, 99, 235, .18); }
+.admin-shell article.is-selected { border-color: rgba(59, 130, 246, .7); box-shadow: 0 0 0 1px rgba(59, 130, 246, .7), 0 8px 24px -14px rgba(37, 99, 235, .8); }
+
 /* icon-only actions */
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 8px; color: theme('colors.ink.500'); font-size: .8125rem; }
 .icon-btn:hover { background: theme('colors.surface.3'); color: theme('colors.ink.900'); }
@@ -199,7 +226,7 @@ body { margin: 0; }
 /* ═══════════════════════════════════════════════════════════════
    Events page ("afisha"). Values come from docs/design/events-reference.html;
    class names are prefixed vol- so they cannot collide with the rest of the site or the admin panel.
-   Light theme only.
+   Light and dark theme: colours come from --vol-* (src/theme.css).
    ═══════════════════════════════════════════════════════════════ */
 /* Палитра приходит из tailwind.config.js (theme('colors.pal.*')) — единственный источник фирменных цветов.
    --vol-* — семантические роли публичного сайта; производные оттенки считаются от палитры, а не задаются заново. */
@@ -215,23 +242,8 @@ body { margin: 0; }
   --pal-red: theme('colors.pal.red');
   --pal-gold: theme('colors.pal.gold');
 
-  --vol-bg: var(--pal-bg);
-  --vol-surface: var(--pal-white);
-  --vol-fg: var(--pal-ink);
-  --vol-head: var(--pal-ink);
-  --vol-muted: theme('colors.gray.600');   /* вторичный текст: 6.6:1 на фоне страницы */
-  --vol-faint: theme('colors.gray.500');   /* метаданные: 5.0:1 на фоне страницы */
-  --vol-line: theme('colors.gray.200');    /* разделители и границы карточек (декоративные) */
-  --vol-rule: theme('colors.gray.300');    /* пунктиры и тонкие линии (декоративные) */
-  --vol-ctrl: theme('colors.gray.400');    /* граница полей и кнопок: ≥3:1 к белому и к фону страницы (WCAG 1.4.11) */
-  --vol-accent: var(--pal-brand);
-  --vol-accent-fg: var(--pal-white);
-  --vol-accent-soft: color-mix(in srgb, var(--pal-brand) 10%, var(--pal-white));
-  --vol-green: var(--pal-green);
-  --vol-green-soft: color-mix(in srgb, var(--pal-green) 10%, var(--pal-white));
-  --vol-warn: color-mix(in srgb, var(--pal-red) 72%, black); /* ошибка/«мало мест» как текст: тёмный оттенок #F34045, 6:1 на белом */
+  /* --vol-bg, --vol-surface, --vol-fg, --vol-muted … меняются с темой и заданы в src/theme.css */
   --vol-sky: var(--pal-sky2);              /* акцент на тёмных поверхностях (контраст с #0B2038 — 7.6:1) */
-  --vol-decor: var(--pal-sky);             /* декор: контуры, маркер, фоновые формы */
   --vol-emerald: var(--pal-emerald);       /* отдельный тематический контейнер */
 
   --section-y: clamp(4rem, 2.5rem + 6vw, 8rem);              /* вертикальный интервал крупных секций */
@@ -240,7 +252,7 @@ body { margin: 0; }
 /* The prototype is designed on a 15px root (see --fs at the top). Applied only while the events page is mounted, so every other page keeps 16px. */
 
 .vol-page {
-  color-scheme: light;
+  color-scheme: var(--vol-scheme, light);
   background-color: var(--vol-bg);
   color: var(--vol-fg);
   font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
@@ -264,7 +276,7 @@ body { margin: 0; }
   .press:hover, .press:active, .press-flat:active, .btn:hover, .btn:active, .vol-page button:active { translate: none !important; scale: none !important; }
 }
 .vol-label { @apply text-label; text-transform: uppercase; }
-.vol-glass { background: rgba(255, 255, 255, 0.94); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.vol-glass { background: var(--vol-glass); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 /* sticky filter/tab bar of the public pages: page colour, slightly translucent, so the side art is not cut by a white band */
 .vol-bar { background: color-mix(in srgb, var(--vol-bg) 92%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 
@@ -306,7 +318,7 @@ body { margin: 0; }
 .vol-lead { @apply text-lead; color: var(--vol-muted); max-width: 62ch; }
 .vol-text { @apply text-body; color: var(--vol-fg); }
 .vol-text-sm { @apply text-body-sm; color: var(--vol-muted); }
-.vol-meta { @apply text-meta; color: var(--vol-faint); }
+.vol-meta { @apply text-meta; color: var(--vol-faint); overflow-wrap: break-word; }
 .on-dark :is(.vol-h1, .vol-h1-detail, .vol-h2, .vol-compact, .vol-h3) { color: #fff; }
 .on-dark .vol-lead { color: color-mix(in srgb, #fff 82%, transparent); }
 .on-dark :focus-visible { outline-color: #fff; }
@@ -468,6 +480,14 @@ img[data-fade]:not([data-loaded]) { opacity: 0; }
 .vol-photo-btn:focus-visible { outline: 2px solid var(--vol-accent); outline-offset: 2px; }
 .vol-photo-btn.is-round { width: 2rem; height: 2rem; min-width: 2rem; padding: 0; border: 2px solid #fff; background: #fff; color: var(--vol-accent); font-size: .75rem; }
 @media (min-width: 1024px) { .vol-photo-btn.is-round { width: 2.25rem; height: 2.25rem; } }
+/* Карандаш обложки: на устройствах с мышью появляется при наведении на обложку (и при фокусе с клавиатуры,
+   пока открыто меню или идёт сохранение); на сенсорных экранах наведения нет — там виден всегда. */
+@media (hover: hover) {
+  .vol-cover-action { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+  .vol-profile-cover-wrap:hover .vol-cover-action,
+  .vol-cover-action:focus-within,
+  .vol-cover-action:has([aria-expanded="true"], :disabled) { opacity: 1; }
+}
 
 /* ticket: notches by mask, outline by drop-shadow on the wrapper */
 .vol-ticket-wrap {
@@ -623,3 +643,124 @@ html { scroll-behavior: smooth; }
   80%  { opacity: .55; }
   100% { opacity: 0; transform: translate(-.6rem, -5rem) rotate(12deg); }
 }
+
+/* long admin lists ("Все"): off-screen cards are not laid out or painted */
+.cv-auto { content-visibility: auto; contain-intrinsic-size: auto 15rem; }
+
+/* admin navigation: hide / restore buttons on menu items, the "hidden sections" panel */
+.nav-item-tool { position: absolute; right: .25rem; top: 50%; translate: 0 -50%; display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; border-radius: 6px; font-size: .75rem; color: theme('colors.ink.400'); background: theme('colors.surface.2'); }
+.nav-item-tool:hover { color: theme('colors.ink.900'); background: theme('colors.surface.3'); }
+.nav-item-tool.is-reveal { opacity: 0; pointer-events: none; transition: opacity var(--dur-fast) var(--ease); }
+.group\/item:hover > .nav-item-tool.is-reveal, .nav-item-tool.is-reveal:focus-visible { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .nav-item-tool.is-reveal { opacity: .55; pointer-events: auto; background: transparent; } }
+@keyframes navPanelIn { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+.hidden-panel { animation: navPanelIn .2s var(--ease) both; }
+@media (prefers-reduced-motion: reduce) { .hidden-panel, .bulk-bar.is-active, .row-select { animation: none; } }
+
+/* Системные select в админке: своя стрелка с отступом от края вместо прижатой браузерной. */
+:is(.admin-shell, .admin-modal) select:not([multiple]):not([size]) {
+  appearance: none; -webkit-appearance: none; padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%238C98B0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right .75rem center; background-size: 14px 14px;
+}
+
+/* Выбор категории мероприятия (CategoryPicker): поле, выпадающая панель с поиском, добавлением и удалением. */
+.cat-trigger {
+  display: flex; align-items: center; gap: .625rem; width: 100%; height: 2.5rem; padding: 0 .75rem 0 .875rem;
+  font-size: .875rem; color: theme('colors.ink.900'); background: theme('colors.canvas');
+  border: 1px solid theme('colors.ctrl'); border-radius: 8px; text-align: left;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.cat-trigger:hover { border-color: theme('colors.ink.400'); }
+:is(.admin-shell, .admin-modal) .cat-trigger:focus-visible, .cat-trigger.is-open { outline: none; border-color: theme('colors.brand.500'); box-shadow: 0 0 0 3px theme('colors.brand.500 / 28%'); }
+.cat-trigger.is-invalid { border-color: theme('colors.danger.600'); box-shadow: 0 0 0 1px theme('colors.danger.600'); }
+:is(.admin-shell, .admin-modal) button.cat-trigger:not(:disabled):active { transform: none; }
+.cat-chevron { flex-shrink: 0; font-size: 11px; color: theme('colors.ink.400'); transition: transform var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.cat-trigger:hover .cat-chevron, .cat-trigger.is-open .cat-chevron { color: theme('colors.ink.700'); }
+.cat-trigger.is-open .cat-chevron { transform: rotate(180deg); }
+.cat-dot { width: .5rem; height: .5rem; flex-shrink: 0; border-radius: 9999px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .06); }
+
+.cat-panel {
+  position: fixed; z-index: 70; display: flex; flex-direction: column; overflow: hidden;
+  background: theme('colors.surface.2'); border: 1px solid theme('colors.line.strong'); border-radius: 12px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .02);
+  animation: catIn .14s var(--ease) both;
+}
+@keyframes catIn { from { opacity: 0; transform: translateY(-4px) scale(.985); } to { opacity: 1; transform: none; } }
+.cat-search { display: flex; align-items: center; gap: .5rem; padding: .5rem .75rem; border-bottom: 1px solid theme('colors.line.DEFAULT'); }
+/* поле поиска без своей рамки: рамка и подсветка — у всей строки */
+.cat-search input.cat-q { flex: 1; min-width: 0; height: 2rem; padding: 0 !important; font-size: .875rem; background: transparent !important; border: 0 !important; box-shadow: none !important; outline: none !important; }
+.cat-search:focus-within { background: rgba(255, 255, 255, .02); }
+.cat-clear { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 6px; font-size: 12px; color: theme('colors.ink.400'); }
+.cat-clear:hover { color: theme('colors.ink.900'); background: theme('colors.surface.3'); }
+
+.cat-list { max-height: 16.5rem; overflow-y: auto; overscroll-behavior: contain; padding: .25rem; }
+.cat-group { padding: .5rem .625rem .25rem; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: theme('colors.ink.300'); }
+.cat-option, .cat-confirm { display: flex; align-items: center; gap: .625rem; min-height: 2.25rem; padding: .25rem .375rem .25rem .625rem; border-radius: 8px; font-size: .875rem; color: theme('colors.ink.700'); }
+.cat-option { cursor: pointer; }
+.cat-option.is-active { background: theme('colors.surface.3'); color: theme('colors.ink.900'); }
+.cat-option.is-selected { color: theme('colors.ink.900'); font-weight: 500; }
+.cat-option.is-selected:not(.is-active) { background: rgba(37, 99, 235, .12); }
+.cat-create { color: #93C5FD; }
+.cat-create.is-active { background: rgba(37, 99, 235, .18); color: #fff; }
+.cat-kbd { font: 600 10px/1 "Inter", system-ui, sans-serif; padding: .2rem .35rem; border-radius: 4px; color: theme('colors.ink.400'); border: 1px solid theme('colors.line.strong'); }
+.cat-del { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; flex-shrink: 0; border-radius: 6px; font-size: 12px; color: theme('colors.ink.300'); opacity: .55; }
+.cat-option.is-active .cat-del { opacity: 1; }
+.cat-del:hover:not(:disabled) { color: theme('colors.danger.700'); background: theme('colors.danger.50'); opacity: 1; }
+.cat-confirm { background: theme('colors.danger.50'); box-shadow: inset 0 0 0 1px theme('colors.danger.200'); gap: .375rem; }
+.cat-mini { display: inline-flex; align-items: center; gap: .3rem; height: 1.75rem; padding: 0 .625rem; border-radius: 6px; font-size: 12px; font-weight: 600; color: theme('colors.ink.700'); border: 1px solid theme('colors.line.strong'); background: theme('colors.surface.2'); }
+.cat-mini:hover:not(:disabled) { color: theme('colors.ink.900'); border-color: theme('colors.ink.400'); }
+.cat-mini-danger { color: #fff; background: theme('colors.danger.500'); border-color: theme('colors.danger.500'); }
+.cat-mini-danger:hover:not(:disabled) { color: #fff; background: theme('colors.danger.600'); border-color: theme('colors.danger.600'); }
+.cat-empty { padding: 1rem .75rem; text-align: center; font-size: .8125rem; color: theme('colors.ink.400'); }
+.cat-error { display: flex; gap: .5rem; margin: .5rem .5rem 0; padding: .5rem .625rem; border-radius: 8px; font-size: 12.5px; line-height: 1.35; color: theme('colors.danger.700'); background: theme('colors.danger.50'); border: 1px solid theme('colors.danger.200'); }
+.cat-foot { padding: .5rem .875rem; font-size: 11.5px; line-height: 1.35; color: theme('colors.ink.300'); border-top: 1px solid theme('colors.line.DEFAULT'); }
+@media (prefers-reduced-motion: reduce) { .cat-panel { animation: none; } .cat-chevron { transition: none; } }
+
+/* Выбор мероприятия на странице «Задачи и команды» (EventPicker): поверх стилей CategoryPicker. */
+.evp-trigger { height: auto; min-height: 3.5rem; padding: .5rem .875rem; gap: .75rem; max-width: 42rem; }
+.evp-trigger-icon { display: grid; place-items: center; flex-shrink: 0; width: 2.25rem; height: 2.25rem; border-radius: 8px; font-size: 14px; color: #93C5FD; background: rgba(37, 99, 235, .14); }
+.evp-meta { display: flex; align-items: center; gap: .5rem; min-width: 0; margin-top: .125rem; font-size: 12.5px; color: theme('colors.ink.400'); }
+.evp-meta .rounded-full { padding-top: 0; padding-bottom: 0; font-size: 11px; }
+.evp-panel { max-width: calc(100vw - 16px); }
+.evp-list { max-height: min(26rem, 60vh); }
+.evp-option { min-height: 3rem; padding-top: .375rem; padding-bottom: .375rem; gap: .5rem; }
+.evp-option .rounded-full { font-size: 11px; padding-top: 0; padding-bottom: 0; }
+.evp-sub { display: block; margin-top: .0625rem; font-size: 12px; font-weight: 400; color: theme('colors.ink.400'); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.evp-check { flex-shrink: 0; width: .875rem; font-size: 12px; color: theme('colors.brand.400'); }
+.evp-reviews { display: inline-flex; align-items: center; gap: .25rem; flex-shrink: 0; padding: 0 .4rem; height: 1.25rem; border-radius: 9999px; font-size: 11px; font-weight: 600; color: theme('colors.warning.700'); background: theme('colors.warning.50'); border: 1px solid theme('colors.warning.200'); }
+.evp-reviews i { font-size: 10px; }
+.evp-toggle { display: flex; align-items: center; gap: .5rem; margin-top: .25rem; padding: .5rem .625rem; border-radius: 8px; cursor: pointer; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: theme('colors.ink.300'); }
+.evp-toggle.is-active { background: theme('colors.surface.3'); color: theme('colors.ink.700'); }
+.evp-toggle-chev { width: .75rem; font-size: 10px; transition: transform var(--dur-fast) var(--ease); }
+.evp-toggle-chev.is-open { transform: rotate(90deg); }
+.evp-count { min-width: 1.5rem; padding: .05rem .4rem; border-radius: 9999px; text-align: center; letter-spacing: 0; color: theme('colors.ink.400'); background: theme('colors.surface.3'); }
+.cat-foot .evp-keys { float: right; display: inline-flex; gap: .25rem; }
+@media (prefers-reduced-motion: reduce) { .evp-toggle-chev { transition: none; } }
+
+/* ═══════════════════════════════════════════════════════════════
+   Темы. Цвета — переменные src/theme.css; здесь только то, что не выражается ими.
+   Сайт: html[data-theme]. Админка и кабинет организатора: html[data-admin-theme] (внутри .admin-shell / .admin-modal).
+   ═══════════════════════════════════════════════════════════════ */
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="dark"] body { background-color: var(--vol-bg); color: var(--vol-fg); }
+/* bg-white на публичных страницах — карточки и формы: в тёмной теме это поверхность темы (text-white не трогаем). */
+:root[data-theme="dark"] :is(.bg-white, .hover\:bg-white:hover):not(:is(.admin-shell, .admin-modal) *) { background-color: var(--vol-surface); }
+:root[data-theme="dark"] :is(.bg-white\/95, .bg-white\/90, .bg-white\/80, .bg-white\/60):not(:is(.admin-shell, .admin-modal) *) { background-color: color-mix(in srgb, var(--vol-surface) 88%, transparent); }
+:root[data-theme="dark"] .vol-photo-btn:not(.is-round) { background: color-mix(in srgb, var(--vol-surface) 92%, transparent); }
+:root[data-theme="dark"] :is(.vol-profile-btn, .lift:hover) { box-shadow: none; }
+
+/* Светлая админка: акценты, подобранные под тёмный фон, заменяются на тёмно-синие. */
+:root[data-admin-theme="light"] :is(.admin-shell, .admin-modal) :is(.select-mode-btn, .bulk-count, .cat-create, .evp-trigger-icon) { color: theme('colors.brand.700'); }
+:root[data-admin-theme="light"] :is(.admin-shell, .admin-modal) .select-mode-btn:hover { color: theme('colors.brand.800'); }
+:root[data-admin-theme="light"] .cat-create.is-active { color: theme('colors.brand.800'); }
+:root[data-admin-theme="light"] .cat-panel { box-shadow: 0 18px 48px rgba(11, 32, 56, .18); }
+:root[data-admin-theme="light"] :is(.admin-shell, .admin-modal) .hover\:bg-white\/5:hover { background-color: rgb(11 32 56 / .05); }
+:root[data-admin-theme="light"] :is(.admin-shell, .admin-modal) .bg-white\/10 { background-color: rgb(11 32 56 / .06); }
+:root[data-admin-theme="light"] :is(.admin-shell, .admin-modal) .shadow-card { box-shadow: 0 1px 2px rgba(11, 32, 56, .08); }
+:root[data-admin-theme="light"] :is(.admin-shell, .admin-modal) .shadow-pop { box-shadow: 0 24px 64px rgba(11, 32, 56, .22); }
+
+/* Переключатель темы (ThemeToggle): солнце/луна, лёгкий поворот при наведении. */
+.theme-toggle i { transition: transform .3s var(--ease); }
+.theme-toggle:hover i { transform: rotate(-15deg); }
+@media (prefers-reduced-motion: reduce) { .theme-toggle i { transition: none; } }

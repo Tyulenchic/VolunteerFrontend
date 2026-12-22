@@ -13,13 +13,15 @@ interface Props {
   /** The current user's application for this event, if any */
   mine?: ParticipationResponseDto;
   busy?: boolean;
+  /** Свои заявки не загрузились: неизвестно, подана ли заявка, поэтому «Подать заявку» не предлагаем. */
+  mineUnknown?: boolean;
   onToggle: (e: EventResponseDto) => void;
   /** Клик по тегу (афиша подставляет его в строку поиска). */
   onTag?: (tag: string) => void;
 }
 
 /** Кнопка заявки на афише (билет и плитка): своя заявка важнее, чем «набор закрыт». */
-export function applyButton(mine: ParticipationResponseDto | undefined, closed: boolean, busy: boolean) {
+export function applyButton(mine: ParticipationResponseDto | undefined, closed: boolean, busy: boolean, mineUnknown = false) {
   let btnClass = 'bg-vol-accent text-vol-accent-fg hover:opacity-90';
   let btnText = 'Подать заявку';
   let disabled = busy;
@@ -33,11 +35,14 @@ export function applyButton(mine: ParticipationResponseDto | undefined, closed: 
     else { btnClass = 'cursor-not-allowed bg-vol-line text-vol-faint'; btnText = 'Заявка отклонена'; disabled = true; }
   } else if (closed) {
     btnClass = 'cursor-not-allowed bg-vol-line text-vol-faint'; btnText = 'Набор закрыт'; disabled = true;
+  } else if (mineUnknown) {
+    btnClass = 'cursor-not-allowed bg-vol-line text-vol-faint'; btnText = 'Статус заявки неизвестен'; disabled = true;
+    title = 'Не удалось проверить, подана ли ваша заявка. Обновите страницу.';
   }
   return { btnClass, btnText, disabled, title, checked };
 }
 
-export function Ticket({ e, mine, busy = false, onToggle, onTag }: Props) {
+export function Ticket({ e, mine, busy = false, mineUnknown = false, onToggle, onTag }: Props) {
   const navigate = useNavigate();
   const categories = useEventCategories();
   const cat = e.category ? (CAT[e.category as keyof typeof CAT] ?? { label: categories.labelOf(e.category), icon: 'tag' as const }) : undefined;
@@ -46,7 +51,7 @@ export function Ticket({ e, mine, busy = false, onToggle, onTag }: Props) {
   const low = left != null && left > 0 && left <= 5;
   const pct = e.maxParticipants ? Math.min(100, Math.round((e.approvedCount / e.maxParticipants) * 100)) : 0;
 
-  const { btnClass, btnText, disabled, title, checked } = applyButton(mine, closed, busy);
+  const { btnClass, btnText, disabled, title, checked } = applyButton(mine, closed, busy, mineUnknown);
 
   const label = closed ? 'Набор закрыт' : e.maxParticipants == null ? 'Мест' : 'Осталось';
   const num = e.maxParticipants == null ? '∞' : left;

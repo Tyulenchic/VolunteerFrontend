@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { notificationsApi, type UserNotification } from '../../api/notifications';
 import { NotificationRow } from '../../components/notifications/NotificationRow';
@@ -19,16 +19,21 @@ export function NotificationsPage() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
 
+  // Номер последнего запроса: ответ от прошлой вкладки («Все» / «Непрочитанные») не ложится поверх новой.
+  const request = useRef(0);
   const load = useCallback(async (skip: number, replace: boolean) => {
+    const id = ++request.current;
     setLoading(true); setFailed(false);
     try {
       const page = await notificationsApi.list(skip, PAGE, filter === 'unread' ? false : undefined);
+      if (id !== request.current) return;
       setItems(prev => (replace ? page.items : [...prev, ...page.items]));
       setTotal(page.totalCount);
     } catch (e) {
+      if (id !== request.current) return;
       console.warn('[notifications] не удалось загрузить страницу', e);
       setFailed(true);
-    } finally { setLoading(false); }
+    } finally { if (id === request.current) setLoading(false); }
   }, [filter]);
 
   useEffect(() => { void load(0, true); }, [load]);
@@ -42,9 +47,13 @@ export function NotificationsPage() {
     if (target) navigate(target);
   };
 
+  const [readingAll, setReadingAll] = useState(false);
   const readAll = async () => {
+    if (readingAll) return;
+    setReadingAll(true);
     try { await notificationsApi.markAllRead(); await load(0, true); }
     catch (e) { console.warn('[notifications] не удалось отметить все прочитанными', e); }
+    finally { setReadingAll(false); }
   };
 
   const tab = (value: Filter, label: string) => (
@@ -59,7 +68,7 @@ export function NotificationsPage() {
       <div className="wrap max-w-2xl py-8">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h1 className="vol-compact">Уведомления</h1>
-          <button type="button" onClick={readAll} className="text-sm text-blue-600 hover:underline">Прочитать все</button>
+          <button type="button" onClick={readAll} disabled={readingAll} className="text-sm text-blue-600 hover:underline disabled:opacity-60">{readingAll ? 'Отмечаем…' : 'Прочитать все'}</button>
         </div>
         <div className="mb-4 flex gap-2">{tab('all', 'Все')}{tab('unread', 'Непрочитанные')}</div>
 

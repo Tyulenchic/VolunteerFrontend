@@ -55,11 +55,13 @@ describe("AdminLayout menu", () => {
     expect(labels).toEqual(expect.arrayContaining(["Дашборд", "Новости", "Состояние системы", "Журнал действий", "База данных"]));
   });
 
+  const EVENTS_AND_NEWS = ["Мероприятия", "Задачи и команды", "Заявки на помощь", "Отчёты", "Новости"];
   it("an administrator of content sees only the ticked sections and no system pages", async () => {
     await renderLayout("/admin/news", ["news", "events"]);
-    await waitFor(() => expect(navLabels()).toEqual(["Мероприятия", "Новости"]));
+    // раздел «events» открывает и координацию мероприятий; база волонтёров — только с разделом «users»
+    await waitFor(() => expect(navLabels()).toEqual(EVENTS_AND_NEWS));
     const labels = navLabels();
-    expect(labels).toEqual(["Мероприятия", "Новости"]);
+    expect(labels).toEqual(EVENTS_AND_NEWS);
     expect(screen.queryByText("Состояние системы")).toBeNull();
     expect(screen.queryByText("Платформа")).toBeTruthy();
     expect(screen.queryByText("Обзор")).toBeNull();

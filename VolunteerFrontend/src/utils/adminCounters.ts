@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { adminApi, type AdminNavCounters } from '../api/admin';
 import { ADMIN_COUNTERS_CHANGED, announceAdminCountersChanged } from './adminCountersEvent';
 
@@ -14,9 +14,14 @@ export const announceFeedbackRead = announceAdminCountersChanged;
  */
 export function useAdminNavCounters(enabled: boolean): AdminNavCounters {
   const [counters, setCounters] = useState<AdminNavCounters>({});
+  // Номер последнего запроса: ответ, обогнанный более новым запросом (опрос ушёл до одобрения, пришёл после), не применяем.
+  const latest = useRef(0);
   const refresh = useCallback(async () => {
-    try { setCounters(await adminApi.getNavCounters()); }
-    catch { /* числа необязательны: при сбое остаются прежние */ }
+    const request = ++latest.current;
+    try {
+      const fresh = await adminApi.getNavCounters();
+      if (request === latest.current) setCounters(fresh);
+    } catch { /* числа необязательны: при сбое остаются прежние */ }
   }, []);
 
   useEffect(() => {
@@ -35,6 +40,13 @@ export function useAdminNavCounters(enabled: boolean): AdminNavCounters {
 
   return enabled ? counters : {};
 }
+
+/**
+ * Те же числа, что у пунктов меню, для страниц внутри админки (например, счётчики на вкладках модерации).
+ * Значение кладёт AdminLayout, поэтому числа на странице и в меню всегда совпадают и обновляются одновременно.
+ */
+export const AdminNavCountersContext = createContext<AdminNavCounters>({});
+export const useAdminCounters = () => useContext(AdminNavCountersContext);
 
 export type NavBadgeTone = 'action' | 'warn' | 'muted';
 export interface NavBadge { count: number; tone: NavBadgeTone; label: string }
@@ -56,6 +68,9 @@ export function navBadges(to: string, c: AdminNavCounters): NavBadge[] {
       add(c.events?.completed, 'warn', `${c.events?.completed} ${plural(c.events?.completed ?? 0, 'мероприятие закончилось', 'мероприятия закончились', 'мероприятий закончились')}: отметьте, кто пришёл, и отправьте в архив`);
       add(c.events?.drafts, 'muted', `${c.events?.drafts} ${plural(c.events?.drafts ?? 0, 'черновик ждёт', 'черновика ждут', 'черновиков ждут')} публикации`);
       break;
+    case '/admin/help-requests':
+      add(c.helpRequests?.new, 'action', `${c.helpRequests?.new} ${plural(c.helpRequests?.new ?? 0, 'новая заявка на помощь ждёт', 'новые заявки на помощь ждут', 'новых заявок на помощь ждут')} решения`);
+      break;
     case '/admin/participations':
       add(c.participations?.pending, 'action', `${c.participations?.pending} ${plural(c.participations?.pending ?? 0, 'заявка ждёт', 'заявки ждут', 'заявок ждут')} решения`);
       break;
@@ -69,9 +84,10 @@ export function navBadges(to: string, c: AdminNavCounters): NavBadge[] {
     }
     case '/admin/booklets':
       add(c.booklets?.pending, 'action', `Заявки на книжку без решения: ${c.booklets?.pending}`);
+      add(c.booklets?.scans, 'warn', `Сканы бумажных книжек ждут проверки: ${c.booklets?.scans}`);
       break;
     case '/admin/feedback':
-      add(c.feedback?.unread, 'action', `Новых непрочитанных обращений: ${c.feedback?.unread}`);
+      add(c.feedback?.unread, 'action', `Непрочитанных обращений: ${c.feedback?.unread}`);
       break;
   }
   return list;

@@ -46,12 +46,12 @@ describe("AdminAccessPanel против PHP admin-sections", () => {
     render(<Host userId={target.id} start={null} />);
     expect(saveBtn().disabled).toBe(true);
 
-    fireEvent.click(screen.getByLabelText(/Администратор контента/));
+    fireEvent.click(screen.getByLabelText(/Ограниченные права/));
     fireEvent.click(screen.getByLabelText(/^Новости/));
     fireEvent.click(screen.getByLabelText(/^Мероприятия/));
     fireEvent.click(saveBtn());
 
-    expect(await screen.findByText("Права администратора контента сохранены")).toBeTruthy();
+    expect(await screen.findByText("Права администратора сохранены")).toBeTruthy();
     expect(target.adminSections).toEqual(["events", "news"]);
     expect(screen.getByTestId("saved").textContent).toBe("events,news");
     await waitFor(() => expect(saveBtn().disabled).toBe(true));
@@ -62,7 +62,7 @@ describe("AdminAccessPanel против PHP admin-sections", () => {
     render(<Host userId={target.id} start={["news"]} />);
     expect((screen.getByLabelText(/^Новости/) as HTMLInputElement).checked).toBe(true);
 
-    fireEvent.click(screen.getByLabelText(/Системный администратор/));
+    fireEvent.click(screen.getByLabelText(/Главный \(системный\) администратор/));
     fireEvent.click(saveBtn());
 
     expect(await screen.findByText("Администратор получил полный доступ")).toBeTruthy();
@@ -77,19 +77,19 @@ describe("AdminAccessPanel против PHP admin-sections", () => {
     expect(screen.getByText(/Ни один раздел не отмечен/)).toBeTruthy();
     fireEvent.click(saveBtn());
 
-    expect(await screen.findByText("Права администратора контента сохранены")).toBeTruthy();
+    expect(await screen.findByText("Права администратора сохранены")).toBeTruthy();
     expect(target.adminSections).toEqual([]);
     expect(screen.getByTestId("saved").textContent).toBe("none");
   });
 
   it("двойной клик по «Сохранить права»: на сервер уходит одно изменение, в журнале одна запись", async () => {
     render(<Host userId={target.id} start={null} />);
-    fireEvent.click(screen.getByLabelText(/Администратор контента/));
+    fireEvent.click(screen.getByLabelText(/Ограниченные права/));
     fireEvent.click(screen.getByLabelText(/^Заявки/));
     fireEvent.click(saveBtn());
     fireEvent.click(saveBtn());
 
-    expect(await screen.findByText("Права администратора контента сохранены")).toBeTruthy();
+    expect(await screen.findByText("Права администратора сохранены")).toBeTruthy();
     expect(target.adminSections).toEqual(["participations"]);
     expect(world.audit).toHaveLength(1);
   });
@@ -97,7 +97,7 @@ describe("AdminAccessPanel против PHP admin-sections", () => {
   it("500 от сервера: ошибка на экране, права в базе не изменились, выбор не потерян", async () => {
     server.routes.set(ROUTE, () => php500);
     render(<Host userId={target.id} start={null} />);
-    fireEvent.click(screen.getByLabelText(/Администратор контента/));
+    fireEvent.click(screen.getByLabelText(/Ограниченные права/));
     fireEvent.click(screen.getByLabelText(/^Новости/));
     fireEvent.click(saveBtn());
 
@@ -110,18 +110,18 @@ describe("AdminAccessPanel против PHP admin-sections", () => {
   it("таймаут: ошибка на экране, в базе ничего не поменялось", async () => {
     server.routes.set(ROUTE, () => "timeout");
     render(<Host userId={target.id} start={null} />);
-    fireEvent.click(screen.getByLabelText(/Администратор контента/));
+    fireEvent.click(screen.getByLabelText(/Ограниченные права/));
     fireEvent.click(saveBtn());
 
     expect((await screen.findByRole("alert")).textContent).toMatch(/\S/);
     expect(target.adminSections).toBeNull();
-    expect(screen.queryByText("Права администратора контента сохранены")).toBeNull();
+    expect(screen.queryByText("Права администратора сохранены")).toBeNull();
   });
 
   it("действует администратор контента (не системный): 403, на экране «нет прав», в базе без изменений", async () => {
     world.signIn(phpUser(101, { role: "Admin", adminSections: ["users"] }));
     render(<Host userId={target.id} start={null} />);
-    fireEvent.click(screen.getByLabelText(/Администратор контента/));
+    fireEvent.click(screen.getByLabelText(/Ограниченные права/));
     fireEvent.click(saveBtn());
 
     expect((await screen.findByRole("alert")).textContent).toBe("У вас нет прав на это действие.");
@@ -130,7 +130,7 @@ describe("AdminAccessPanel против PHP admin-sections", () => {
 
   it("чужой/несуществующий ID: 404, на экране «Запись не найдена»", async () => {
     render(<Host userId="0a000000-0000-4000-8000-00000000dead" start={null} />);
-    fireEvent.click(screen.getByLabelText(/Администратор контента/));
+    fireEvent.click(screen.getByLabelText(/Ограниченные права/));
     fireEvent.click(saveBtn());
 
     expect((await screen.findByRole("alert")).textContent).toContain("Запись не найдена");
@@ -140,7 +140,7 @@ describe("AdminAccessPanel против PHP admin-sections", () => {
     const vol = phpUser(3, { role: "Volunteer" });
     world.users.push(vol);
     render(<Host userId={vol.id} start={null} />);
-    fireEvent.click(screen.getByLabelText(/Администратор контента/));
+    fireEvent.click(screen.getByLabelText(/Ограниченные права/));
     fireEvent.click(saveBtn());
 
     expect((await screen.findByRole("alert")).textContent).toMatch(/\S/);

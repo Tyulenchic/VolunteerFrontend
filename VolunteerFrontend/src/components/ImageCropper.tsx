@@ -14,7 +14,7 @@ import type { ImageCropDto } from '../types/organization';
 
 export type CropRect = { x: number; y: number; w: number; h: number };
 
-export type ImagePurpose = 'avatar' | 'news' | 'event' | 'orgLogo' | 'orgCover' | 'post' | 'video' | 'booklet';
+export type ImagePurpose = 'avatar' | 'news' | 'event' | 'orgLogo' | 'orgCover' | 'profileCover' | 'post' | 'video' | 'booklet';
 
 export type PurposeConfig = {
   label: string;
@@ -46,6 +46,9 @@ export const PURPOSES: Record<ImagePurpose, PurposeConfig> = {
               previews: [{ label: 'Билет — телефон', aspect: 2 / 1 }, { label: 'Билет — компьютер', aspect: 2 / 3 }], tile: TILE },
   orgLogo:  { label: 'Логотип организации', aspect: 1,       min: [256, 256],   round: true,  note: 'Логотип в карточке организации' },
   orgCover: { label: 'Обложка организации', aspect: 16 / 5,  min: [1200, 375],                 note: 'Широкая обложка страницы организации' },
+  profileCover: { label: 'Шапка профиля',   aspect: 7 / 2,   min: [1400, 400],                 note: 'Широкая обложка над фото в вашем профиле',
+              // на телефоне шапка 2,4:1, на компьютере — около 5:1; кадр один, а в каждой рамке он вписывается сам
+              previews: [{ label: 'Телефон', aspect: 12 / 5 }, { label: 'Компьютер', aspect: 5 }] },
   booklet:  { label: 'Фото лица для книжки', aspect: 3 / 4,   min: [600, 800],                  note: 'Чёткое фото лица анфас, вертикальное 3×4, как на документы' },
   video:    { label: 'Обложка видео',      aspect: 16 / 9,  min: [640, 360],                  note: 'Обложка видео на главной странице' },
   post:     { label: 'Фото публикации',     aspect: 4 / 3,   min: [600, 450],                  note: 'Фото в ленте организации',

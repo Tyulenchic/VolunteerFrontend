@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
@@ -7,6 +7,7 @@ import type {ParticipationResponseDto} from "../../types/event.ts";
 import { SecureImage } from '../../components/SecureImage';
 import { Avatar } from '../../components/ui/Avatar';
 import { categoryLabel } from '../../utils/eventCategories';
+import { mapApiError } from '../../utils/apiError';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -169,9 +170,11 @@ function StatPill({ icon, value, label }: { icon: string; value: number; label: 
     );
 }
 
-function ActivityCard({ rec, onRevoke }: {
+function ActivityCard({ rec, revoking, onRevoke }: {
     rec: ParticipationRecord;
-    onRevoke: (id: string) => void;
+    /** Отзыв уже отправлен: кнопки заблокированы до ответа сервера. */
+    revoking: boolean;
+    onRevoke: (id: string) => Promise<void>;
 }) {
     const m = STATUS_META[rec.status];
     const [confirming, setConfirming] = useState(false);
@@ -203,6 +206,7 @@ function ActivityCard({ rec, onRevoke }: {
         </span>
                 {rec.status === 'Pending' && !confirming && (
                     <button
+                        disabled={revoking}
                         onClick={() => setConfirming(true)}
                         className="text-[0.8125rem] text-gray-400 hover:text-red-500 transition"
                     >
@@ -212,12 +216,14 @@ function ActivityCard({ rec, onRevoke }: {
                 {confirming && (
                     <div className="flex gap-2">
                         <button
-                            onClick={() => { onRevoke(rec.id); setConfirming(false); }}
-                            className="text-[0.8125rem] text-red-600 font-semibold hover:underline"
+                            disabled={revoking}
+                            onClick={async () => { await onRevoke(rec.id); setConfirming(false); }}
+                            className="text-[0.8125rem] text-red-600 font-semibold hover:underline disabled:opacity-60"
                         >
-                            Да, отозвать
+                            {revoking ? 'Отзываем…' : 'Да, отозвать'}
                         </button>
                         <button
+                            disabled={revoking}
                             onClick={() => setConfirming(false)}
                             className="text-[0.8125rem] text-gray-400 hover:underline"
                         >
@@ -350,6 +356,9 @@ export function MyFeedPage() {
     const [appliedIds, setAppliedIds]   = useState<Set<string>>(new Set());
     // IDs currently in flight (POST in progress)
     const [applyingIds, setApplyingIds] = useState<Set<string>>(new Set());
+    // IDs of participations being withdrawn (DELETE in progress)
+    const [revokingIds, setRevokingIds] = useState<Set<string>>(new Set());
+    const revokingRef = useRef<Set<string>>(new Set());
 
     // tab: 'feed' | 'history'
     const [tab, setTab] = useState<'feed' | 'history'>('feed');
@@ -364,7 +373,7 @@ export function MyFeedPage() {
             const ids = new Set(d.activities.filter(a => a.status !== 'Withdrawn').map(a => a.eventId));
             setAppliedIds(ids);
         } catch (e: unknown) {
-            setError(e instanceof Error ? e.message : 'Ошибка загрузки');
+            setError(mapApiError(e));
         } finally {
             setLoading(false);
         }
@@ -372,35 +381,55 @@ export function MyFeedPage() {
 
     useEffect(() => { load(); }, [load]);
 
-    const handleApply = async (eventId: string) => {
-        setApplyingIds(prev => new Set(prev).add(eventId));
+    /** Перечитать ленту после действия. Само действие уже выполнено: сбой здесь не выдаём за его ошибку. */
+    const refreshAfterAction = async () => {
         try {
-            await applyToEvent(eventId);
-            setAppliedIds(prev => new Set(prev).add(eventId));
-            notify('Заявка успешно отправлена! 🎉');
-            const fresh = await fetchFeed();
-            setData(fresh);
-        } catch (e: unknown) {
-            notify(e instanceof Error ? e.message : 'Ошибка при подаче заявки', 'error');
-        } finally {
-            setApplyingIds(prev => { const s = new Set(prev); s.delete(eventId); return s; });
-        }
-    };
-
-    const handleRevoke = async (participationId: string) => {
-        try {
-            try {
-                await apiClient.delete(`/api/participations/${participationId}`);
-            } catch {
-                throw new Error('Не удалось отозвать заявку');
-            }
-            notify('Заявка отозвана');
             const fresh = await fetchFeed();
             setData(fresh);
             setAppliedIds(new Set(fresh.activities.filter(a => a.status !== 'Withdrawn').map(a => a.eventId)));
         } catch (e: unknown) {
-            notify(e instanceof Error ? e.message : 'Ошибка', 'error');
+            console.warn('[feed] не удалось обновить ленту после действия', e);
         }
+    };
+
+    const handleApply = async (eventId: string) => {
+        setApplyingIds(prev => new Set(prev).add(eventId));
+        try {
+            await applyToEvent(eventId);
+        } catch (e: unknown) {
+            notify(mapApiError(e), 'error');
+            setApplyingIds(prev => { const s = new Set(prev); s.delete(eventId); return s; });
+            return;
+        }
+        setAppliedIds(prev => new Set(prev).add(eventId));
+        notify('Заявка успешно отправлена! 🎉');
+        await refreshAfterAction();
+        setApplyingIds(prev => { const s = new Set(prev); s.delete(eventId); return s; });
+    };
+
+    const handleRevoke = async (participationId: string) => {
+        // Повторный клик, пока отзыв этой заявки ещё идёт, ничего не отправляет.
+        if (revokingRef.current.has(participationId)) return;
+        revokingRef.current.add(participationId);
+        setRevokingIds(prev => new Set(prev).add(participationId));
+        const done = () => {
+            revokingRef.current.delete(participationId);
+            setRevokingIds(prev => { const s = new Set(prev); s.delete(participationId); return s; });
+        };
+        try {
+            await apiClient.delete(`/api/participations/${participationId}`);
+        } catch (e: unknown) {
+            notify(mapApiError(e), 'error');
+            done();
+            return;
+        }
+        notify('Заявка отозвана');
+        // Сразу отражаем отзыв в истории: если перечитать ленту не получится, статус всё равно верный.
+        const revoked = data?.activities.find(a => a.id === participationId);
+        setData(d => d && { ...d, activities: d.activities.map(a => (a.id === participationId ? { ...a, status: 'Withdrawn' as const } : a)) });
+        if (revoked) setAppliedIds(prev => { const s = new Set(prev); s.delete(revoked.eventId); return s; });
+        await refreshAfterAction();
+        done();
     };
 
     // ── Loading state
@@ -613,7 +642,7 @@ export function MyFeedPage() {
                             ) : (
                                 <div className="grid lg:grid-cols-2 gap-3 max-w-4xl">
                                     {sortedActivities.map(rec => (
-                                        <ActivityCard key={rec.id} rec={rec} onRevoke={handleRevoke} />
+                                        <ActivityCard key={rec.id} rec={rec} revoking={revokingIds.has(rec.id)} onRevoke={handleRevoke} />
                                     ))}
                                 </div>
                             )}

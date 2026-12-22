@@ -79,7 +79,9 @@ test('Шаг 5. Вход и профиль', async ({ page }) => {
   await loginViaUi(page, volunteer.email);
   // После входа сайт сам идёт /profile → /users/{id}. Переход на /#/profile посреди этого перенаправления сбивал его:
   // адрес оставался /profile, а уже отработавший <Navigate> второй раз не срабатывал — пустая страница. Ждём, пока дойдёт.
+  // Адрес меняется сразу, а страница рисуется в переходе React, пока грузится её чанк, — поэтому ждём сам профиль.
   await expect(page).toHaveURL(/#\/users\//);
+  await expect(page.getByRole('main').getByText(volunteer.lastName).first()).toBeVisible();
   await page.goto('/#/profile');
   await expect(page).toHaveURL(/#\/(profile|users\/)/);
   await expect(page.getByRole('main').getByText(volunteer.lastName).first()).toBeVisible();
@@ -99,7 +101,9 @@ test('Шаг 6. Организатор создаёт мероприятие (ч
   await dates.nth(0).fill(localInput(hoursFromNow(-1)));
   await dates.nth(1).fill(localInput(hoursFromNow(3)));
   await dialog.getByPlaceholder('Не ограничено').fill('2');
-  await dialog.locator('#event-category').selectOption({ index: 1 });
+  // Категория — свой выпадающий список (CategoryPicker), не <select>: открыть и выбрать первую категорию.
+  await dialog.locator('#event-category').click();
+  await page.getByRole('listbox', { name: 'Категории' }).getByRole('option').first().click();
   const create = waitForApi(page, 'POST', /\/api\/events$/);
   await dialog.getByRole('button', { name: 'Создать мероприятие' }).click();
   const response = await create;

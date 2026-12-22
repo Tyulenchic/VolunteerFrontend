@@ -27,9 +27,29 @@ export interface SystemStatusDto {
   log: {
     errorsToday: number;
     slowRequestsToday: number;
-    recentErrors: { at: string; level: string; message: string; traceId: string | null }[];
+    recentErrors: LogEntryDto[];
+  };
+  /** Что сейчас есть на сайте — для администратора. */
+  site: {
+    users: number; volunteers: number; organizers: number; admins: number; newUsersThisWeek: number; blockedUsers: number;
+    organizations: number; publishedEvents: number; draftEvents: number; completedEvents: number; pendingApplications: number;
+    newHelpRequests: number; helpRequestsInWork: number; tasksToReview: number; confirmedHours: number;
+  };
+  /** Как работает программа — для разработчика. */
+  developer: {
+    environment: string; debug: boolean; symfony: string; serverTime: string; missingExtensions: string[];
+    /** Таблицы и колонки, которых не хватает в базе для этой версии программы. */
+    missingSchema: string[];
+    requests24h: { total: number; serverErrors: number; clientErrors: number; averageMs: number; maxMs: number };
+    logFiles: { name: string; sizeKb: number }[];
+    /** Страница починки, которая открывается, даже когда сайт не работает; null — ключ для неё не задан. */
+    emergencyUrl: string | null;
   };
 }
+
+export interface LogEntryDto { at: string; level: string; message: string; traceId: string | null; }
+export type LogKind = 'errors' | 'slow' | 'all';
+export interface RepairStepDto { key: string; title: string; ok: boolean; message: string; }
 
 export interface UserEmailDto {
   id: string;
@@ -102,6 +122,18 @@ export const systemApi = {
   async runTasks(): Promise<{ ran: boolean; emails: number }> {
     const res = await apiClient.post<{ ran: boolean; emails: number }>(`${API_BASE}/tasks/run`);
     return res.data;
+  },
+
+  /** Записи журнала порциями, новые первыми. */
+  async getLog(kind: LogKind, skip: number, take: number): Promise<{ items: LogEntryDto[]; total: number }> {
+    const res = await apiClient.get<{ items: LogEntryDto[]; total: number }>(`${API_BASE}/log`, { params: { kind, skip, take } });
+    return res.data;
+  },
+
+  /** Все безопасные действия по восстановлению сайта одной кнопкой. */
+  async repair(): Promise<RepairStepDto[]> {
+    const res = await apiClient.post<{ steps: RepairStepDto[] }>(`${API_BASE}/repair`, undefined, { timeout: 120_000 });
+    return res.data.steps;
   },
 
   /** Что сайт отправлял пользователю и дошло ли. */

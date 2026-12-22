@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { reportsApi, REPORT_TEXT_MAX, type ContentReport, type ReportResolution, type ReportStatus } from '../../api/moderation';
 import { useNotification } from '../../context/NotificationContext';
@@ -36,15 +36,19 @@ export function ReportsQueue({ onOpenCountChange }: { onOpenCountChange?: (count
   const [error, setError] = useState<string | null>(null);
   const [resolving, setResolving] = useState<ContentReport | null>(null);
 
+  // Номер последнего запроса: при быстром переключении фильтра ответ от прошлого не ложится поверх нового.
+  const request = useRef(0);
   const load = useCallback(async () => {
+    const id = ++request.current;
     setLoading(true); setError(null);
     try {
       const page = await reportsApi.list(filter === 'All' ? null : filter, skip, TAKE);
+      if (id !== request.current) return;
       if (page.items.length === 0 && skip > 0) { setSkip(Math.max(0, skip - TAKE)); return; }
       setItems(page.items); setTotal(page.totalCount);
       if (filter === 'Open') onOpenCountChange?.(page.totalCount);
-    } catch (err) { setError(adminErrorMessage(err, 'Не удалось загрузить жалобы.')); }
-    finally { setLoading(false); }
+    } catch (err) { if (id === request.current) setError(adminErrorMessage(err, 'Не удалось загрузить жалобы.')); }
+    finally { if (id === request.current) setLoading(false); }
   }, [filter, skip, onOpenCountChange]);
   useEffect(() => { void load(); }, [load]);
 

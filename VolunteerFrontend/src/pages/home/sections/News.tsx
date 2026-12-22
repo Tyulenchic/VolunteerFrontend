@@ -9,6 +9,7 @@ import { Spinner } from '../../../components/Spinner';
 import { BlockAction, VolButton } from '../../../components/afisha/VolButton';
 import { VolSectionHead } from '../../../components/afisha/VolSectionHead';
 import { VolIcon } from '../../../components/afisha/VolIcon';
+import { PublicError } from '../../../components/PublicStates';
 
 const fmtDate = (s: string) => new Date(s).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -21,15 +22,20 @@ export function News() {
   const all = useSiteText('home.news.all', H.newsAll);
   const [items, setItems] = useState<NewsResponseDto[]>([]);
   const [loading, setLoading] = useState(true);
+  // Ошибка сервера или обрыв связи — не «новостей нет»: человек должен видеть, что можно повторить.
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let alive = true;
+    setLoading(true);
+    setFailed(false);
     newsApi.getActual(0, 3)
       .then(res => { if (alive) setItems(res.items); })
-      .catch(() => { if (alive) setItems([]); })
+      .catch(() => { if (alive) { setItems([]); setFailed(true); } })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, []);
+  }, [attempt]);
 
   const [first, ...rest] = items;
 
@@ -38,6 +44,8 @@ export function News() {
       <VolSectionHead title={title} />
       {loading ? (
         <div className="flex justify-center py-10 text-vol-accent"><Spinner /></div>
+      ) : failed ? (
+        <PublicError message="Не удалось загрузить новости. Проверьте подключение и попробуйте ещё раз." onRetry={() => setAttempt(a => a + 1)} />
       ) : !first ? (
         <p className="py-6 text-center text-[14px] text-vol-muted">{empty}</p>
       ) : (
