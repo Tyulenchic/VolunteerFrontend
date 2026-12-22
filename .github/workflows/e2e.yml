@@ -102,6 +102,9 @@ jobs:
           E2E_RESET_CMD: php ${{ github.workspace }}/api/bin/console cache:pool:clear cache.app
           # Testomat.io (реестр TEST-9): без секрета TESTOMATIO отчёт просто не отправляется.
           TESTOMATIO: ${{ secrets.TESTOMATIO }}
+          # Без этого отчёт создаёт прогон, но тесты не попадают в раздел Tests: заводим отсутствующие тесты по их результатам.
+          TESTOMATIO_CREATE: '1'
+          TESTOMATIO_WORKDIR: ${{ github.workspace }}/frontend/VolunteerFrontend
           TESTOMATIO_TITLE: e2e main ${{ github.head_ref || github.ref_name }} ${{ github.sha }}
         run: |
           if [ -n "$TESTOMATIO" ]; then npm i --no-save --no-audit --no-fund @testomatio/reporter@2.31.0; fi
