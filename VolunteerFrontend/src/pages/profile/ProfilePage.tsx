@@ -9,6 +9,7 @@ import { eventsApi } from '../../api/events';
 import { publicUsersApi } from '../../api/publicUsers';
 import { Spinner } from '../../components/Spinner';
 import { Button } from '../../components/ui/Button';
+import { PublicError } from '../../components/PublicStates';
 import { useAuthBlobUrl } from '../../components/SecureImage';
 import { DossierExportButtons } from '../../components/DossierExportButtons';
 import { AvatarPanel, type AvatarPanelHandle } from '../../components/profile/AvatarPanel';
@@ -21,6 +22,7 @@ import { ShareProfileButton } from '../../components/profile/ShareProfileButton'
 import { ProfileMenu } from '../../components/profile/ProfileMenu';
 import { CoverEditButton } from '../../components/profile/CoverEditButton';
 import { PhotoEditorModal } from '../../components/PhotoField';
+import { mapApiError } from '../../utils/apiError';
 import { checkPhone, phoneError, PHONE_HINT, PHONE_PLACEHOLDER } from '../../utils/phone';
 import { CancelParticipationDialog } from '../../components/CancelParticipationDialog';
 import type { ProfileEventDto, PublicUserDto } from '../../types/user';
@@ -97,6 +99,7 @@ export function ProfilePage() {
 
   const [activities, setActivities] = useState<ParticipationResponseDto[]>([]);
   const [actLoading, setActLoading] = useState(true);
+  const [actFailed, setActFailed] = useState(false);
 
   // Обложка: выбранный файл показывается сразу; пока обложка на проверке, публичного адреса нет — владельцу она
   // приходит по адресу с токеном (как аватар), остальные видят стандартную обложку сайта.
@@ -117,8 +120,11 @@ export function ProfilePage() {
 
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<ParticipationResponseDto | null>(null);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const openCancel = (a: ParticipationResponseDto) => { setCancelError(null); setCancelling(a); };
   const handleCancel = async (reason: string) => {
     if (!cancelling) return;
+    setCancelError(null);
     setWithdrawingId(cancelling.id);
     try {
       await eventsApi.cancelParticipation(cancelling.id, reason);
@@ -127,7 +133,7 @@ export function ProfilePage() {
       notify(cancelling.status === 'Approved' ? 'Вы отказались от участия. Организатор получит уведомление.' : 'Заявка отозвана', 'info');
       setCancelling(null);
     } catch (err) {
-      capture(err);
+      setCancelError(`${cancelling.status === 'Approved' ? 'Не удалось отказаться от участия.' : 'Не удалось отозвать заявку.'} ${mapApiError(err)}`);
     } finally {
       setWithdrawingId(null);
     }
@@ -157,12 +163,14 @@ export function ProfilePage() {
   }, []);
 
   // Заявки нужны сразу: из подтверждённых строится лента «Мои мероприятия», остальные — вкладка «Мои заявки».
-  useEffect(() => {
+  const loadActivities = () => {
     eventsApi.getMyParticipations()
-      .then(setActivities)
-      .catch(() => notify('Не удалось загрузить мероприятия', 'error'))
+      .then(list => { setActivities(list); setActFailed(false); })
+      .catch(() => { setActFailed(true); notify('Не удалось загрузить мероприятия', 'error'); })
       .finally(() => setActLoading(false));
-  }, []);
+  };
+  useEffect(loadActivities, []);
+  const retryActivities = () => { setActLoading(true); loadActivities(); };
 
   // «Как видят другие»: профиль так, как его отдаёт сервер посторонним (с учётом скрытых полей).
   useEffect(() => {
@@ -322,6 +330,8 @@ export function ProfilePage() {
       <h2 className="mb-5 font-display text-[1.375rem] font-bold text-vol-head sm:text-[1.625rem]">Мои заявки на мероприятия</h2>
       {actLoading
         ? <div className="flex justify-center py-10"><Spinner /></div>
+        : actFailed
+          ? <div className="rounded-2xl border border-vol-line bg-vol-surface px-4"><PublicError message="Не удалось загрузить ваши заявки." onRetry={retryActivities} /></div>
         : activities.length === 0
           ? <div className="rounded-2xl border border-vol-line bg-vol-surface py-10 text-center">
               <i className="fas fa-calendar-times mb-3 block text-4xl text-vol-rule" aria-hidden />
@@ -343,13 +353,13 @@ export function ProfilePage() {
                   </div>
                   <div className="flex flex-shrink-0 items-center gap-2">
                     {a.status === 'Pending' && (
-                      <button onClick={() => setCancelling(a)} disabled={withdrawingId === a.id}
+                      <button onClick={() => openCancel(a)} disabled={withdrawingId === a.id}
                         className="press-flat h-8 rounded-control border border-red-200 bg-vol-surface px-3 text-meta font-semibold text-vol-warn hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50">
                         {withdrawingId === a.id ? <i className="fas fa-spinner fa-spin" /> : 'Отозвать'}
                       </button>
                     )}
                     {a.status === 'Approved' && (
-                      <button onClick={() => setCancelling(a)} disabled={withdrawingId === a.id}
+                      <button onClick={() => openCancel(a)} disabled={withdrawingId === a.id}
                         className="press-flat h-8 rounded-control border border-red-200 bg-vol-surface px-3 text-meta font-semibold text-vol-warn hover:bg-red-50 disabled:opacity-50">
                         Не смогу прийти
                       </button>
@@ -681,7 +691,7 @@ export function ProfilePage() {
         )}
       </div>
       <CancelParticipationDialog isOpen={cancelling !== null} eventTitle={cancelling?.eventTitle ?? ''} approved={cancelling?.status === 'Approved'}
-        busy={cancelling !== null && withdrawingId === cancelling.id} onConfirm={handleCancel} onClose={() => setCancelling(null)} />
+        busy={cancelling !== null && withdrawingId === cancelling.id} error={cancelError} onConfirm={handleCancel} onClose={() => setCancelling(null)} />
       {coverEditor && (
         <PhotoEditorModal purpose="profileCover" mode={coverEditor}
           currentSrc={coverPreview ?? ownCover ?? user.coverUrl ?? null} currentCrop={user.coverCrop ?? null}
