@@ -81,7 +81,8 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
   const { error, setError } = useApiError();
   const { user: me, isSystemAdmin } = useAuth();
   const confirm = useConfirm();
-  const [sections, setSections] = useState<string[] | null>(user.adminSections ?? null);
+  // undefined — сервер не прислал разделы (их видят только главный администратор и владелец «Прав»): права неизвестны.
+  const [sections, setSections] = useState<string[] | null | undefined>(user.adminSections);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showDossier, setShowDossier] = useState(false);
@@ -119,7 +120,7 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
             <p className="text-ink-900 text-lg font-bold break-words">{name}</p>
             <p className="text-ink-500 text-sm break-words">{user.email}</p>
             <div className="flex items-center gap-2 mt-1">
-            <StatusBadge tone={ROLE_TONE[user.role] ?? 'neutral'}>{user.role === 'Admin' ? adminRoleLabel(sections) : ROLE_LABEL[user.role]}</StatusBadge>
+            <StatusBadge tone={ROLE_TONE[user.role] ?? 'neutral'}>{user.role === 'Admin' && sections !== undefined ? adminRoleLabel(sections) : ROLE_LABEL[user.role]}</StatusBadge>
               <StatusBadge tone={accountStatus(user).tone}>{accountStatus(user).label}</StatusBadge>
             </div>
           </div>
@@ -178,7 +179,7 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
           <EmailSupportPanel userId={user.id} emailConfirmed={user.emailConfirmed !== false} onDone={() => { onRefresh(); onClose(); }} />
         )}
 
-        {user.role === 'Admin' && !user.isDeleted && isSystemAdmin && user.id !== me?.id && (
+        {user.role === 'Admin' && !user.isDeleted && isSystemAdmin && user.id !== me?.id && sections !== undefined && (
           <AdminAccessPanel userId={user.id} initial={sections} onSaved={setSections} />
         )}
 
