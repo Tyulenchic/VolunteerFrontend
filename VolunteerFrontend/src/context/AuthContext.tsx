@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import axios from "axios";
 import { usersApi } from "../api/users";
 import { authApi } from "../api/auth";
@@ -35,10 +35,15 @@ const SESSION_CHECK_INTERVAL_MS = 60_000;
 const isDefinitiveUnauthorized = (err: unknown) =>
   axios.isAxiosError(err) && err.response?.status === 401 && !isRefreshUnavailable(err);
 
+/** Тот же профиль, что уже показан: новый объект не нужен (иначе эффекты с зависимостью [user] сбрасывали бы формы). */
+const sameProfile = (a: UserResponseDto | null, b: UserResponseDto) => a !== null && JSON.stringify(a) === JSON.stringify(b);
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
+  /** Растёт при каждом применении профиля из restore/login/refreshUser: ответ проверки, ушедшей раньше, уже устарел. */
+  const profileWrites = useRef(0);
 
   /**
    * Восстановление сессии (при старте и по «Повторить»):
@@ -57,7 +62,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (result === "invalid") { setUser(null); return; }
         if (result === "unavailable") { setUnavailable(true); return; }
       }
-      setUser(await usersApi.getMe());
+      const me = await usersApi.getMe();
+      profileWrites.current++;
+      setUser(me);
     } catch (err) {
       if (isDefinitiveUnauthorized(err)) { clearSession(); setUser(null); }
       else setUnavailable(true);
@@ -73,23 +80,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Сеанс могли завершить с другого устройства: проверяем раз в минуту и при возвращении на вкладку.
   // 401 после неудачного refresh очищает сессию — устройство выходит из аккаунта само. Временный сбой игнорируется.
+  // Свежий профиль применяется: снятая роль или суженные разделы админки видны без перезагрузки.
   const signedIn = user !== null;
   useEffect(() => {
     if (!signedIn) return;
+    let active = true;
     const verify = async () => {
       if (document.visibilityState === "hidden" || !hasSession()) return;
-      try { await usersApi.getMe(); }
+      const writesAtStart = profileWrites.current;
+      try {
+        const me = await usersApi.getMe();
+        // Ответ, пришедший после выхода или размонтирования, не должен вернуть пользователя;
+        // ответ, обогнанный свежим refreshUser (сохранили профиль, пока шла проверка), не должен его откатить.
+        if (!active || !hasSession() || profileWrites.current !== writesAtStart) return;
+        setUser(prev => (sameProfile(prev, me) ? prev : me));
+      }
       catch (err) { if (isDefinitiveUnauthorized(err)) { clearSession(); setUser(null); } }
     };
     const timer = window.setInterval(() => { void verify(); }, SESSION_CHECK_INTERVAL_MS);
     document.addEventListener("visibilitychange", verify);
-    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", verify); };
+    return () => { active = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", verify); };
   }, [signedIn]);
 
   /** Перечитать профиль (после правок). Временный сбой не разлогинивает: прежний user сохраняется. */
   const refreshUser = useCallback(async () => {
     try {
-      setUser(await usersApi.getMe());
+      const me = await usersApi.getMe();
+      profileWrites.current++;
+      setUser(me);
     } catch (err) {
       if (isDefinitiveUnauthorized(err)) { clearSession(); setUser(null); }
     }
@@ -98,7 +116,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (dto: LoginDto) => {
     await authApi.login(dto);
     try {
-      setUser(await usersApi.getMe());
+      const me = await usersApi.getMe();
+      profileWrites.current++;
+      setUser(me);
     } catch (err) {
       clearSession(); // не оставляем «полусессию»: токены есть, а профиль загрузить не удалось
       throw err;

@@ -13,6 +13,7 @@ import { NotFoundState } from './components/afisha/NotFoundState';
 import { ProtectedRoute, AdminRoute, GuestRoute, OrganizerRoute } from './components/ProtectedRoute';
 import { SiteContentProvider } from './context/SiteContentContext';
 import { ConfirmProvider } from './components/ui/ConfirmDialog';
+import { RouteErrorBoundary } from './components/ErrorBoundary';
 
 
 
@@ -107,6 +108,9 @@ export default function App() {
         <SiteContentProvider>
         <ConfirmProvider>
           <Suspense fallback={<PageFallback />}>
+          {/* Страницы без каркаса (вход, регистрация, подтверждение почты) и падение самой шапки: меню нет, поэтому
+              полноэкранная заглушка с «На главную»; сбрасывается переходом. */}
+          <RouteErrorBoundary variant="page">
           <Routes>
             {/* ── Auth standalone (no navbar/footer) ─────────── */}
             <Route element={<GuestRoute />}>
@@ -191,6 +195,7 @@ export default function App() {
             {/* ── 404 ─────────────────────────────────────────── */}
             <Route path="*" element={<WL><NotFound /></WL>} />
           </Routes>
+          </RouteErrorBoundary>
           </Suspense>
         </ConfirmProvider>
         </SiteContentProvider>

@@ -1,0 +1,119 @@
+name: E2E (Playwright)
+
+# Сквозные тесты фронтенда против настоящего PHP API (volunteer-pmr-api) и одноразовой MySQL.
+# Репозиторий API приватный: нужен секрет API_REPO_TOKEN — fine-grained токен с правом Contents: Read на volunteer-pmr-api.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Основной набор: всё, кроме тестов с тегом @known-bug. Блокирующий, должен быть зелёным.
+  # Тесты на известные неисправленные баги (@known-bug, e2e/11-deploy-csp, e2e/12-chunk-errors) живут
+  # в отдельном draft PR known-bugs (PROC-5) и в main не попадают.
+  e2e:
+    name: e2e (main)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      E2E_DB_URL: mysql://root:root@127.0.0.1:3306/volunteer_e2e
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: volunteer_e2e
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -proot" --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - name: Проверить секрет доступа к API
+        env:
+          API_REPO_TOKEN: ${{ secrets.API_REPO_TOKEN }}
+        run: |
+          if [ -z "$API_REPO_TOKEN" ]; then
+            echo "::error::Нет секрета API_REPO_TOKEN: без него не скачать приватный репозиторий volunteer-pmr-api."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          path: frontend
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Tyulenchic/volunteer-pmr-api
+          token: ${{ secrets.API_REPO_TOKEN }}
+          path: api
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_mysql, mbstring, intl, gd, zip, xml, ctype, iconv
+          tools: composer
+
+      - name: API — зависимости, настройка, схема БД
+        working-directory: api
+        run: |
+          composer install --no-interaction --no-progress
+          cat > .env.local <<'ENV'
+          APP_ENV=dev
+          APP_DEBUG=1
+          APP_SECRET=e2e-ci-secret-not-for-production-0000
+          DATABASE_URL="mysql://root:root@127.0.0.1:3306/volunteer_e2e?serverVersion=8.0.36&charset=utf8mb4"
+          JWT_SECRET=e2e-ci-jwt-secret-for-tests-only-0123456789
+          APP_BASE_URL=http://127.0.0.1:8000
+          APP_FRONTEND_BASE_URL=http://localhost:3000
+          APP_ADMIN_EMAIL=admin@example.com
+          SMTP_SENDER_EMAIL=noreply@example.com
+          ALLOWED_ORIGINS=http://localhost:3000
+          AUTH_FAILURE_DELAY_MS=0
+          ENV
+          sed -i 's/^ *//' .env.local
+          php bin/console doctrine:migrations:migrate --no-interaction
+          php bin/console app:config:check
+
+      - name: API — запуск
+        working-directory: api
+        run: |
+          PHP_CLI_SERVER_WORKERS=4 nohup php -S 127.0.0.1:8000 -t public > ../php-server.log 2>&1 &
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:8000/api/health/ready && exit 0; sleep 1; done
+          cat ../php-server.log; exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/VolunteerFrontend/package-lock.json
+
+      - name: Фронтенд — зависимости и браузер
+        working-directory: frontend/VolunteerFrontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Playwright — основной набор (без @known-bug)
+        working-directory: frontend/VolunteerFrontend
+        env:
+          E2E_RESET_CMD: php ${{ github.workspace }}/api/bin/console cache:pool:clear cache.app
+          # Testomat.io (реестр TEST-9): без секрета TESTOMATIO отчёт просто не отправляется.
+          TESTOMATIO: ${{ secrets.TESTOMATIO }}
+          TESTOMATIO_TITLE: e2e main ${{ github.head_ref || github.ref_name }} ${{ github.sha }}
+        run: |
+          if [ -n "$TESTOMATIO" ]; then npm i --no-save --no-audit --no-fund @testomatio/reporter@2.31.0; fi
+          npx playwright test --grep-invert @known-bug
+
+      - name: Отчёт
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-main
+          path: |
+            frontend/VolunteerFrontend/playwright-report
+            frontend/VolunteerFrontend/test-results
+            php-server.log
+          retention-days: 14

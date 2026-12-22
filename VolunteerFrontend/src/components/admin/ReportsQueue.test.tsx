@@ -1,84 +1,121 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { AxiosError, type InternalAxiosRequestConfig } from "axios";
-import { MemoryRouter } from "react-router-dom";
-import { reportsApi, type ContentReport } from "../../api/moderation";
-import { NotificationProvider } from "../../context/NotificationContext";
+import { beforeEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { ReportsQueue } from "./ReportsQueue";
+import { FakeServer } from "../../test/fakeServer";
+import { PhpWorld, php500, phpUser } from "../../test/phpBackend";
+import { renderRoutes } from "../../test/render";
 
-const report: ContentReport = {
-  id: "r1", reporterUserId: "u1", targetUserId: "u2", targetDisplayName: "Иван Петров",
-  reason: "InappropriateName", comment: "грубое имя", status: "Open", resolution: null,
-  resolutionNote: null, createdAt: "2026-06-01T12:00:00Z", resolvedAt: null,
-};
+/**
+ * Очередь жалоб против модели PHP /api/admin/moderation/reports (ModerationService::resolveReport, ContentReport::close).
+ * Без моков reportsApi: проверяется экран модератора и запись жалобы «в базе».
+ */
 
-const page = (items: ContentReport[]) => ({ items, totalCount: items.length, skip: 0, take: 20 });
+let server: FakeServer;
+let world: PhpWorld;
+const moderator = phpUser(100, { role: "Admin" });
+const ivan = phpUser(2, { firstName: "Иван", lastName: "Петров" });
 
-const domainError = (message: string) => {
-  const config = { headers: {} } as InternalAxiosRequestConfig;
-  return new AxiosError("HTTP 400", AxiosError.ERR_BAD_REQUEST, config, {}, {
-    status: 400, statusText: "400", headers: {}, config, data: { error: message, code: "DomainError" },
-  });
-};
+beforeEach(() => {
+  cleanup();
+  localStorage.clear();
+  server = new FakeServer();
+  world = new PhpWorld(server);
+  world.signIn(moderator);
+});
 
-const renderQueue = (onOpenCountChange?: (n: number) => void) => render(
-  <NotificationProvider>
-    <MemoryRouter><ReportsQueue onOpenCountChange={onOpenCountChange} /></MemoryRouter>
-  </NotificationProvider>,
-);
-
-beforeEach(() => { cleanup(); });
-afterEach(() => { vi.restoreAllMocks(); });
+const openQueue = () => renderRoutes([{ path: "/", element: <ReportsQueue /> }]);
 
 describe("ReportsQueue", () => {
-  it("lists open reports first and reports the open count for the tab badge", async () => {
-    const list = vi.spyOn(reportsApi, "list").mockResolvedValue(page([report]));
-    const counted = vi.fn();
-    renderQueue(counted);
+  it("показывает открытую жалобу: на кого, причину и комментарий", async () => {
+    world.report(1, ivan, { comment: "грубое имя" });
+    openQueue();
 
     expect(await screen.findByText("Иван Петров")).toBeTruthy();
     expect(screen.getByText("Недопустимое имя")).toBeTruthy();
     expect(screen.getByText("«грубое имя»")).toBeTruthy();
-    expect(list).toHaveBeenCalledWith("Open", 0, 20);
-    expect(counted).toHaveBeenCalledWith(1);
   });
 
-  it("resolves a report with the chosen measure and note, then reloads the queue", async () => {
-    vi.spyOn(reportsApi, "list").mockResolvedValueOnce(page([report])).mockResolvedValue(page([]));
-    const resolve = vi.spyOn(reportsApi, "resolve").mockResolvedValue();
-    renderQueue();
+  it("мера «Заблокировать» с заметкой: пользователь заблокирован, жалоба закрыта, очередь пуста", async () => {
+    const r = world.report(1, ivan);
+    openQueue();
 
     fireEvent.click(await screen.findByRole("button", { name: /Рассмотреть/ }));
     fireEvent.click(screen.getByRole("radio", { name: /Заблокировать/ }));
     fireEvent.change(screen.getByLabelText(/Заметка модератора/), { target: { value: "  спам  " } });
     fireEvent.click(screen.getByRole("button", { name: "Применить меру и закрыть" }));
 
-    await waitFor(() => expect(resolve).toHaveBeenCalledWith("r1", "BlockUser", "спам"));
     expect(await screen.findByText("Открытых жалоб нет")).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(r).toMatchObject({ status: "Resolved", resolution: "BlockUser", resolutionNote: "спам" });
+    expect(world.account(ivan.id).isActive).toBe(false);
   });
 
-  it("keeps the dialog open and shows the server reason when the measure is not applicable", async () => {
-    vi.spyOn(reportsApi, "list").mockResolvedValue(page([report]));
-    vi.spyOn(reportsApi, "resolve").mockRejectedValue(domainError("У пользователя нет аватара."));
-    renderQueue();
+  it("«Закрыть без мер» без заметки: жалоба отклонена, заметка пустая, пользователь не тронут", async () => {
+    const r = world.report(1, ivan);
+    openQueue();
+
+    fireEvent.click(await screen.findByRole("button", { name: /Рассмотреть/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Закрыть без мер" }));
+
+    expect(await screen.findByText("Открытых жалоб нет")).toBeTruthy();
+    expect(r).toMatchObject({ status: "Dismissed", resolution: "Dismiss", resolutionNote: null });
+    expect(world.account(ivan.id).isActive).toBe(true);
+  });
+
+  it("мера неприменима (у пользователя нет аватара): диалог остаётся, причина сервера видна, жалоба открыта", async () => {
+    const r = world.report(1, ivan);
+    openQueue();
 
     fireEvent.click(await screen.findByRole("button", { name: /Рассмотреть/ }));
     fireEvent.click(screen.getByRole("radio", { name: /Удалить фото/ }));
     fireEvent.click(screen.getByRole("button", { name: "Применить меру и закрыть" }));
 
-    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toMatch(/нет аватара/);
     expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(r.status).toBe("Open");
   });
 
-  it("dismissing sends no note when the note is empty", async () => {
-    vi.spyOn(reportsApi, "list").mockResolvedValue(page([report]));
-    const resolve = vi.spyOn(reportsApi, "resolve").mockResolvedValue();
-    renderQueue();
+  it("двойной клик по «Применить меру»: жалоба закрыта один раз, второй запрос не превращается в ошибку на экране", async () => {
+    const r = world.report(1, ivan);
+    openQueue();
 
     fireEvent.click(await screen.findByRole("button", { name: /Рассмотреть/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Закрыть без мер" }));
+    fireEvent.click(screen.getByRole("radio", { name: /Заблокировать/ }));
+    const apply = screen.getByRole("button", { name: "Применить меру и закрыть" });
+    fireEvent.click(apply);
+    fireEvent.click(apply);
 
-    await waitFor(() => expect(resolve).toHaveBeenCalledWith("r1", "Dismiss", null));
+    expect(await screen.findByText("Открытых жалоб нет")).toBeTruthy();
+    expect(r.status).toBe("Resolved");
+    expect(screen.queryByText(/уже рассмотрена/)).toBeNull();
+  });
+
+  it("пустая очередь — честное пустое состояние", async () => {
+    openQueue();
+    expect(await screen.findByText("Открытых жалоб нет")).toBeTruthy();
+  });
+
+  it("500 при загрузке очереди: ошибка загрузки, а не «Открытых жалоб нет»", async () => {
+    world.report(1, ivan);
+    server.routes.set("GET /api/admin/moderation/reports", () => php500);
+    openQueue();
+
+    await waitFor(() => expect(server.requestLog).toContain("GET /api/admin/moderation/reports"));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Сервер временно недоступен|Не удалось загрузить/);
+    expect(screen.getByRole("button", { name: "Повторить" })).toBeTruthy();
+    expect(screen.queryByText("Открытых жалоб нет"), "сбой сервера показан как пустая очередь").toBeNull();
+  });
+
+  it("403 (нет раздела «Модерация»): ошибка, жалобы не показаны", async () => {
+    world.report(1, ivan);
+    moderator.adminSections = ["news"];
+    try {
+      openQueue();
+      expect(await screen.findByText(/Не удалось загрузить|нет прав|Недостаточно прав/)).toBeTruthy();
+      expect(screen.queryByText("Иван Петров")).toBeNull();
+      expect(screen.queryByText("Открытых жалоб нет")).toBeNull();
+    } finally {
+      moderator.adminSections = null;
+    }
   });
 });

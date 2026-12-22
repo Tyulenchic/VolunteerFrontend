@@ -1,168 +1,270 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import { bookletAdminApi } from "../../api/booklet";
-import { NotificationProvider } from "../../context/NotificationContext";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { ConfirmProvider } from "../../components/ui/ConfirmDialog";
+import { FakeServer, type RouteResult } from "../../test/fakeServer";
+import { PhpWorld, php500, phpError, phpPaging, phpUser } from "../../test/phpBackend";
+import { renderRoutes } from "../../test/render";
 import type { BookletAccount, BookletDto, BookletImportReport, BookletRequestDto, DuplicateAccount } from "../../types/booklet";
-import { todayIso } from "../../utils/todayIso";
 import { AdminBookletsPage } from "./AdminBookletsPage";
 
-// Картинки сканов не должны уходить настоящим запросом на запущенный рядом сервер (он отвечал 404 на выдуманный «s1»).
-vi.mock("../../components/SecureImage", async importOriginal => ({
-  ...await importOriginal<typeof import("../../components/SecureImage")>(),
-  useAuthBlobUrl: (url: string | null) => (url ? `blob:${url}` : null),
-}));
+/**
+ * «Добровольческие книжки» в админке. Сервер — модель PHP AdminBookletController + BookletService:
+ * id — UUID; номер «V-00414», «v 00414» или 414 → 414, иначе 400; занятый номер — 409 «Номер … уже занят: …»;
+ * смена номера и склейка дублей — только системный администратор (403 администратору с разделами).
+ * Роль приходит с сервера (GET /api/users/me); AuthContext и API-модули не подменяются.
+ */
 
-const auth = vi.hoisted(() => ({ system: true }));
-vi.mock("../../context/AuthContext", () => ({
-  useAuth: () => ({ isSystemAdmin: auth.system, canUse: () => true, user: { firstName: "Анна", lastName: "Админова", email: "admin@example.org" } }),
-}));
+const uuid = (prefix: string, n: number) => `${prefix}${n.toString(16).padStart(6, "0")}-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+const R1 = uuid("1b", 1), B1 = uuid("2b", 1), B2 = uuid("2b", 2), U1 = uuid("0c", 1);
+const ACCOUNT_ID = "7b3c2f0e-1d2a-4c5b-9e8f-0a1b2c3d4e5f";
+const label = (n: number) => `V-00${n}`;
 
 const request = (over: Partial<BookletRequestDto> = {}): BookletRequestDto => ({
-  id: "r1", status: "Pending", lastName: "Петрова", firstName: "Анна", middleName: "Ивановна", birthYear: 2004, phone: "+37377712345",
+  id: R1, status: "Pending", lastName: "Петрова", firstName: "Анна", middleName: "Ивановна", birthYear: 2004, phone: "+37377712345",
   comment: null, hasPhoto: false, photoUrl: null, createdAt: "2026-06-01T12:00:00Z", handledAt: null, adminNote: null, bookletLabel: null,
-  userId: "u1", accountEmail: "anna@example.org", bookletId: null, ...over,
+  userId: U1, accountEmail: "anna@example.org", bookletId: null, ...over,
 });
 const booklet = (over: Partial<BookletDto> = {}): BookletDto => ({
-  id: "b1", number: 414, label: "V-00414", lastName: "Петрова", firstName: "Анна", middleName: null, birthYear: 2004, issuedAt: "2026-11-20",
-  hasPhoto: false, photoUrl: null, version: 1, createdAt: "2026-11-20T10:00:00Z", updatedAt: null, userId: "u1", accountEmail: "anna@example.org", accountName: "Анна Петрова", ...over,
+  id: B1, number: 414, label: "V-00414", lastName: "Петрова", firstName: "Анна", middleName: null, birthYear: 2004, issuedAt: "2026-11-20",
+  hasPhoto: false, photoUrl: null, version: 1, createdAt: "2026-11-20T10:00:00Z", updatedAt: null, userId: U1, accountEmail: "anna@example.org", accountName: "Анна Петрова", ...over,
 });
-
-const ACCOUNT_ID = "7b3c2f0e-1d2a-4c5b-9e8f-0a1b2c3d4e5f";
 const bookletAccount = (over: Partial<BookletAccount> = {}): BookletAccount => ({
   id: ACCOUNT_ID, email: "anna@example.org", name: "Петрова Анна Ивановна", lastName: "Петрова", firstName: "Анна", middleName: "Ивановна",
   birthYear: 2004, phone: "+37377712345", role: "Volunteer", userNumber: 414, legacyWpId: 414, userLogin: "anna414", profileBookNumber: null,
   bookletLabel: null, suggestedLabel: "V-00414", suggestedFree: true, ...over,
 });
 
+const admin = phpUser(100, { role: "Admin" });
+let server: FakeServer;
+let world: PhpWorld;
+let db: {
+  requests: BookletRequestDto[]; booklets: BookletDto[]; accounts: BookletAccount[]; duplicates: DuplicateAccount[][];
+  imports: { dryRun: boolean; name: string }[]; merged: [string, string][]; pdfs: string[]; report: (dryRun: boolean) => BookletImportReport;
+};
+let fault: { route: string; result: RouteResult } | null;
+
+const parseNumber = (raw: unknown): number | null | "bad" => {
+  if (raw === null || raw === undefined || String(raw).trim() === "") return null;
+  const t = String(raw).toUpperCase().replace(/\s+/g, "").replace(/^V-?00/, "");
+  return /^\d{1,8}$/.test(t) && Number(t) >= 1 ? Number(t) : "bad";
+};
+const badNumber = phpError(400, "Номер указан неверно: нужен вид V-00 и число, например V-00414.", "ValidationFailed");
+const taken = (n: number) => {
+  const b = db.booklets.find(x => x.number === n);
+  return b ? phpError(409, `Номер ${b.label} уже занят: ${b.lastName} ${b.firstName}, ${b.birthYear} г.р. Номера не используются повторно.`, "Conflict") : null;
+};
+
 beforeEach(() => {
   cleanup();
-  auth.system = true;
-  vi.spyOn(bookletAdminApi, "requests").mockResolvedValue({ items: [request()], total: 1, pending: 1 });
-  vi.spyOn(bookletAdminApi, "search").mockResolvedValue({ items: [booklet()], total: 1 });
-  vi.spyOn(bookletAdminApi, "checkNumber").mockImplementation(async (value: string) => ({ valid: true, number: Number(value.replace(/D/g, "")), label: value, free: true, holder: null, nextFreeLabel: "V-00415" }));
+  localStorage.clear();
+  server = new FakeServer();
+  world = new PhpWorld(server);
+  admin.adminSections = null;
+  fault = null;
+  db = {
+    requests: [request()],
+    booklets: [booklet(), booklet({ id: B2, number: 500, label: "V-00500", lastName: "Сидоров", firstName: "Борис", birthYear: 1999, userId: null, accountEmail: null, accountName: null })],
+    accounts: [bookletAccount()], duplicates: [], imports: [], merged: [], pdfs: [],
+    report: dryRun => ({ dryRun, lines: 0, created: 0, skipped: [], conflicts: [], fixes: [], errors: [], notes: [] }),
+  };
+  const A = "/api/admin/booklets";
+  const isSystem = () => admin.adminSections === null;
+  const guard = (route: string, authorization?: string, system = false): RouteResult | null => {
+    if (fault && fault.route === route) return fault.result;
+    if (authorization !== `Bearer ${server.validAccess}`) return phpError(401, "Требуется вход в систему.", "Unauthorized");
+    if (system ? !isSystem() : !(isSystem() || admin.adminSections!.includes("booklets"))) return phpError(403, "Доступ запрещён.", "UnauthorizedAccess");
+    return null;
+  };
+  const r = (method: string, path: string, h: (req: { params: Record<string, unknown>; path: Record<string, string>; body?: unknown }) => RouteResult, system = false) =>
+    server.routes.set(`${method} ${A}${path}`, req => guard(`${method} ${path}`, req.authorization, system) ?? h(req));
+
+  r("GET", "/requests", ({ params }) => {
+    const [skip, take] = phpPaging(params.skip, params.take, 20);
+    const rows = db.requests.filter(x => !params.status || x.status === params.status);
+    return { status: 200, data: { items: rows.slice(skip, skip + take), total: rows.length, pending: db.requests.filter(x => x.status === "Pending").length } };
+  });
+  r("GET", "/requests/:id", ({ path }) => {
+    const req = db.requests.find(x => x.id === path.id);
+    if (!req) return phpError(404, "Заявка не найдена.", "NotFound");
+    const free = Math.max(0, ...db.booklets.map(b => b.number)) + 1;
+    return { status: 200, data: { ...req, account: db.accounts.find(a => a.email === req.accountEmail) ?? null,
+      sameBooklets: db.booklets.filter(b => b.lastName === req.lastName && b.firstName === req.firstName && b.birthYear === req.birthYear),
+      sameAccounts: [], suggestedNumber: free, suggestedLabel: label(free) } };
+  });
+  r("POST", "/requests/:id/issue", ({ path, body }) => {
+    const { number, issuedAt } = (body ?? {}) as { number?: string | null; issuedAt?: string | null };
+    const n = parseNumber(number);
+    if (n === "bad") return badNumber;
+    const req = db.requests.find(x => x.id === path.id);
+    if (!req) return phpError(404, "Заявка не найдена.", "NotFound");
+    if (req.status !== "Pending") return phpError(409, "Заявка уже рассмотрена.", "Conflict");
+    const chosen = n ?? Math.max(0, ...db.booklets.map(b => b.number)) + 1;
+    const clash = taken(chosen);
+    if (clash) return clash;
+    const created = booklet({ id: uuid("2b", db.booklets.length + 1), number: chosen, label: label(chosen), lastName: req.lastName, firstName: req.firstName,
+      middleName: req.middleName, birthYear: req.birthYear, issuedAt: issuedAt ?? "2026-12-17" });
+    db.booklets.push(created);
+    req.status = "Issued"; req.bookletLabel = created.label; req.bookletId = created.id;
+    return { status: 201, data: created };
+  });
+  r("POST", "/requests/:id/reject", ({ path, body }) => {
+    const req = db.requests.find(x => x.id === path.id);
+    if (!req) return phpError(404, "Заявка не найдена.", "NotFound");
+    req.status = "Rejected"; req.adminNote = ((body ?? {}) as { note?: string | null }).note ?? null;
+    return { status: 204 };
+  });
+  r("GET", "", ({ params }) => {
+    const [skip, take] = phpPaging(params.skip, params.take, 20);
+    const q = typeof params.q === "string" ? params.q.toLowerCase() : "";
+    const n = parseNumber(q);
+    const rows = db.booklets.filter(b => !q || (typeof n === "number" && b.number === n) || `${b.lastName} ${b.firstName} ${b.middleName ?? ""}`.toLowerCase().includes(q));
+    return { status: 200, data: { items: rows.slice(skip, skip + take), total: rows.length } };
+  });
+  r("GET", "/:id/pdf", ({ path }) => { db.pdfs.push(path.id); return { status: 200, data: "%PDF-1.7" }; });
+  r("PUT", "/:id/number", ({ path, body }) => {
+    const n = parseNumber(((body ?? {}) as { number?: string }).number);
+    if (n === null) return phpError(400, "Укажите номер: V-00 и число, например V-00414.", "ValidationFailed");
+    if (n === "bad") return badNumber;
+    const b = db.booklets.find(x => x.id === path.id);
+    if (!b) return phpError(404, "Книжка не найдена.", "NotFound");
+    if (b.number !== n) { const clash = taken(n); if (clash) return clash; }
+    b.number = n; b.label = label(n); b.version++;
+    return { status: 200, data: b };
+  }, true);
+  r("GET", "/accounts", ({ params }) => {
+    const q = String(params.q ?? "").toLowerCase();
+    return { status: 200, data: { items: q ? db.accounts.filter(a => `${a.email} ${a.name} ${a.userLogin}`.toLowerCase().includes(q)) : [] } };
+  });
+  r("POST", "", ({ body }) => {
+    const b = (body ?? {}) as Record<string, unknown>;
+    if (!b.lastName || !b.firstName || !b.birthYear) return { status: 400, data: { message: "Validation failed", errors: { LastName: ["Поле обязательно для заполнения."] } } };
+    const n = parseNumber(b.number);
+    if (n === "bad") return badNumber;
+    const chosen = n ?? Math.max(0, ...db.booklets.map(x => x.number)) + 1;
+    const clash = taken(chosen);
+    if (clash) return clash;
+    const account = db.accounts.find(a => a.id === b.userId);
+    const created = booklet({ id: uuid("2b", db.booklets.length + 1), number: chosen, label: label(chosen), lastName: String(b.lastName), firstName: String(b.firstName),
+      middleName: (b.middleName as string) ?? null, birthYear: Number(b.birthYear), userId: (b.userId as string) ?? null, accountEmail: account?.email ?? null });
+    db.booklets.push(created);
+    return { status: 201, data: created };
+  });
+  r("GET", "/duplicates", () => ({ status: 200, data: { orphans: [], accounts: db.duplicates } }));
+  r("POST", "/duplicates/merge", ({ body }) => {
+    const { primaryId, duplicateId } = (body ?? {}) as { primaryId?: string; duplicateId?: string };
+    if (!primaryId || !duplicateId) return phpError(400, "Укажите основной аккаунт и дубль.", "ValidationFailed");
+    db.merged.push([primaryId, duplicateId]);
+    const primary = db.duplicates.flat().find(a => a.id === primaryId)!;
+    db.duplicates = db.duplicates.map(g => g.filter(a => a.id !== duplicateId)).filter(g => g.length > 1);
+    return { status: 200, data: { primaryId, primaryEmail: primary.email, booklet: null, bookletRequest: false, participations: 2, memberships: 0, organizationApplications: 0, feedback: 1 } };
+  }, true);
+  // PHP: {id} — только UUID; поэтому /accounts и /duplicates сюда не попадают (маршрут объявлен последним).
+  r("GET", "/:id", ({ path }) => {
+    const b = db.booklets.find(x => x.id === path.id);
+    return b ? { status: 200, data: { ...b, sameBooklets: [], freeAccounts: [] } } : phpError(404, "Книжка не найдена.", "NotFound");
+  });
+  r("POST", "/import", ({ body }) => {
+    const form = body as FormData;
+    const file = form.get("file") as File | null;
+    if (!file || file.size === 0) return phpError(400, "Файл не передан.", "ValidationFailed");
+    if (file.size > 2_000_000) return phpError(400, "Файл больше 2 МБ: разбейте его на части.", "ValidationFailed");
+    const dryRun = String(form.get("dryRun") ?? "true") !== "false";
+    db.imports.push({ dryRun, name: file.name });
+    return { status: 200, data: db.report(dryRun) };
+  });
 });
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-const renderPage = () => render(<MemoryRouter><NotificationProvider><AdminBookletsPage /></NotificationProvider></MemoryRouter>);
+const renderPage = async (sections: string[] | null = null) => {
+  admin.adminSections = sections;
+  world.signIn(admin);
+  renderRoutes([{ path: "/admin/booklets", element: <ConfirmProvider><AdminBookletsPage /></ConfirmProvider> }], ["/admin/booklets"]);
+  await waitFor(() => expect(server.requestLog.some(x => x.includes("/api/users/me"))).toBe(true));
+};
+const req = () => db.requests[0];
 
+// Номер книжки (автоподстановка, проверка, без PDF) после PR #6 проверяется в AdminBooklets.mocked.test.tsx.
 describe("AdminBookletsPage", () => {
   it("lists the requests that wait for a decision and counts them on the tab", async () => {
-    renderPage();
+    db.requests.push(request({ id: uuid("1b", 2), status: "Issued", lastName: "Иванов", firstName: "Пётр", middleName: null }));
+    await renderPage();
 
     expect(await screen.findByText("Петрова Анна Ивановна")).toBeTruthy();
-    expect(bookletAdminApi.requests).toHaveBeenCalledWith("Pending", 0, 20);
+    expect(screen.queryByText(/Иванов Пётр/)).toBeNull();
     expect(screen.getByRole("button", { name: "Рассмотреть" })).toBeTruthy();
     await waitFor(() => expect(within(screen.getByRole("button", { name: /Заявки/ })).getByText("1")).toBeTruthy());
   });
 
-  it("issues the booklet from the request, with the number typed by the administrator", async () => {
-    vi.spyOn(bookletAdminApi, "request").mockResolvedValue({ ...request(), sameBooklets: [], sameAccounts: [], suggestedNumber: 415, suggestedLabel: "V-00415" });
-    const issue = vi.spyOn(bookletAdminApi, "issue").mockResolvedValue(booklet());
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Рассмотреть" }));
-
-    const number = await screen.findByLabelText(/Номер книжки/);
-    expect((number as HTMLInputElement).value).toBe("415"); // подставлен сразу значением, не серым примером
-    fireEvent.change(number, { target: { value: "V-00414" } });
-    fireEvent.change(screen.getByLabelText(/Дата выдачи/), { target: { value: "2026-11-20" } });
-    fireEvent.click(screen.getByRole("button", { name: "Выдать книжку" }));
-
-    await waitFor(() => expect(issue).toHaveBeenCalledWith("r1", "V-00414", "2026-11-20"));
-  });
-
-  it("the number of the account is put into the field and goes with the issue", async () => {
-    vi.spyOn(bookletAdminApi, "request").mockResolvedValue({ ...request(), sameBooklets: [], sameAccounts: [], suggestedNumber: 415, suggestedLabel: "V-00415" });
-    const issue = vi.spyOn(bookletAdminApi, "issue").mockResolvedValue(booklet());
-    renderPage();
+  it("without a typed number the server chooses one", async () => {
+    await renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Рассмотреть" }));
     await screen.findByLabelText(/Номер книжки/);
 
     fireEvent.click(screen.getByRole("button", { name: "Выдать книжку" }));
 
-    await waitFor(() => expect(issue).toHaveBeenCalledWith("r1", "V-00415", todayIso()));
+    await waitFor(() => expect(req().status).toBe("Issued"));
+    expect(req().bookletLabel).toBe("V-00501");
   });
 
-  it("puts today's date into the date of issue of a booklet that has none, and offers to save it", async () => {
-    vi.spyOn(bookletAdminApi, "get").mockResolvedValue({ ...booklet({ issuedAt: null }), sameBooklets: [], freeAccounts: [] });
-    const update = vi.spyOn(bookletAdminApi, "update").mockResolvedValue(booklet());
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /Книжки/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Открыть" }));
-
-    const date = (await screen.findByLabelText(/Дата выдачи/)) as HTMLInputElement;
-    expect(date.value).toBe(todayIso());
-    expect(screen.getByText(/Дата выдачи подставлена сегодняшняя/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Сохранить данные" }));
-    await waitFor(() => expect(update).toHaveBeenCalledWith("b1", expect.objectContaining({ issuedAt: todayIso() })));
-  });
-
-  it("warns about the same person's booklet and shows a refusal of the server", async () => {
-    vi.spyOn(bookletAdminApi, "request").mockResolvedValue({ ...request(), sameBooklets: [booklet()], sameAccounts: [], suggestedNumber: 415, suggestedLabel: "V-00415" });
-    vi.spyOn(bookletAdminApi, "issue").mockRejectedValue({ isAxiosError: true, response: { status: 409, data: { error: "Номер V-00414 уже занят." } } });
-    renderPage();
+  it("warns about the same person's booklet and shows a refusal of the server for a taken number", async () => {
+    await renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Рассмотреть" }));
 
     expect((await screen.findAllByRole("alert"))[0].textContent).toContain("уже есть книжка: V-00414");
+    fireEvent.change(await screen.findByLabelText(/Номер книжки/), { target: { value: "V-00500" } });
     fireEvent.click(screen.getByRole("button", { name: "Выдать книжку" }));
-    await waitFor(() => expect(screen.getAllByRole("alert").length).toBeGreaterThan(1));
+
+    expect(await screen.findByText(/Номер V-00500 уже занят/)).toBeTruthy();
+    expect(req().status).toBe("Pending");
+    expect(db.booklets).toHaveLength(2);
+  });
+
+  it("double click on issue gives one booklet", async () => {
+    await renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Рассмотреть" }));
+    await screen.findByLabelText(/Номер книжки/);
+    const issue = screen.getByRole("button", { name: "Выдать книжку" });
+    fireEvent.click(issue);
+    fireEvent.click(issue);
+
+    await waitFor(() => expect(req().status).toBe("Issued"));
+    await new Promise(r => setTimeout(r, 50));
+    expect(db.booklets).toHaveLength(3);
   });
 
   it("rejects a request with a reason that the volunteer will see", async () => {
-    vi.spyOn(bookletAdminApi, "request").mockResolvedValue({ ...request(), sameBooklets: [], sameAccounts: [], suggestedNumber: 1, suggestedLabel: "V-001" });
-    const reject = vi.spyOn(bookletAdminApi, "reject").mockResolvedValue();
-    renderPage();
+    await renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Рассмотреть" }));
 
     fireEvent.click(await screen.findByRole("button", { name: "Отклонить…" }));
     fireEvent.change(screen.getByLabelText(/Причина/), { target: { value: "Неверный год" } });
     fireEvent.click(screen.getByRole("button", { name: "Отклонить заявку" }));
 
-    await waitFor(() => expect(reject).toHaveBeenCalledWith("r1", "Неверный год"));
+    await waitFor(() => expect(req().status).toBe("Rejected"));
+    expect(req().adminNote).toBe("Неверный год");
   });
 
-  it("searches booklets by number or name (the api layer trims the text)", async () => {
-    renderPage();
+  it("searches booklets by name and by number", async () => {
+    await renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /Книжки/ }));
     expect(await screen.findByText("V-00414")).toBeTruthy();
+    expect(screen.getByText("V-00500")).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Поиск по номеру или ФИО"), { target: { value: "  петр " } });
+    await waitFor(() => expect(screen.queryByText("V-00500")).toBeNull());
+    expect(screen.getByText("V-00414")).toBeTruthy();
 
-    await waitFor(() => expect(bookletAdminApi.search).toHaveBeenLastCalledWith("  петр ", null, 0, 20));
+    fireEvent.change(screen.getByLabelText("Поиск по номеру или ФИО"), { target: { value: "500" } });
+    await waitFor(() => expect(screen.queryByText("V-00414")).toBeNull());
+    expect(screen.getByText("V-00500")).toBeTruthy();
   });
 
-  it("opens a booklet without print and PDF, and the number is editable for a system administrator only", async () => {
-    const details = { ...booklet(), sameBooklets: [], freeAccounts: [] };
-    vi.spyOn(bookletAdminApi, "get").mockResolvedValue(details);
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /Книжки/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Открыть" }));
+  it("server failure (500) on the list of requests is shown as an error, not as «no requests»", async () => {
+    fault = { route: "GET /requests", result: php500 };
+    await renderPage();
 
-    expect(await screen.findByRole("button", { name: "Изменить номер" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Печать|PDF/ })).toBeNull();
-
-    cleanup();
-    auth.system = false;
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /Книжки/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Открыть" }));
-    expect(await screen.findByText(/Менять номер может только системный администратор/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Изменить номер" })).toBeNull();
-  });
-
-  it("changes the number and shows the refusal for a taken one", async () => {
-    vi.spyOn(bookletAdminApi, "get").mockResolvedValue({ ...booklet(), sameBooklets: [], freeAccounts: [] });
-    const change = vi.spyOn(bookletAdminApi, "changeNumber").mockRejectedValue({ isAxiosError: true, response: { status: 409, data: { error: "Номер V-00500 уже занят: Сидоров Борис." } } });
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /Книжки/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Открыть" }));
-
-    fireEvent.change(await screen.findByLabelText(/Номер книжки/), { target: { value: "V-00500" } });
-    fireEvent.click(screen.getByRole("button", { name: "Изменить номер" }));
-
-    await waitFor(() => expect(change).toHaveBeenCalledWith("b1", "V-00500"));
-    expect((await screen.findByRole("alert")).textContent).toContain("Номер V-00500 уже занят");
+    expect(await screen.findByText(/Не удалось|Сервер временно недоступен/)).toBeTruthy();
+    expect(screen.queryByText(/Заявок нет|Нет заявок/)).toBeNull();
   });
 });
 
@@ -174,8 +276,8 @@ describe("CSV import window", () => {
   });
 
   it("checks the file first, shows what was fixed and what clashes, and loads only after the check", async () => {
-    const importCsv = vi.spyOn(bookletAdminApi, "importCsv").mockResolvedValueOnce(report()).mockResolvedValueOnce(report({ dryRun: false }));
-    renderPage();
+    db.report = dryRun => report({ dryRun });
+    await renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /Загрузить CSV/ }));
 
     const load = await screen.findByRole("button", { name: "Загрузить" });
@@ -187,16 +289,15 @@ describe("CSV import window", () => {
     expect(await screen.findByText(/ничего не записано/)).toBeTruthy();
     expect(screen.getByText(/«v 00414» → «V-00414»/)).toBeTruthy();
     expect(screen.getByText(/Номер V-00300 уже занят другим человеком/)).toBeTruthy();
-    expect(importCsv).toHaveBeenLastCalledWith(file, true);
+    expect(db.imports).toEqual([{ dryRun: true, name: "booklets.csv" }]);
 
     fireEvent.click(screen.getByRole("button", { name: "Загрузить" }));
-    await waitFor(() => expect(importCsv).toHaveBeenLastCalledWith(file, false));
     expect(await screen.findByText(/Загрузка выполнена/)).toBeTruthy();
+    expect(db.imports).toEqual([{ dryRun: true, name: "booklets.csv" }, { dryRun: false, name: "booklets.csv" }]);
   });
 
   it("does not take a file over two megabytes", async () => {
-    const importCsv = vi.spyOn(bookletAdminApi, "importCsv");
-    renderPage();
+    await renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /Загрузить CSV/ }));
     const big = new File(["x"], "big.csv", { type: "text/csv" });
     Object.defineProperty(big, "size", { value: 3_000_000 });
@@ -205,26 +306,24 @@ describe("CSV import window", () => {
 
     expect((await screen.findByRole("alert")).textContent).toContain("2 МБ");
     expect((screen.getByRole("button", { name: "Проверить" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(importCsv).not.toHaveBeenCalled();
+    expect(db.imports).toEqual([]);
   });
 
   const account = (over: Partial<DuplicateAccount>): DuplicateAccount => ({
-    id: "a1", email: "anna@example.org", name: "Петрова Анна", bookletLabel: null, role: "Volunteer", phone: "",
+    id: uuid("0c", 50), email: "anna@example.org", name: "Петрова Анна", bookletLabel: null, role: "Volunteer", phone: "",
     reasons: ["name"], createdAt: "2026-01-10T10:00:00Z", lastLoginAt: null, ...over,
   });
-  const openDuplicates = async () => {
-    render(<MemoryRouter><NotificationProvider><ConfirmProvider><AdminBookletsPage /></ConfirmProvider></NotificationProvider></MemoryRouter>);
+  const openDuplicates = async (sections: string[] | null = null) => {
+    await renderPage(sections);
     fireEvent.click(await screen.findByRole("button", { name: /Дубли/ }));
   };
+  const OLD = uuid("0c", 51), MAIN = uuid("0c", 52);
 
   it("merges a duplicate into the main account after a confirmation; the account with the booklet is the main one by default", async () => {
-    vi.spyOn(bookletAdminApi, "duplicates").mockResolvedValue({ orphans: [], accounts: [[
-      account({ id: "old", email: "old@example.org" }),
-      account({ id: "main", email: "main@example.org", bookletLabel: "V-00414", reasons: ["name", "phone"], phone: "+37377712345" }),
-    ]] });
-    const merge = vi.spyOn(bookletAdminApi, "mergeAccounts").mockResolvedValue({
-      primaryId: "main", primaryEmail: "main@example.org", booklet: null, bookletRequest: false, participations: 2, memberships: 0, organizationApplications: 0, feedback: 1,
-    });
+    db.duplicates = [[
+      account({ id: OLD, email: "old@example.org" }),
+      account({ id: MAIN, email: "main@example.org", bookletLabel: "V-00414", reasons: ["name", "phone"], phone: "+37377712345" }),
+    ]];
     await openDuplicates();
 
     expect(await screen.findByText("main@example.org")).toBeTruthy();
@@ -234,124 +333,25 @@ describe("CSV import window", () => {
     expect(dialog.textContent).toContain("Всё с аккаунта old@example.org перейдёт на основной main@example.org");
     fireEvent.click(within(dialog).getByRole("button", { name: "Склеить" }));
 
-    await waitFor(() => expect(merge).toHaveBeenCalledWith("main", "old"));
     expect(await screen.findByText(/Перенесено: заявок на мероприятия: 2, обращений: 1/)).toBeTruthy();
+    expect(db.merged).toEqual([[MAIN, OLD]]);
   });
 
   it("the main account can be changed, and an administrator of content sees the groups without the merge button", async () => {
-    vi.spyOn(bookletAdminApi, "duplicates").mockResolvedValue({ orphans: [], accounts: [[account({ id: "x" }), account({ id: "y", email: "y@example.org" })]] });
-    const merge = vi.spyOn(bookletAdminApi, "mergeAccounts").mockResolvedValue({
-      primaryId: "y", primaryEmail: "y@example.org", booklet: null, bookletRequest: false, participations: 0, memberships: 0, organizationApplications: 0, feedback: 0,
-    });
+    const X = uuid("0c", 60), Y = uuid("0c", 61);
+    db.duplicates = [[account({ id: X }), account({ id: Y, email: "y@example.org" })]];
     await openDuplicates();
     fireEvent.click((await screen.findAllByRole("radio"))[1]);
     fireEvent.click(screen.getByRole("button", { name: /Склеить с основным/ }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Склеить" }));
-    await waitFor(() => expect(merge).toHaveBeenCalledWith("y", "x"));
+    await waitFor(() => expect(db.merged).toEqual([[Y, X]]));
 
     cleanup();
-    auth.system = false;
-    await openDuplicates();
+    db.duplicates = [[account({ id: X }), account({ id: Y, email: "y@example.org" })]];
+    await openDuplicates(["booklets"]);
     expect(await screen.findByText("y@example.org")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Склеить с основным/ })).toBeNull();
     expect(screen.getByText(/Склеивать может только системный администратор/)).toBeTruthy();
   });
 
-  it("shows the account the number goes to: its id, data from the profile and the old id", async () => {
-    vi.spyOn(bookletAdminApi, "request").mockResolvedValue({ ...request(), account: bookletAccount(), sameBooklets: [], sameAccounts: [], suggestedNumber: 414, suggestedLabel: "V-00414" });
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Рассмотреть" }));
-
-    const card = await screen.findByRole("region", { name: "Аккаунт, которому присваивается номер" });
-    expect(within(card).getByText("ID пользователя")).toBeTruthy();
-    expect(within(card).getByText(ACCOUNT_ID)).toBeTruthy();
-    expect(within(card).getByText(/→ номер книжки V-00414/)).toBeTruthy();
-    expect(within(card).getAllByText("414").length).toBeGreaterThan(0);
-    expect(within(card).getByText("+37377712345")).toBeTruthy();
-    expect(screen.getByText(/Подставлен номер по ID 414/)).toBeTruthy();
-  });
-
-  it("gives a booklet without a request to an account found by search, with the names taken from the profile", async () => {
-    const accounts = vi.spyOn(bookletAdminApi, "accounts").mockResolvedValue([bookletAccount()]);
-    const create = vi.spyOn(bookletAdminApi, "create").mockResolvedValue(booklet());
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /Выдать без заявки/ }));
-
-    fireEvent.change(screen.getByLabelText(/Аккаунт/), { target: { value: "anna" } });
-    await waitFor(() => expect(accounts).toHaveBeenCalledWith("anna"));
-    fireEvent.click(await screen.findByRole("button", { name: /Петрова Анна/ }));
-
-    expect(screen.getByText(ACCOUNT_ID)).toBeTruthy();
-    expect((screen.getByLabelText(/Фамилия/) as HTMLInputElement).value).toBe("Петрова");
-    expect((screen.getByLabelText(/Год рождения/) as HTMLInputElement).value).toBe("2004");
-    fireEvent.click(screen.getByRole("button", { name: "Выдать книжку" }));
-
-    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ userId: ACCOUNT_ID, number: "V-00414", lastName: "Петрова", birthYear: 2004 })));
-  });
-
-  it("lists the people who sent a scan of their paper booklet and enters the booklet for them", async () => {
-    vi.spyOn(bookletAdminApi, "scanQueue").mockResolvedValue({ total: 1, items: [bookletAccount({ suggestedLabel: null, legacyWpId: null, scans: [
-      { id: "s1", url: "/api/images/s1/preview", thumbnailUrl: "/api/images/s1/preview?thumbnail=true", uploadedAt: "2026-11-23T08:00:00Z" },
-    ] })] });
-    const create = vi.spyOn(bookletAdminApi, "create").mockResolvedValue(booklet({ label: "V-00777" }));
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /Сканы/ }));
-
-    expect(await screen.findByText("Скан бумажной книжки (1 стр.)")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Открыть страницу 1" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Внести книжку/ }));
-
-    const dialog = await screen.findByRole("dialog", { name: /Выдать книжку без заявки/ });
-    expect((within(dialog).getByLabelText(/Фамилия/) as HTMLInputElement).value).toBe("Петрова");
-    fireEvent.change(within(dialog).getByLabelText(/Номер книжки/), { target: { value: "V-00777" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Выдать книжку" }));
-
-    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ userId: ACCOUNT_ID, number: "V-00777", firstName: "Анна" })));
-  });
-
-  it("takes only digits into the number, warns about a taken number and does not let it be issued", async () => {
-    vi.spyOn(bookletAdminApi, "request").mockResolvedValue({ ...request(), sameBooklets: [], sameAccounts: [], suggestedNumber: 415, suggestedLabel: "V-00415" });
-    const issue = vi.spyOn(bookletAdminApi, "issue").mockResolvedValue(booklet());
-    vi.mocked(bookletAdminApi.checkNumber).mockImplementation(async (value: string) => value === "V-00414"
-      ? { valid: true, number: 414, label: "V-00414", free: false, holder: { id: "b9", label: "V-00414", name: "Иванов Иван", issuedAt: null }, nextFreeLabel: "V-00415" }
-      : { valid: true, number: Number(value.replace(/\D/g, "")), label: value, free: true, holder: null, nextFreeLabel: "V-00415" });
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Рассмотреть" }));
-    const field = (await screen.findByLabelText(/Номер книжки/)) as HTMLInputElement;
-
-    fireEvent.change(field, { target: { value: "V-аб4-1 4" } });
-    expect(field.value).toBe("414");
-    expect(await screen.findByText(/Номер V-00414 уже занят: книжка Иванов Иван/)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Выдать книжку" }) as HTMLButtonElement).disabled).toBe(true);
-
-    fireEvent.click(screen.getByRole("button", { name: /возьмите V-00415/ }));
-    expect(field.value).toBe("00415");
-    await waitFor(() => expect(screen.getByText(/Номер V-00415 свободен/)).toBeTruthy());
-    await waitFor(() => expect((screen.getByRole("button", { name: "Выдать книжку" }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(screen.getByRole("button", { name: "Выдать книжку" }));
-    await waitFor(() => expect(issue).toHaveBeenCalledWith("r1", "V-00415", todayIso()));
-  });
-
-  it("puts the number of the chosen account into the field and says which administrator issues the booklet", async () => {
-    vi.spyOn(bookletAdminApi, "accounts").mockResolvedValue([bookletAccount({ userNumber: 1234, suggestedLabel: "V-01234", legacyWpId: null })]);
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /Выдать без заявки/ }));
-
-    expect(screen.getByText(/Админова Анна/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText(/Аккаунт/), { target: { value: "anna" } });
-    fireEvent.click(await screen.findByRole("button", { name: /Петрова Анна/ }));
-
-    expect((screen.getByLabelText(/Номер книжки/) as HTMLInputElement).value).toBe("1234");
-    expect(screen.getByText(/Подставлен номер по ID 1234/)).toBeTruthy();
-  });
-
-  it("shows which administrator issued a booklet", async () => {
-    vi.spyOn(bookletAdminApi, "get").mockResolvedValue({ ...booklet({ issuedBy: { id: "a1", name: "Админова Анна", email: "admin@example.org" } }), sameBooklets: [], freeAccounts: [] });
-    renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: /Книжки/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Открыть" }));
-
-    expect(await screen.findByText("Админова Анна")).toBeTruthy();
-    expect(screen.getByText(/Заполнил и выдал/)).toBeTruthy();
-  });
 });

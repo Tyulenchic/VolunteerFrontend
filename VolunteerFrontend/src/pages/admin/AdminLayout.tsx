@@ -7,6 +7,7 @@ import { AdminScopeContext } from '../../components/ui/AdminScope';
 import { Avatar } from '../../components/ui/Avatar';
 import { ConfirmProvider } from '../../components/ui/ConfirmDialog';
 import { NotificationBell } from '../../components/ui/NotificationBell';
+import { RouteErrorBoundary } from '../../components/ErrorBoundary';
 import { ThemeToggle } from '../../components/ui/ThemeToggle';
 import { AdminNavCountersContext, navBadges, useAdminNavCounters, type NavBadge } from '../../utils/adminCounters';
 import { HiddenSectionsPanel, matchNav, useHiddenNav, type FlatNavItem } from '../../components/admin/AdminNavTools';
@@ -400,7 +401,7 @@ export function AdminLayout({ children, variant = 'admin' }: { children: ReactNo
 
             <main id="admin-main" data-scroll-root tabIndex={-1} className="flex-1 overflow-y-auto overflow-x-hidden scroll-soft outline-none">
               <div key={pathname} className="max-w-[100rem] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 anim-page">
-                {children}
+                <RouteErrorBoundary>{children}</RouteErrorBoundary>
               </div>
             </main>
           </div>
