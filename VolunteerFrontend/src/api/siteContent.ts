@@ -12,12 +12,12 @@ export interface SiteContentState {
   updatedByName: string | null;
 }
 
-/** Кто сейчас правит блок. own — блок занят этим же администратором (возможно, в другой вкладке). */
+/** Кто сейчас правит блок. isMe — блок занят этим же администратором (возможно, в другой вкладке). */
 export interface SiteContentLock {
   key: string;
-  userName: string | null;
-  own: boolean;
-  expiresAt: string;
+  editorName: string | null;
+  isMe: boolean;
+  expiresInSeconds: number;
 }
 
 /** Ошибка 409 с кодом: блок занят, текст изменился или блокировка потеряна. */

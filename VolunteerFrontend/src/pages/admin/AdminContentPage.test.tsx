@@ -64,7 +64,7 @@ it("блок занимается при «Редактировать», а пр
 it("чужой блок: кнопка неактивна, видно имя; «Редактировать» не отправляет запрос", async () => {
   const app = signedInPage();
   app.route("GET /api/site-content", ok([{ key: entry.key, value: STORED, updatedAt: "2026-12-21T10:00:00Z" }]));
-  app.route("GET /api/admin/site-content/locks", ok({ locks: [{ key: entry.key, userName: "Мария Иванова", own: false, expiresAt: "2026-12-23T10:03:00Z" }] }));
+  app.route("GET /api/admin/site-content/locks", ok({ locks: [{ key: entry.key, editorName: "Мария Иванова", isMe: false, expiresInSeconds: 120 }] }));
   app.show("Admin", page);
 
   expect(await screen.findByText(/Редактирует Мария Иванова/)).toBeTruthy();

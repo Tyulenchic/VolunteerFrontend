@@ -46,7 +46,7 @@ const newLockKey = (): string => {
 const ENTRY_BY_KEY = new Map(CONTENT_GROUPS.flatMap(g => g.entries.map(e => [e.key, { entry: e, group: g }] as const)));
 
 const lockedText = (lock: SiteContentLock | null | undefined) =>
-  lock?.own ? 'Вы редактируете этот текст в другой вкладке.' : `Сейчас редактирует ${lock?.userName ?? 'другой администратор'}.`;
+  lock?.isMe ? 'Вы редактируете этот текст в другой вкладке.' : `Сейчас редактирует ${lock?.editorName ?? 'другой администратор'}.`;
 
 const authorText = (name: string | null | undefined, at: string | null | undefined) => {
   const who = name ?? 'Другой администратор';
@@ -333,7 +333,7 @@ export function AdminContentPage() {
               const found = ENTRY_BY_KEY.get(l.key);
               return (
                 <li key={l.key} className="break-words">
-                  <span className="font-medium">{l.own ? 'Вы, в другой вкладке' : (l.userName ?? 'Другой администратор')}</span>
+                  <span className="font-medium">{l.isMe ? 'Вы, в другой вкладке' : (l.editorName ?? 'Другой администратор')}</span>
                   {found && <> · {found.group.title}, {found.entry.label}</>}
                   {found && <> — <button type="button" className="text-brand-700 underline" onClick={() => setGroupId(found.group.id)}>открыть</button></>}
                 </li>
@@ -402,8 +402,8 @@ function EntryCard({ entry, stored, value, session, lock, busy, anyBusy, onChang
   const editing = session?.phase === 'editing';
   const changed = stored !== undefined;
   // Чужой блок: другой администратор или этот же администратор в другой вкладке.
-  const otherEditor = !editing && lock && !lock.own ? (lock.userName ?? 'Другой администратор') : null;
-  const otherTab = !editing && lock?.own === true;
+  const otherEditor = !editing && lock && !lock.isMe ? (lock.editorName ?? 'Другой администратор') : null;
+  const otherTab = !editing && lock?.isMe === true;
   const dirty = !!session && serialize(entry, value) !== serialize(entry, parseStored(entry, session.baseValue ?? undefined));
   const conflict = session?.conflict ?? null;
   const showText = (raw: string | null) => (raw === null ? 'Исходный текст (изменений нет)' : raw);
