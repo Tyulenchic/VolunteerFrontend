@@ -168,3 +168,53 @@ describe("«Права»: выдать права — поиск человек�
     expect(ivan.adminSections).toEqual(["dashboard", "analytics"]);
   });
 });
+
+describe("«Права»: раздел rights (API PR #21)", () => {
+  const signInAs = (sections: string[] | null) => {
+    owner.adminSections = sections;
+    world.signIn(owner);
+  };
+
+  it("главный администратор выдаёт раздел «Права»: вместе с ним отмечаются «Пользователи», в базе оба", async () => {
+    const ivan = phpUser(3, { firstName: "Иван", lastName: "Петров" });
+    world.users.push(ivan);
+    renderTab();
+    await adminsList();
+    fireEvent.change(screen.getByLabelText("Найти человека"), { target: { value: "Петров" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Петров/ }, { timeout: 2000 }));
+    fireEvent.click(screen.getByRole("button", { name: "Аналитик" }));
+    fireEvent.click(screen.getByLabelText(/^Права/));
+    expect((screen.getByLabelText(/^Пользователи/) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText(/^Пользователи/) as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Выдать права" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Выдать права" }));
+
+    await waitFor(() => expect(roleChanges.length).toBe(1));
+    expect(ivan.adminSections).toEqual(["dashboard", "analytics", "users", "rights"]);
+  });
+
+  it("владелец «Прав»: нет полного доступа и галочки «Права»; главного и другого владельца «Прав» не трогает", async () => {
+    signInAs(["users", "rights"]);
+    world.users.push(
+      phpUser(2, { role: "Admin", adminSections: null, firstName: "Галина", lastName: "Главная2" }),
+      phpUser(4, { role: "Admin", adminSections: ["users", "rights"], firstName: "Роман", lastName: "Правов" }),
+      phpUser(5, { role: "Admin", adminSections: ["dashboard", "users", "feedback", "moderation"], firstName: "Мария", lastName: "Модер" }),
+      phpUser(6, { firstName: "Иван", lastName: "Петров" }),
+    );
+    renderTab();
+    const list = await adminsList();
+
+    const row = (name: RegExp) => within(list).getByText(name).closest("li") as HTMLElement;
+    expect(within(row(/Галина Главная2/)).queryByRole("button", { name: "Изменить права" })).toBeNull();
+    expect(within(row(/Галина Главная2/)).queryByRole("button", { name: "Снять права" })).toBeNull();
+    expect(within(row(/Роман Правов/)).queryByRole("button", { name: "Изменить права" })).toBeNull();
+    fireEvent.click(within(row(/Мария Модер/)).getByRole("button", { name: "Изменить права" }));
+    expect(within(row(/Мария Модер/)).queryByLabelText(/Главный \(системный\) администратор/)).toBeNull();
+    expect(within(row(/Мария Модер/)).queryByLabelText(/^Права/)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Найти человека"), { target: { value: "Петров" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Петров/ }, { timeout: 2000 }));
+    expect(screen.queryByLabelText(/Главный администратор/)).toBeNull();
+    expect(screen.queryByLabelText(/^Права/)).toBeNull();
+  });
+});
