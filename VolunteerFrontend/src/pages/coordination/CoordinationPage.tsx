@@ -133,7 +133,7 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
     if (await confirm({ message, confirmLabel: 'Удалить' })) await run(action, done);
   };
 
-  if (error) return <ErrorState message={error} onRetry={load} />;
+  if (error && !board) return <ErrorState message={error} onRetry={load} />;
   if (!board) return <ListSkeleton />;
   const editable = board.event.editable;
 
@@ -144,6 +144,13 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
         {board.event.organizationName && <> · {board.event.organizationName}</>}
         {' · '}<Link to={`/events/${board.event.id}`} className="hover:underline">страница мероприятия</Link>
       </p>
+      {/* Доска уже на экране: сбой перечитывания не убирает её вместе с открытым окном и набранным текстом. */}
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-danger-700">
+          <span className="min-w-0 break-words">{error} На экране прежние данные.</span>
+          <Button size="sm" variant="secondary" onClick={() => void load()}>Повторить</Button>
+        </div>
+      )}
       {!editable && <p role="status" className="text-sm text-warning-700">Мероприятие отменено или в архиве: изменения недоступны.</p>}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -240,10 +247,11 @@ function EventBoard({ eventId, notify, onChanged, onLoaded }: {
           </Card>
         ))}
 
-      {tab === 'bring' && (
+      {/* Список остаётся в памяти и на других вкладках: набранные, но не сохранённые строки не пропадают. */}
+      <div hidden={tab !== 'bring'}>
         <BringListEditor key={JSON.stringify(board.bringItems ?? [])} items={board.bringItems ?? []} editable={editable}
           onSave={items => run(() => coordinationApi.saveBringItems(eventId, items), 'Список сохранён')} />
-      )}
+      </div>
 
       {tab === 'people' && (board.participants.length === 0
         ? <EmptyState icon="fa-users" title="Одобренных участников нет" hint="Участники появятся после одобрения заявок на мероприятие." />

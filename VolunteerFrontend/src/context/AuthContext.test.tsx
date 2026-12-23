@@ -112,6 +112,25 @@ describe("session restoration on startup", () => {
   });
 });
 
+describe("FE-17: why the session ended", () => {
+  it("a rejected session is reported as expired, a logout is not", async () => {
+    setTokens("A0-expired", "R1");
+    server.refreshMode = "reject401";
+    mount();
+    await settled("guest");
+    expect(auth.sessionExpired).toBe(true);
+
+    cleanup();
+    server.refreshMode = "rotate";
+    setTokens("A1", "R1");
+    mount();
+    await settled("user:u@example.test");
+    await act(async () => { await auth.logout(); });
+    await settled("guest");
+    expect(auth.sessionExpired).toBe(false);
+  });
+});
+
 describe("logout through the context", () => {
   it("makes the app unauthenticated even with an expired access token", async () => {
     setTokens("A1", "R1");

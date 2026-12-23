@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { loginState, safeRedirect } from '../utils/redirect';
+import { useNotification } from '../context/NotificationContext';
 import { useAuth } from '../context/AuthContext';
 import { Spinner } from './Spinner';
 
@@ -14,6 +16,13 @@ function SessionUnavailable() {
       </button>
     </div>
   );
+}
+
+/** Прав на раздел нет: в профиль, но со словами почему, а не молча. */
+function NoAccess() {
+  const { notify } = useNotification();
+  useEffect(() => { notify('У вас нет доступа к этому разделу.', 'error'); }, [notify]);
+  return <Navigate to="/profile" replace />;
 }
 
 /** Гостя отправляют на вход, запомнив страницу, на которую он шёл: после входа он вернётся на неё. */
@@ -35,7 +44,7 @@ export function AdminRoute() {
   if (loading) return <div className="flex justify-center p-20"><Spinner /></div>;
   if (unavailable) return <SessionUnavailable />;
   if (!user) return toLogin;
-  return isAdmin ? <Outlet /> : <Navigate to="/profile" replace />;
+  return isAdmin ? <Outlet /> : <NoAccess />;
 }
 /** Кабинет организатора: организаторам и администраторам (администратор видит все организации). */
 export function OrganizerRoute() {
@@ -44,7 +53,7 @@ export function OrganizerRoute() {
   if (loading) return <div className="flex justify-center p-20"><Spinner /></div>;
   if (unavailable) return <SessionUnavailable />;
   if (!user) return toLogin;
-  return isAdmin || isOrganizer ? <Outlet /> : <Navigate to="/profile" replace />;
+  return isAdmin || isOrganizer ? <Outlet /> : <NoAccess />;
 }
 export function GuestRoute() {
   const { user, loading } = useAuth();

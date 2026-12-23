@@ -271,6 +271,8 @@ function BookletsTab({ reload, onChanged }: { reload: number; onChanged: () => v
 
 function DuplicatesTab({ reload, onChanged }: { reload: number; onChanged: () => void }) {
   const { notify } = useNotification();
+  const confirm = useConfirm();
+  const [giving, setGiving] = useState(false);
   const [data, setData] = useState<BookletDuplicates | null>(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -282,9 +284,12 @@ function DuplicatesTab({ reload, onChanged }: { reload: number; onChanged: () =>
   }, []);
   useEffect(() => { void load(); }, [load, reload]);
 
-  const give = async (bookletId: string, userId: string) => {
-    try { await bookletAdminApi.reassign(bookletId, userId); notify('Книжка передана аккаунту'); onChanged(); }
+  const give = async (b: BookletDto, to: { id: string; email: string }) => {
+    if (giving || !(await confirm({ title: 'Передать книжку?', message: `Книжка ${b.label} (${fullName(b)}) перейдёт к аккаунту ${to.email}.`, confirmLabel: 'Передать', danger: false }))) return;
+    setGiving(true);
+    try { await bookletAdminApi.reassign(b.id, to.id); notify('Книжка передана аккаунту'); onChanged(); }
     catch (e) { notify(adminErrorMessage(e, 'Не удалось передать книжку.'), 'error'); }
+    finally { setGiving(false); }
   };
 
   if (failed) return <Card><ErrorState message="Не удалось загрузить дубли" onRetry={() => void load()} /></Card>;
@@ -302,7 +307,7 @@ function DuplicatesTab({ reload, onChanged }: { reload: number; onChanged: () =>
                 <span className="mono font-semibold">{b.label}</span>
                 <span>{fullName(b)}, {b.birthYear} г.р.</span>
                 {b.candidates.length === 0 ? <span className="text-ink-400">подходящих аккаунтов пока нет</span>
-                  : b.candidates.map(c => <Button key={c.id} size="sm" variant="secondary" onClick={() => void give(b.id, c.id)}>Передать {c.email}</Button>)}
+                  : b.candidates.map(c => <Button key={c.id} size="sm" variant="secondary" disabled={giving} onClick={() => void give(b, c)}>Передать {c.email}</Button>)}
                 <Button size="sm" variant="ghost" onClick={() => setOpen(b.id)}>Открыть</Button>
               </li>
             ))}

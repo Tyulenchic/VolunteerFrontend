@@ -44,7 +44,7 @@ export function OrganizationsPage() {
 
   const load = useCallback(async (skip: number) => {
     const id = ++request.current;
-    if (skip === 0) setLoading(true); else setLoadingMore(true);
+    if (skip === 0) { setLoading(true); setItems([]); } else setLoadingMore(true);
     setError(null);
     try {
       const page = await organizationsApi.list({
@@ -137,7 +137,7 @@ export function OrganizationsPage() {
         <div className="wrap">
           {loading ? (
             <div className="flex justify-center py-20"><Spinner /></div>
-          ) : error ? (
+          ) : error && items.length === 0 ? (
             <div className="text-center py-20">
               <p className="text-gray-700 mb-4">{error}</p>
               <button onClick={() => void load(0)} className="px-6 py-2.5 bg-primary text-white font-semibold rounded-xl hover:bg-primary-dark transition">Повторить</button>
@@ -193,6 +193,7 @@ export function OrganizationsPage() {
               </div>
               {items.length < total && (
                 <div className="text-center mt-10">
+                  {error && <p role="alert" className="mb-4 text-gray-700">{error}</p>}
                   <button onClick={() => void load(items.length)} disabled={loadingMore}
                     className="px-8 py-3 bg-white border border-gray-300 text-gray-700 font-semibold rounded-xl hover:bg-gray-50 transition disabled:opacity-60">
                     {loadingMore ? 'Загрузка…' : `Показать ещё (${total - items.length})`}

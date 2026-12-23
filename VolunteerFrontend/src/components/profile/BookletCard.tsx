@@ -4,7 +4,7 @@ import { BOOKLET_TEXT_DEFAULT as D } from '../../content/defaults';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useSiteJson, useSiteText } from '../../context/SiteContentContext';
-import { mapApiError } from '../../utils/apiError';
+import { loadErrorText, mapApiError } from '../../utils/apiError';
 import { checkPhone, PHONE_HINT, PHONE_PLACEHOLDER } from '../../utils/phone';
 import type { BookletState } from '../../types/booklet';
 import { Modal } from '../Modal';
@@ -18,18 +18,28 @@ import { Button } from '../ui/Button';
  */
 export function BookletCard() {
   const [state, setState] = useState<BookletState | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const [info, setInfo] = useState(false);
   const [form, setForm] = useState(false);
 
   const load = useCallback(async () => {
+    setFailed(null);
     try { setState(await bookletApi.state()); }
-    catch { setState(null); /* окно необязательно: при сбое профиль работает без него */ }
+    catch (e) { setState(null); setFailed(loadErrorText('Не удалось загрузить данные о добровольческой книжке.', e)); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
   const title = useSiteText('booklet.title', D.title);
   const teaser = useSiteText('booklet.teaser', D.teaser);
 
+  if (failed) {
+    return (
+      <div className="rounded-card border border-vol-line bg-vol-bg p-4 flex flex-wrap items-center gap-3" role="alert">
+        <p className="vol-text-sm min-w-0 flex-1">{failed}</p>
+        <Button variant="secondary" size="sm" onClick={() => void load()}>Повторить</Button>
+      </div>
+    );
+  }
   if (!state) return null;
   const { booklet, request } = state;
 

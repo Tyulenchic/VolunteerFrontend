@@ -22,7 +22,7 @@ import { ShareProfileButton } from '../../components/profile/ShareProfileButton'
 import { ProfileMenu } from '../../components/profile/ProfileMenu';
 import { CoverEditButton } from '../../components/profile/CoverEditButton';
 import { PhotoEditorModal } from '../../components/PhotoField';
-import { actionErrorText } from '../../utils/apiError';
+import { actionErrorText, loadErrorText } from '../../utils/apiError';
 import { checkPhone, phoneError, PHONE_HINT, PHONE_PLACEHOLDER } from '../../utils/phone';
 import { CancelParticipationDialog } from '../../components/CancelParticipationDialog';
 import type { ProfileEventDto, PublicUserDto } from '../../types/user';
@@ -69,6 +69,8 @@ export function ProfilePage() {
   const { error: apiErr, capture, setError } = useApiError();
   const [tab, setTab] = useState<Mode>('profile');
   const [publicView, setPublicView] = useState<PublicUserDto | null>(null);
+  const [publicFailed, setPublicFailed] = useState<string | null>(null);
+  const [publicAttempt, setPublicAttempt] = useState(0);
   // Пока аватар на проверке, публичного адреса нет — владельцу показываем его по адресу с токеном.
   const ownAvatar = useAuthBlobUrl(user && !user.avatarUrl ? user.avatarPreviewUrl : null, user?.updatedAt);
 
@@ -174,8 +176,11 @@ export function ProfilePage() {
 
   // «Как видят другие»: профиль так, как его отдаёт сервер посторонним (с учётом скрытых полей).
   useEffect(() => {
-    if (tab === 'public' && user) publicUsersApi.getById(user.id).then(setPublicView).catch(() => notify('Не удалось загрузить публичный вид', 'error'));
-  }, [tab, user?.id, user?.publicFields]);
+    if (tab === 'public' && user) publicUsersApi.getById(user.id)
+      .then(view => { setPublicView(view); setPublicFailed(null); })
+      .catch(e => { setPublicView(null); setPublicFailed(loadErrorText('Не удалось загрузить публичный вид.', e)); });
+  }, [tab, user?.id, user?.publicFields, publicAttempt]);
+  const retryPublic = () => { setPublicFailed(null); setPublicAttempt(a => a + 1); };
 
   // Новый экран — с начала страницы, иначе «Редактировать» открывается где-то внизу.
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }, [tab]);
@@ -288,7 +293,7 @@ export function ProfilePage() {
   };
 
   const changePassword = async (e: React.FormEvent) => {
-    e.preventDefault(); setPwErr('');
+    e.preventDefault(); setPwErr(''); setError(undefined);
     if (newPw.length < 8)  { setPwErr('Новый пароль: минимум 8 символов'); return; }
     if (newPw !== confPw)  { setPwErr('Пароли не совпадают'); return; }
     setPwLoading(true);
@@ -478,6 +483,7 @@ export function ProfilePage() {
             {tab === 'public' && (publicView
               ? <ProfileView user={publicView} headingLevel={2} isOwner={false}
                   badges={<span className="rounded-full bg-amber-50 px-3 py-1 text-meta font-semibold text-amber-800"><i className="fas fa-eye mr-1.5" aria-hidden />Так видят вас другие</span>} />
+              : publicFailed ? <PublicError message={publicFailed} onRetry={retryPublic} />
               : <div className="flex justify-center py-10"><Spinner /></div>)}
 
             {tab !== 'public' && (

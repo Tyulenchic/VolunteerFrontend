@@ -11,7 +11,7 @@ import { Spinner } from '../../components/Spinner';
 import { ResendHint } from '../../components/ResendHint';
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, sessionExpired } = useAuth();
   const { notify } = useNotification();
   const navigate = useNavigate();
   const { state } = useLocation();
@@ -42,6 +42,7 @@ export function LoginPage() {
           <h1 className="vol-compact">Вход в систему</h1>
           <p className="text-gray-600 mt-1">Добро пожаловать обратно!</p>
         </div>
+        {!error && sessionExpired && <p role="status" className="mb-4 p-3 bg-amber-50 text-amber-800 border border-amber-200 rounded-lg text-sm">Сессия закончилась. Войдите снова.</p>}
         {error && <div role="alert" className="mb-4 p-3 bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm">{error}</div>}
         {error && !noAnswer && !isBlockedMessage(error) && <ResendHint email={email.includes('@') ? email : ''} />}
         <form onSubmit={handleSubmit} className="space-y-4">

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { NotificationProvider, useNotification } from "./NotificationContext";
 
-const Notify = () => { const { notify } = useNotification(); return <button onClick={() => notify("Сохранено")}>Показать</button>; };
+const Notify = () => { const { notify } = useNotification(); return <><button onClick={() => notify("Сохранено")}>Показать</button><button onClick={() => notify("Сбой", "error")}>Сломать</button></>; };
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -23,4 +23,17 @@ it("PROC-8: после закрытия страницы таймеров уве
   expect(vi.getTimerCount()).toBeGreaterThanOrEqual(before + 2);
   unmount();
   expect(vi.getTimerCount()).toBeLessThanOrEqual(before);
+});
+
+it("UX-18: ошибка объявляется сразу, висит дольше обычного сообщения и закрывается кнопкой", () => {
+  render(<NotificationProvider><Notify /></NotificationProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "Сломать" }));
+  act(() => { vi.advanceTimersByTime(9000); });
+  expect(screen.getByRole("alert").textContent).toBe("Сбой");
+  fireEvent.click(screen.getByRole("button", { name: "Скрыть сообщение" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Сломать" }));
+  act(() => { vi.advanceTimersByTime(10_000); });
+  expect(screen.queryByRole("alert")).toBeNull();
 });

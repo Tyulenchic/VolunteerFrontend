@@ -15,6 +15,7 @@ import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { adminErrorMessage } from '../../utils/adminErrors';
+import { actionErrorText } from '../../utils/apiError';
 import type { MemberRole, OrganizationDetails, OrganizationMember, OrganizationSummary } from '../../types/organization';
 
 /** «Моя организация»: список организаций организатора. Если она одна — сразу её настройки. */
@@ -67,6 +68,7 @@ export function OrganizerOrganizationPage({ organizationId }: { organizationId?:
   const [members, setMembers] = useState<OrganizationMember[]>([]);
   const [membersTotal, setMembersTotal] = useState(0);
   const [membersLoading, setMembersLoading] = useState(false);
+  const [membersError, setMembersError] = useState<string | null>(null);
   // Участник, исключение которого уже отправлено: кнопки «Исключить» заблокированы до ответа.
   const [removingId, setRemovingId] = useState<string | null>(null);
 
@@ -78,12 +80,13 @@ export function OrganizerOrganizationPage({ organizationId }: { organizationId?:
 
   const loadMembers = useCallback(async () => {
     setMembersLoading(true);
+    setMembersError(null);
     try {
       const page = await organizationsApi.members(id, role || undefined, 0, 100);
       setMembers(page.items); setMembersTotal(page.totalCount);
-    } catch (err) { notify(adminErrorMessage(err, 'Не удалось загрузить участников.'), 'error'); }
+    } catch (err) { setMembers([]); setMembersTotal(0); setMembersError(actionErrorText('Не удалось загрузить участников.', err)); }
     finally { setMembersLoading(false); }
-  }, [id, role, notify]);
+  }, [id, role]);
   useEffect(() => { void loadMembers(); }, [loadMembers]);
 
   const remove = async (m: OrganizationMember) => {
@@ -117,6 +120,7 @@ export function OrganizerOrganizationPage({ organizationId }: { organizationId?:
           action={<Segmented<MemberRole | ''> label="Роль участника" value={role} onChange={setRole}
             options={[{ value: '', label: 'Все' }, { value: 'Organizer', label: 'Организаторы' }, { value: 'Volunteer', label: 'Волонтёры' }]} />} />
         {membersLoading ? <div className="p-5"><LoadingState /></div>
+          : membersError ? <ErrorState message={membersError} onRetry={() => void loadMembers()} />
           : members.length === 0 ? <EmptyState icon="fa-users" title="Пока никого" hint="Волонтёры появятся здесь после того, как вы примете их заявки." />
           : (
             <ul className="divide-y divide-line">

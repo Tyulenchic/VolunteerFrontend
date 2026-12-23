@@ -203,6 +203,7 @@ export function OrganizerPostsPage() {
 /** Правка публикации: текст, добавление и снятие фото (каждое действие сразу сохраняется). */
 function EditPostModal({ post, onChanged }: { post: OrganizationPost; onChanged: () => void }) {
   const { notify } = useNotification();
+  const confirm = useConfirm();
   const [current, setCurrent] = useState(post);
   const [text, setText] = useState(post.text ?? '');
   const [busy, setBusy] = useState(false);
@@ -215,10 +216,16 @@ function EditPostModal({ post, onChanged }: { post: OrganizationPost; onChanged:
     finally { setBusy(false); }
   };
 
+  // Набранный, но не сохранённый текст не теряется молча: Esc, «Закрыть» и нажатие мимо окна сначала спрашивают.
+  const close = async () => {
+    if (text.trim() !== (current.text ?? '') && !(await confirm({ title: 'Закрыть без сохранения?', message: 'Новый текст публикации не сохранён и пропадёт.', confirmLabel: 'Закрыть без сохранения' }))) return;
+    onChanged();
+  };
+
   const imageIdOf = (url: string) => /\/api\/images\/([0-9a-f-]{36})/i.exec(url)?.[1] ?? '';
 
   return (
-    <Modal isOpen onClose={onChanged} title="Изменить публикацию" maxWidth="max-w-xl">
+    <Modal isOpen onClose={() => void close()} title="Изменить публикацию" maxWidth="max-w-xl">
       <div className="space-y-4">
         <textarea value={text} onChange={e => setText(e.target.value)} rows={5} maxLength={MAX_TEXT} aria-label="Текст публикации"
           className="w-full px-3 py-2 text-sm bg-surface-2 border border-line-strong rounded-lg" />
@@ -270,7 +277,7 @@ function EditPostModal({ post, onChanged }: { post: OrganizationPost; onChanged:
           )}
         </div>
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onChanged} disabled={busy}>Закрыть</Button>
+          <Button variant="secondary" onClick={() => void close()} disabled={busy}>Закрыть</Button>
           <Button loading={busy} disabled={text.trim() === (current.text ?? '')}
             onClick={() => guard(() => organizationsApi.updatePost(current.id, text), 'Текст сохранён')}>Сохранить текст</Button>
         </div>

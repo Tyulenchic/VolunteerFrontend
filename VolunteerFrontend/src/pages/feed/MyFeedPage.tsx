@@ -8,6 +8,7 @@ import { SecureImage } from '../../components/SecureImage';
 import { Avatar } from '../../components/ui/Avatar';
 import { categoryLabel } from '../../utils/eventCategories';
 import { mapApiError } from '../../utils/apiError';
+import { applyNote } from '../../utils/applyNote';
 import { siteDayDiff } from '../../utils/siteTime';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -390,15 +391,17 @@ export function MyFeedPage() {
 
     const handleApply = async (eventId: string) => {
         setApplyingIds(prev => new Set(prev).add(eventId));
+        let created: ParticipationResponseDto;
         try {
-            await applyToEvent(eventId);
+            created = await applyToEvent(eventId);
         } catch (e: unknown) {
             notify(mapApiError(e), 'error');
             setApplyingIds(prev => { const s = new Set(prev); s.delete(eventId); return s; });
             return;
         }
         setAppliedIds(prev => new Set(prev).add(eventId));
-        notify('Заявка успешно отправлена! 🎉');
+        const note = applyNote(created, 'Заявка успешно отправлена! 🎉');
+        notify(note.text, note.type);
         await refreshAfterAction();
         setApplyingIds(prev => { const s = new Set(prev); s.delete(eventId); return s; });
     };
@@ -574,7 +577,7 @@ export function MyFeedPage() {
                                     <p className="text-sm text-gray-500 mt-0.5">
                                         {newEvents.length > 0
                                             ? `${newEvents.length} событий ждут вашего участия`
-                                            : 'Вы уже подали заявки на все доступные мероприятия 🎉'}
+                                            : upcomingEvents.length > 0 ? 'Вы уже подали заявки на все доступные мероприятия 🎉' : 'Новых мероприятий пока нет'}
                                     </p>
                                 </div>
                                 <Link

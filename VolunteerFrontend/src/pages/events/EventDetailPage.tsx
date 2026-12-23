@@ -17,6 +17,7 @@ import { eventsApi } from '../../api/events';
 import type { ParticipationResponseDto } from '../../types/event';
 import { CancelParticipationDialog } from '../../components/CancelParticipationDialog';
 import { mapApiError, isNotFoundError, loadErrorText } from '../../utils/apiError';
+import { applyNote } from '../../utils/applyNote';
 import { PublicError } from '../../components/PublicStates';
 import { loginState } from '../../utils/redirect';
 import { EventTasksSection } from '../../components/afisha/EventTasksSection';
@@ -70,7 +71,8 @@ function ApplyModal({ event, onClose, onApplied }: { event: EventResponseDto; on
     try {
       const created = await eventsApi.apply(event.id, wishes);
       onApplied(created);
-      notify('Заявка подана. Организатор рассмотрит её и пришлёт ответ.');
+      const note = applyNote(created, 'Заявка подана. Организатор рассмотрит её и пришлёт ответ.');
+      notify(note.text, note.type);
       onClose();
     } catch (err) {
       notify(mapApiError(err), 'error');

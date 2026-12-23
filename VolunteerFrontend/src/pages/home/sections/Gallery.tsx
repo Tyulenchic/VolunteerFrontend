@@ -6,6 +6,8 @@ import type { VideoLinkResponseDto } from '../../../types/VideoLink';
 import { cropFocus } from '../../../components/ImageCropper';
 import { SecureImage } from '../../../components/SecureImage';
 import { Spinner } from '../../../components/Spinner';
+import { PublicError } from '../../../components/PublicStates';
+import { loadErrorText } from '../../../utils/apiError';
 import { BlockAction, VolButton } from '../../../components/afisha/VolButton';
 import { VolSectionHead } from '../../../components/afisha/VolSectionHead';
 import { VolIcon } from '../../../components/afisha/VolIcon';
@@ -43,17 +45,20 @@ export function Gallery() {
   const all = useSiteText('home.gallery.all', H.galleryAll);
   const [items, setItems] = useState<VideoLinkResponseDto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [page, setPage] = useState(0);
   const [playing, setPlaying] = useState<VideoLinkResponseDto | null>(null);
 
   useEffect(() => {
     let alive = true;
     videoLinksApi.getAll(0, 50)
-      .then(res => { if (alive) setItems(res.items); })
-      .catch(() => { if (alive) setItems([]); })
+      .then(res => { if (alive) { setItems(res.items); setFailed(null); } })
+      .catch(e => { if (alive) setFailed(loadErrorText('Не удалось загрузить видео.', e)); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, []);
+  }, [attempt]);
+  const retry = () => { setLoading(true); setFailed(null); setAttempt(a => a + 1); };
 
   const pages = Math.max(1, Math.ceil(items.length / PER_PAGE));
   const current = Math.min(page, pages - 1);
@@ -66,6 +71,8 @@ export function Gallery() {
 
       {loading ? (
         <div className="flex justify-center py-10 text-vol-accent"><Spinner /></div>
+      ) : failed ? (
+        <PublicError message={failed} onRetry={retry} />
       ) : shown.length === 0 ? (
         <p className="py-6 text-center text-[14px] text-vol-muted">{empty}</p>
       ) : (
