@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useState } from 'react';
-import axios from 'axios';
 import { apiClient } from '../api/client';
 import { useNotification } from './NotificationContext';
 import { Modal } from '../components/Modal';
+import { mapApiError } from '../utils/apiError';
 
 interface FeedbackContextValue {
     openFeedback: () => void;
@@ -17,11 +17,13 @@ export function useFeedback() {
 function FeedbackModal({ onClose }: { onClose: () => void }) {
     const { notify } = useNotification();
     const [loading, setLoading] = useState(false);
+    const [error, setError] = useState<string | null>(null);
     const [form, setForm] = useState({ name: '', email: '', subject: '', message: '' });
     const set = (k: string, v: string) => setForm(p => ({ ...p, [k]: v }));
 
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
+        setError(null);
         setLoading(true);
 
         const subjectLabel: Record<string, string> = {
@@ -36,23 +38,11 @@ function FeedbackModal({ onClose }: { onClose: () => void }) {
             : form.message;
 
         try {
-            try {
-                await apiClient.post('/api/feedback', { name: form.name, email: form.email, message: fullMessage });
-            } catch (err) {
-                if (!axios.isAxiosError(err) || !err.response) throw err;
-                if (err.response.status === 429) {
-                    notify('Слишком много запросов. Попробуйте позже.');
-                    return;
-                }
-                const d = err.response.data;
-                notify(d?.error ?? d?.detail ?? 'Ошибка при отправке. Попробуйте ещё раз.');
-                return;
-            }
-
+            await apiClient.post('/api/feedback', { name: form.name, email: form.email, message: fullMessage });
             notify('Сообщение отправлено! 📬');
             onClose();
-        } catch {
-            notify('Нет соединения. Проверьте интернет и попробуйте снова.');
+        } catch (err) {
+            setError(`Не удалось отправить сообщение. ${mapApiError(err)}`);
         } finally {
             setLoading(false);
         }
@@ -109,6 +99,7 @@ function FeedbackModal({ onClose }: { onClose: () => void }) {
                             className="w-full px-3 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition text-sm resize-none"
                         />
                     </div>
+                    {error && <p role="alert" className="break-words rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
                     <div className="flex gap-3 pt-1">
                         <button
                             type="button"

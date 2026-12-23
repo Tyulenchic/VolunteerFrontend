@@ -7,6 +7,8 @@ interface Props {
   /** Принятая заявка: в тексте предупреждаем, что место освободится. Для заявки на рассмотрении — «отзыв заявки». */
   approved: boolean;
   busy?: boolean;
+  /** Почему отзыв не прошёл; окно остаётся открытым, причина сохраняется. */
+  error?: string | null;
   onConfirm: (reason: string) => void;
   onClose: () => void;
 }
@@ -14,7 +16,7 @@ interface Props {
 const MAX = 500;
 
 /** Отказ от участия. Причина не обязательна: она «для хорошего тона» и видна организаторам и администраторам. */
-export function CancelParticipationDialog({ isOpen, eventTitle, approved, busy = false, onConfirm, onClose }: Props) {
+export function CancelParticipationDialog({ isOpen, eventTitle, approved, busy = false, error, onConfirm, onClose }: Props) {
   const [reason, setReason] = useState('');
   useEffect(() => { if (isOpen) setReason(''); }, [isOpen]);
 
@@ -32,6 +34,7 @@ export function CancelParticipationDialog({ isOpen, eventTitle, approved, busy =
           className="mt-1 w-full resize-none rounded-xl border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
       </label>
       <p className="mt-1 text-right text-xs text-gray-400">{reason.length}/{MAX}</p>
+      {error && <p role="alert" className="mt-3 break-words rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <div className="mt-4 flex justify-end gap-2">
         <button type="button" onClick={onClose} disabled={busy}
           className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60">Не отказываться</button>

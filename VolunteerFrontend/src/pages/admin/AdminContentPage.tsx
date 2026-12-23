@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { ErrorState, LoadingState } from '../../components/ui/PageStates';
 import { Segmented } from '../../components/ui/Segmented';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useNotification } from '../../context/NotificationContext';
@@ -20,14 +21,31 @@ import { adminErrorMessage } from '../../utils/adminErrors';
 export function AdminContentPage() {
   const { notify } = useNotification();
   const confirm = useConfirm();
-  const { overrides, reload } = useSiteContent();
+  const { overrides, reload, status, retry } = useSiteContent();
   const [groupId, setGroupId] = useState(CONTENT_GROUPS[0].id);
   const group = CONTENT_GROUPS.find(g => g.id === groupId) ?? CONTENT_GROUPS[0];
 
+  const header = (
+    <PageHeader title="Тексты сайта"
+      description="Правьте тексты главной страницы, подвала, «О нас», FAQ, правил и политики конфиденциальности. Изменения сразу видны посетителям; исходный текст всегда можно вернуть." />
+  );
+
+  // Без сохранённых текстов редактор показал бы исходные как действующие, и «Сохранить» затёрло бы прежнюю правку.
+  if (status !== 'ready') {
+    return (
+      <div className="space-y-5">
+        {header}
+        <Card>
+          {status === 'loading' ? <LoadingState />
+            : <ErrorState message="Не удалось загрузить сохранённые тексты. Править их можно будет после загрузки." onRetry={() => void retry()} />}
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
-      <PageHeader title="Тексты сайта"
-        description="Правьте тексты главной страницы, подвала, «О нас», FAQ, правил и политики конфиденциальности. Изменения сразу видны посетителям; исходный текст всегда можно вернуть." />
+      {header}
 
       <Segmented label="Страница" value={groupId} onChange={setGroupId}
         options={CONTENT_GROUPS.map(g => ({ value: g.id, label: g.title, icon: g.icon }))} />

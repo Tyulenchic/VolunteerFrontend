@@ -8,6 +8,7 @@ import { SecureImage } from '../../components/SecureImage';
 import { Avatar } from '../../components/ui/Avatar';
 import { categoryLabel } from '../../utils/eventCategories';
 import { mapApiError } from '../../utils/apiError';
+import { siteDayDiff } from '../../utils/siteTime';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -148,11 +149,6 @@ function formatTime(iso: string): string {
     return new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }
 
-function daysUntil(iso: string): number {
-    const diff = new Date(iso).getTime() - Date.now();
-    return Math.ceil(diff / 86400000);
-}
-
 function fullName(u: UserProfile): string {
     const n = [u.firstName, u.lastName].filter(Boolean).join(' ');
     return n || u.email.split('@')[0];
@@ -244,7 +240,7 @@ function EventCard({ event, participatedIds, pendingSet, onApply }: {
 }) {
     const alreadyIn  = participatedIds.has(event.id);
     const isApplying = pendingSet.has(event.id);
-    const days       = daysUntil(event.startsAt);
+    const days       = siteDayDiff(event.startsAt);
     const isFull     = event.maxParticipants != null && event.approvedCount >= event.maxParticipants;
 
     let urgencyBadge: { text: string; cls: string } | null = null;

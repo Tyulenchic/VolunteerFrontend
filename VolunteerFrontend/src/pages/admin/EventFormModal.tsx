@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Modal } from '../../components/Modal';
 import { Spinner } from '../../components/Spinner';
+import { ErrorState } from '../../components/ui/PageStates';
 import { PhotoField, savePhotoChanges, stagePhoto, type PhotoSelection } from '../../components/PhotoField';
 import { useAuth } from '../../context/AuthContext';
 import { organizationsApi } from '../../api/organizations';
@@ -33,6 +34,9 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
   const { isAdmin } = useAuth();
   const [loading, setLoading] = useState(false);
   const [loadingDetails, setLoadingDetails] = useState(false);
+  // Полные данные не загрузились: форма закрыта, иначе сохранение стёрло бы поля, которых в списке нет.
+  const [detailsFailed, setDetailsFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const revision = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -137,7 +141,7 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
           .catch((err) => {
             if (!alive) return;
             console.error('Error loading event details:', err);
-            setError('Не удалось загрузить полные данные мероприятия. Проверьте поля перед сохранением.');
+            setDetailsFailed(true);
           })
           .finally(() => { if (alive) setLoadingDetails(false); });
     } else if (isOpen) {
@@ -160,10 +164,11 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
       setSavedPublishAt('');
     }
     setError(null);
+    setDetailsFailed(false);
     setTagsInput('');
     setCategoryInvalid(false);
     return () => { alive = false; };
-  }, [isOpen, event]);
+  }, [isOpen, event, attempt]);
 
   const handleChange = (
       e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
@@ -204,6 +209,7 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loadingDetails || detailsFailed) return;
     setError(null);
     setLoading(true);
 
@@ -344,7 +350,10 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
           title={event ? 'Редактировать мероприятие' : 'Создать новое мероприятие'}
           maxWidth="max-w-2xl"
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
+        {detailsFailed && (
+            <ErrorState message="Не удалось загрузить полные данные мероприятия." onRetry={() => setAttempt(a => a + 1)} />
+        )}
+        <form onSubmit={handleSubmit} className={detailsFailed ? 'hidden' : 'space-y-4'}>
           {error && (
               <div className="p-3 bg-danger-50 text-danger-700 border border-danger-200 rounded-lg text-sm">
                 {error}
@@ -545,7 +554,7 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
           <div className="flex gap-2 pt-4">
             <button
                 type="submit"
-                disabled={loading || loadingDetails}
+                disabled={loading || loadingDetails || detailsFailed}
                 className="btn btn-primary flex-1"
             >
               {loading && <Spinner />}
