@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { databaseApi, isDbAccessRequired, type UserField, type UsersExportQuery } from '../../../api/databaseBrowser';
+import { LongWaitHint } from '../../../components/LongWaitHint';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { Segmented } from '../../../components/ui/Segmented';
@@ -102,6 +103,7 @@ export function ExportSection({ onAccessLost }: { onAccessLost: () => void }) {
       </fieldset>
 
       <Button loading={busy} onClick={() => void run()}><i className="fas fa-file-arrow-down" aria-hidden />Выгрузить</Button>
+      <LongWaitHint />
     </Card>
   );
 }

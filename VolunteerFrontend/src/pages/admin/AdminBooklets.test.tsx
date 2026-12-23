@@ -263,7 +263,7 @@ describe("AdminBookletsPage", () => {
     fault = { route: "GET /requests", result: php500 };
     await renderPage();
 
-    expect(await screen.findByText(/Не удалось|Сервер временно недоступен/)).toBeTruthy();
+    expect(await screen.findByText(/Не удалось|На сервере сбой/)).toBeTruthy();
     expect(screen.queryByText(/Заявок нет|Нет заявок/)).toBeNull();
   });
 });

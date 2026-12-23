@@ -56,7 +56,8 @@ export function setTokens(accessToken: string, refreshToken: string) {
 
 // ─── Уведомления об очистке сессии ────────────────────────────────────────────
 
-type Listener = () => void;
+/** expired — сервер отверг сессию (срок, отзыв, блокировка); иначе человек вышел сам. */
+type Listener = (expired: boolean) => void;
 const listeners = new Set<Listener>();
 
 /** Подписка на «сессия очищена» (refresh отклонён, logout, выход в другой вкладке). */
@@ -64,18 +65,18 @@ export function onSessionCleared(listener: Listener): () => void {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
-function notifyCleared() {
-  listeners.forEach(l => l());
+function notifyCleared(expired = false) {
+  listeners.forEach(l => l(expired));
 }
 
 // Увеличивается при каждой очистке: refresh, начатый до logout, не должен «воскресить» сессию.
 let epoch = 0;
 
-export function clearSession() {
+export function clearSession(expired = false) {
   epoch++;
   remove(ACCESS_KEY);
   remove(REFRESH_KEY);
-  notifyCleared();
+  notifyCleared(expired);
 }
 
 if (typeof window !== "undefined") {
@@ -95,6 +96,10 @@ export const refreshHttp = axios.create({
 });
 
 let inflight: Promise<RefreshResult> | null = null;
+
+/** Чем закончился последний неудачный refresh: по нему отличают «нет связи» от сбоя на сервере. */
+let refreshError: unknown = null;
+export const lastRefreshError = (): unknown => refreshError;
 
 /**
  * Одна общая операция refresh: все параллельные вызовы получают один и тот же Promise.
@@ -122,6 +127,7 @@ async function runRefresh(staleAccessToken?: string): Promise<RefreshResult> {
   if (!refreshToken) return "invalid";
 
   const startedAt = epoch;
+  refreshError = null;
   try {
     const { data } = await refreshHttp.post<{ accessToken?: string; refreshToken?: string }>(
       "/api/auth/refresh", { refreshToken });
@@ -133,10 +139,11 @@ async function runRefresh(staleAccessToken?: string): Promise<RefreshResult> {
     const status = axios.isAxiosError(err) ? err.response?.status : undefined;
     if (status === 401 || status === 400) {
       // Сервер однозначно отверг refresh-токен (истёк / отозван / использован / пользователь заблокирован).
-      if (epoch === startedAt) clearSession();
+      if (epoch === startedAt) clearSession(true);
       return "invalid";
     }
     // 429, 5xx, сеть, CORS: сессию не трогаем.
+    refreshError = err;
     return "unavailable";
   }
 }

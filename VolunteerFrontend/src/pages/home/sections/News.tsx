@@ -3,6 +3,7 @@ import { useSiteText } from '../../../context/SiteContentContext';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { newsApi, type NewsResponseDto } from '../../../api/news';
+import { loadErrorText } from '../../../utils/apiError';
 import { CroppedImage } from '../../../components/ImageCropper';
 import { MediaPlaceholder } from '../../../components/ui/MediaPlaceholder';
 import { Spinner } from '../../../components/Spinner';
@@ -23,16 +24,16 @@ export function News() {
   const [items, setItems] = useState<NewsResponseDto[]>([]);
   const [loading, setLoading] = useState(true);
   // Ошибка сервера или обрыв связи — не «новостей нет»: человек должен видеть, что можно повторить.
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    setFailed(false);
+    setFailed(null);
     newsApi.getActual(0, 3)
       .then(res => { if (alive) setItems(res.items); })
-      .catch(() => { if (alive) { setItems([]); setFailed(true); } })
+      .catch(e => { if (alive) { setItems([]); setFailed(loadErrorText('Не удалось загрузить новости.', e)); } })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [attempt]);
@@ -45,7 +46,7 @@ export function News() {
       {loading ? (
         <div className="flex justify-center py-10 text-vol-accent"><Spinner /></div>
       ) : failed ? (
-        <PublicError message="Не удалось загрузить новости. Проверьте подключение и попробуйте ещё раз." onRetry={() => setAttempt(a => a + 1)} />
+        <PublicError message={failed} onRetry={() => setAttempt(a => a + 1)} />
       ) : !first ? (
         <p className="py-6 text-center text-[14px] text-vol-muted">{empty}</p>
       ) : (

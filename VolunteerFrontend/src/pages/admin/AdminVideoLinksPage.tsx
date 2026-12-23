@@ -3,6 +3,7 @@ import { Modal } from '../../components/Modal';
 import type { OrganizationSummary } from '../../types/organization';
 import { videoLinksApi } from '../../api/VideoLink.ts';
 import { adminErrorMessage } from '../../utils/adminErrors';
+import { loadErrorText } from '../../utils/apiError';
 import { PhotoField, stagePhoto, type PhotoSelection } from '../../components/PhotoField';
 import type {
     VideoLinkResponseDto,
@@ -292,7 +293,7 @@ export function AdminVideoLinksPage({ organizations }: { organizations?: Organiz
             setItems(res.items);
             setTotal(res.totalCount);
         } catch (e) {
-            if (seq === loadSeq.current) setPageError((e as Error).message);
+            if (seq === loadSeq.current) setPageError(loadErrorText('Не удалось загрузить видео.', e));
         } finally {
             if (seq === loadSeq.current) setLoading(false);
         }

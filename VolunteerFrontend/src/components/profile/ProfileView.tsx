@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Avatar } from '../ui/Avatar';
 import { CroppedImage } from '../ImageCropper';
 import { MediaPlaceholder } from '../ui/MediaPlaceholder';
+import { PublicError } from '../PublicStates';
 import { Spinner } from '../Spinner';
 import { VolIcon, type IconName } from '../afisha/VolIcon';
 import { CAT, plural } from '../../utils/afisha';
@@ -53,6 +54,8 @@ export interface ProfileViewProps {
   headingLevel?: 1 | 2;
   /** Список мероприятий ещё загружается (владелец: свои заявки). */
   eventsPending?: boolean;
+  /** Мероприятия не загрузились: вместо нуля и «пусто» показывается ошибка с «Повторить». */
+  onEventsRetry?: () => void;
   /** Заменить содержимое вкладки «Организации» (владельцу — управление организациями и заявками). */
   organizationsContent?: ReactNode;
 }
@@ -65,7 +68,7 @@ export interface ProfileViewProps {
  */
 export function ProfileView({
   user, isOwner = false, actions, coverAction, coverPreview, avatarAction, badges, avatarSrcOverride,
-  extraTabs = [], infoExtra, headingLevel = 1, eventsPending = false, organizationsContent,
+  extraTabs = [], infoExtra, headingLevel = 1, eventsPending = false, onEventsRetry, organizationsContent,
 }: ProfileViewProps) {
   const name = publicName(user);
   const nameHidden = !user.firstName && !user.lastName;
@@ -78,20 +81,24 @@ export function ProfileView({
     { key: 'events', label: isOwner ? 'Мои мероприятия' : 'Мероприятия', icon: 'calcheck',
       content: eventsPending
         ? <div className="flex justify-center py-12"><Spinner /></div>
-        : <EventsSection events={events} loading={eventsLoading} isOwner={isOwner} /> },
+        : <EventsSection events={events} loading={eventsLoading} isOwner={isOwner} onRetry={onEventsRetry} /> },
     { key: 'organizations', label: 'Организации', icon: 'users', content: organizationsContent ?? <OrganizationsSection orgs={orgs} isOwner={isOwner} /> },
-    { key: 'achievements', label: 'Достижения', icon: 'award', content: <AchievementsSection events={events} orgs={orgs} isOwner={isOwner} /> },
+    { key: 'achievements', label: 'Достижения', icon: 'award', content: onEventsRetry
+      ? <PublicError message="Не удалось загрузить мероприятия: достижения считаются по ним." onRetry={onEventsRetry} />
+      : <AchievementsSection events={events} orgs={orgs} isOwner={isOwner} /> },
     { key: 'info', label: 'Информация', icon: 'user', content: <InfoSection user={user} isOwner={isOwner} extra={infoExtra} /> },
     ...extraTabs,
   ];
   const [tab, setTab] = useState('events');
   const current = tabs.find(t => t.key === tab) ?? tabs[0];
 
+  // Мероприятия не загрузились — их числа неизвестны, ноль был бы неправдой.
+  const known = onEventsRetry ? null : events;
   const stats = [
-    events && { icon: 'calcheck' as IconName, n: String(events.length), label: plural(events.length, ['Завершённое мероприятие', 'Завершённых мероприятия', 'Завершённых мероприятий']) },
+    known && { icon: 'calcheck' as IconName, n: String(known.length), label: plural(known.length, ['Завершённое мероприятие', 'Завершённых мероприятия', 'Завершённых мероприятий']) },
     orgs && { icon: 'users' as IconName, n: String(orgs.length), label: plural(orgs.length, ['Организация', 'Организации', 'Организаций']) },
     // Достижения считаются, только когда мероприятия открыты: иначе цифра была бы заниженной.
-    events && (() => { const n = earnedAchievements({ events, orgs: orgs ?? [] }); return { icon: 'award' as IconName, n: String(n), label: plural(n, ['Достижение', 'Достижения', 'Достижений']) }; })(),
+    known && (() => { const n = earnedAchievements({ events: known, orgs: orgs ?? [] }); return { icon: 'award' as IconName, n: String(n), label: plural(n, ['Достижение', 'Достижения', 'Достижений']) }; })(),
   ].filter(Boolean) as Array<{ icon: IconName; n: string; label: string }>;
 
   return (
@@ -192,7 +199,7 @@ export function ProfileView({
 
 const PAGE = 8;
 
-function EventsSection({ events, loading, isOwner }: { events: ProfileEventDto[] | null; loading: boolean; isOwner: boolean }) {
+function EventsSection({ events, loading, isOwner, onRetry }: { events: ProfileEventDto[] | null; loading: boolean; isOwner: boolean; onRetry?: () => void }) {
   const [view, setView] = useState<'grid' | 'list'>(() => {
     try { return localStorage.getItem('profile-events-view') === 'list' ? 'list' : 'grid'; } catch { return 'grid'; }
   });
@@ -241,7 +248,9 @@ function EventsSection({ events, loading, isOwner }: { events: ProfileEventDto[]
         </div>
       </div>
 
-      {events.length === 0 ? (
+      {onRetry ? (
+        <PublicError message="Не удалось загрузить мероприятия." onRetry={onRetry} />
+      ) : events.length === 0 ? (
         <EmptyState icon="calcheck" title={isOwner ? 'Здесь появятся ваши добрые дела' : 'Пока нет завершённых мероприятий'}
           action={isOwner ? <Link to="/events" className="btn btn-primary btn-lg no-underline">Найти мероприятие</Link> : undefined}>
           {isOwner

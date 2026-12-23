@@ -3,6 +3,7 @@ import { useSiteText } from '../../context/SiteContentContext';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { fromList } from '../../utils/listReturn';
+import { loadErrorText } from '../../utils/apiError';
 import { newsApi, type NewsResponseDto } from '../../api/news';
 import { fetchAllPages } from '../../api/paging';
 import { Spinner } from '../../components/Spinner';
@@ -38,7 +39,7 @@ export function NewsPage() {
   const [items, setItems] = useState<NewsResponseDto[]>([]);
   const [loading, setLoading] = useState(true);
   // Отдельно от «ничего не найдено»: при ошибке сервера показываем «Повторить», а не пустой список.
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   // Страница, поиск, категория и вид — в адресе (?page=2&q=…&cat=…&view=…): при возврате из новости кнопкой «Назад»
   // список открывается тем же, что был. Меняются они с replace — без лишних записей в истории браузера.
@@ -75,10 +76,10 @@ export function NewsPage() {
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    setFailed(false);
+    setFailed(null);
     fetchAllPages((skip, take) => newsApi.getActual(skip, take))
       .then(res => { if (!alive) return; setItems(res.items); setTotalCount(res.truncated ? res.totalCount : null); })
-      .catch(() => { if (alive) { setItems([]); setFailed(true); } })
+      .catch(e => { if (alive) { setItems([]); setFailed(loadErrorText('Не удалось загрузить новости.', e)); } })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [attempt]);
@@ -187,7 +188,7 @@ export function NewsPage() {
           {loading ? (
             <div className="flex justify-center py-20"><Spinner /></div>
           ) : failed ? (
-            <PublicError message="Не удалось загрузить новости. Проверьте подключение и попробуйте ещё раз." onRetry={() => setAttempt(a => a + 1)} />
+            <PublicError message={failed} onRetry={() => setAttempt(a => a + 1)} />
           ) : paged.length === 0 ? (
             <div className="text-center py-20">
               <div className="inline-flex items-center justify-center w-20 h-20 bg-gray-200 rounded-full mb-4">

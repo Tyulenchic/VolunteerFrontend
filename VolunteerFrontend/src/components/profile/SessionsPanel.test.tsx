@@ -137,7 +137,7 @@ describe("SessionsPanel", () => {
     server.routes.set("GET /api/auth/sessions", () => php500);
     renderPanel();
 
-    expect(await screen.findByText(/Не удалось|Сервер временно недоступен/)).toBeTruthy();
+    expect(await screen.findByText(/Не удалось|На сервере сбой/)).toBeTruthy();
     expect(screen.queryByText(/Других устройств, где вы вошли, нет/)).toBeNull();
   });
 });

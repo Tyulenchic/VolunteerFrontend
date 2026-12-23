@@ -6,12 +6,12 @@ import { safeRedirect } from '../../utils/redirect';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useApiError } from '../../hooks/useApiError';
-import { isBlockedMessage } from '../../utils/apiError';
+import { classifyApiError, isBlockedMessage } from '../../utils/apiError';
 import { Spinner } from '../../components/Spinner';
 import { ResendHint } from '../../components/ResendHint';
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, sessionExpired } = useAuth();
   const { notify } = useNotification();
   const navigate = useNavigate();
   const { state } = useLocation();
@@ -19,6 +19,8 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  // Сервер не ответил: дело в связи, подсказка про письмо подтверждения только запутает.
+  const [noAnswer, setNoAnswer] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -27,7 +29,7 @@ export function LoginPage() {
       await login({ email: email.trim(), password });
       notify('Добро пожаловать! 🎉');
       navigate(safeRedirect((state as { from?: unknown } | null)?.from) ?? '/profile', { replace: true });
-    } catch (err) { capture(err); }
+    } catch (err) { capture(err); setNoAnswer(['network', 'timeout'].includes(classifyApiError(err))); }
     finally { setLoading(false); }
   };
 
@@ -40,8 +42,9 @@ export function LoginPage() {
           <h1 className="vol-compact">Вход в систему</h1>
           <p className="text-gray-600 mt-1">Добро пожаловать обратно!</p>
         </div>
+        {!error && sessionExpired && <p role="status" className="mb-4 p-3 bg-amber-50 text-amber-800 border border-amber-200 rounded-lg text-sm">Сессия закончилась. Войдите снова.</p>}
         {error && <div role="alert" className="mb-4 p-3 bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm">{error}</div>}
-        {error && !isBlockedMessage(error) && <ResendHint email={email.includes('@') ? email : ''} />}
+        {error && !noAnswer && !isBlockedMessage(error) && <ResendHint email={email.includes('@') ? email : ''} />}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label htmlFor="login-name" className="block text-sm font-medium text-gray-700 mb-1">Email или логин</label>

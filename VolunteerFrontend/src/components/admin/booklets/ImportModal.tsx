@@ -4,6 +4,7 @@ import type { BookletImportLine, BookletImportReport } from '../../../types/book
 import { adminErrorMessage } from '../../../utils/adminErrors';
 import { useNotification } from '../../../context/NotificationContext';
 import { Modal } from '../../Modal';
+import { LongWaitHint } from '../../LongWaitHint';
 import { Button } from '../../ui/Button';
 
 const MAX_BYTES = 2_000_000;
@@ -61,6 +62,7 @@ export function ImportModal({ onClose, onLoaded }: { onClose: () => void; onLoad
           <Button variant="secondary" loading={busy} disabled={!file} onClick={() => void run(true)}>Проверить</Button>
           <Button loading={busy} disabled={!file || !report || !report.dryRun || report.created === 0} onClick={() => void run(false)}>Загрузить</Button>
         </div>
+        <LongWaitHint />
         {error && <div role="alert" className="p-3 bg-danger-50 text-danger-700 border border-danger-200 rounded-lg">{error}</div>}
 
         {report && (

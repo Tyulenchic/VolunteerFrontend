@@ -101,8 +101,8 @@ describe("ResetPasswordPage", () => {
 
   it.each([
     ["429", { status: 429 } as const, /Слишком много попыток/],
-    ["5xx", { status: 500, data: { error: "Внутренняя ошибка сервера.", detail: "stack trace" } } as const, /Сервер временно недоступен/],
-    ["network", "network" as const, /Не удалось подключиться к серверу/],
+    ["5xx", { status: 500, data: { error: "Внутренняя ошибка сервера.", detail: "stack trace" } } as const, /На сервере сбой/],
+    ["network", "network" as const, /Не удалось связаться с сервером/],
   ])("%s → readable message, form stays usable", async (_name, response, expected) => {
     server.publicResponses[URL] = response;
     renderRoutes(routes, ["/reset-password?token=t"]);

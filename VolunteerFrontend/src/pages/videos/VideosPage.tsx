@@ -1,6 +1,6 @@
 import { PAGE_TEXT_DEFAULT as PG } from '../../content/defaults';
 import { useSiteText } from '../../context/SiteContentContext';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { videoLinksApi } from '../../api/VideoLink';
 import type { VideoLinkResponseDto } from '../../types/VideoLink';
 import { cropFocus } from '../../components/ImageCropper';
@@ -31,7 +31,10 @@ export function VideosPage() {
   const [source, setSource] = useState(ALL);
   const [playing, setPlaying] = useState<VideoLinkResponseDto | null>(null);
 
+  const busy = useRef(false); // второй клик, пока идёт запрос, добавил бы те же карточки ещё раз
   const load = useCallback(async (skip: number) => {
+    if (busy.current) return;
+    busy.current = true;
     if (skip === 0) setLoading(true); else setLoadingMore(true);
     setFailed(false);
     try {
@@ -39,7 +42,7 @@ export function VideosPage() {
       setItems(prev => (skip === 0 ? res.items : [...prev, ...res.items]));
       setTotal(res.totalCount);
     } catch { setFailed(true); }
-    finally { setLoading(false); setLoadingMore(false); }
+    finally { busy.current = false; setLoading(false); setLoadingMore(false); }
   }, []);
   useEffect(() => { void load(0); }, [load]);
 
@@ -91,7 +94,7 @@ export function VideosPage() {
       <section className="wrap pb-32 pt-10">
         {loading ? (
           <div className="flex justify-center py-16 text-vol-accent"><Spinner /></div>
-        ) : failed ? (
+        ) : failed && items.length === 0 ? (
           <div className="py-16 text-center">
             <p className="text-[14.5px] text-vol-muted">Не удалось загрузить видео.</p>
             <div className="mt-4 flex justify-center"><VolButton kind="outline" onClick={() => load(0)}>Повторить</VolButton></div>
@@ -121,7 +124,8 @@ export function VideosPage() {
               ))}
             </ul>
             {items.length < total && (
-              <div className="mt-10 flex justify-center">
+              <div className="mt-10 flex flex-col items-center gap-3">
+                {failed && <p role="alert" className="text-[14.5px] text-vol-muted">Не удалось загрузить остальные видео.</p>}
                 <VolButton kind="outline" onClick={() => load(items.length)}>{loadingMore ? 'Загрузка…' : 'Показать ещё'}</VolButton>
               </div>
             )}

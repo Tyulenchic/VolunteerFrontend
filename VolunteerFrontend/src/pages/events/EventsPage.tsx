@@ -9,7 +9,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import type { EventResponseDto, ParticipationResponseDto } from '../../types/event';
 import { loginState } from '../../utils/redirect';
-import { mapApiError } from '../../utils/apiError';
+import { loadErrorText, mapApiError } from '../../utils/apiError';
+import { applyNote } from '../../utils/applyNote';
 import { useEventCategories } from '../../utils/eventCategories';
 import { CATEGORIES, MONTH_SHORT, WD_ABBR, WEEKDAYS, dayKey, parseDay, plural, seatsLeft } from '../../utils/afisha';
 import { MiniCalendar } from '../../components/afisha/MiniCalendar';
@@ -52,7 +53,7 @@ export function EventsPage() {
 
   const [events, setEvents] = useState<EventResponseDto[]>([]);
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [mine, setMine] = useState<Map<string, ParticipationResponseDto>>(new Map());
   // Свои заявки не загрузились — кнопки не предлагают «Подать заявку» вслепую (см. applyButton).
   const [mineFailed, setMineFailed] = useState(false);
@@ -71,7 +72,7 @@ export function EventsPage() {
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
     setLoading(true);
-    setFailed(false);
+    setFailed(null);
     try {
       const res = await fetchAllPages((skip, take) => publicEventsApi.getActual(skip, take));
       if (seq !== loadSeq.current) return;
@@ -80,7 +81,7 @@ export function EventsPage() {
     } catch (e) {
       if (seq !== loadSeq.current) return;
       console.error('Error loading events:', e);
-      setFailed(true);
+      setFailed(loadErrorText('', e).trim());
     } finally {
       if (seq === loadSeq.current) setLoading(false);
     }
@@ -129,7 +130,8 @@ export function EventsPage() {
       } else if (!existing) {
         const created = await eventsApi.apply(ev.id);
         setMine(m => new Map(m).set(ev.id, created));
-        notify('Заявка подана');
+        const note = applyNote(created, 'Заявка подана');
+        notify(note.text, note.type);
       }
     } catch (err) {
       notify(mapApiError(err), 'error');
@@ -203,7 +205,7 @@ export function EventsPage() {
     return (
       <button key={id} type="button" onClick={() => setCat(id)} aria-pressed={on}
         className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border-[1.5px] px-3.5 text-[13.5px] font-medium ${on ? 'border-vol-accent bg-vol-accent text-vol-accent-fg' : 'border-vol-ctrl bg-vol-surface text-vol-fg hover:border-vol-accent hover:text-vol-accent'}`}>
-        <VolIcon n={icon} size={15} />{label}<span className="text-[12px] tabular-nums opacity-70">{count}</span>
+        <VolIcon n={icon} size={15} />{label}{!loading && !failed && <span className="text-[12px] tabular-nums opacity-70">{count}</span>}
       </button>
     );
   };
@@ -243,7 +245,7 @@ export function EventsPage() {
           <div className="min-w-0">
             <div className="mb-9 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
               <div className="flex items-center gap-3">
-                <h2 className="text-[14px] font-semibold tabular-nums" aria-live="polite">{list.length} {plural(list.length, ['мероприятие', 'мероприятия', 'мероприятий'])}</h2>
+                <h2 className="text-[14px] font-semibold tabular-nums" aria-live="polite">{loading || failed ? 'Мероприятия' : `${list.length} ${plural(list.length, ['мероприятие', 'мероприятия', 'мероприятий'])}`}</h2>
                 {filtered && <button type="button" onClick={reset} className="text-[13px] font-medium text-vol-accent hover:underline">Сбросить фильтры</button>}
               </div>
               <button type="button" role="switch" aria-checked={freeOnly} onClick={() => setFreeOnly(v => !v)}
@@ -272,7 +274,7 @@ export function EventsPage() {
             ) : failed ? (
               <div className="rounded-2xl border-[1.5px] border-dashed border-vol-ctrl px-6 py-14 text-center" role="alert">
                 <p className="font-display text-[15px] font-bold">Не удалось загрузить мероприятия</p>
-                <p className="mt-1.5 text-[13px] text-vol-muted">Проверьте соединение и попробуйте ещё раз.</p>
+                <p className="mt-1.5 text-[13px] text-vol-muted">{failed}</p>
                 <button type="button" onClick={load} className="mt-4 h-9 rounded-lg bg-vol-accent px-5 text-[13.5px] font-semibold text-vol-accent-fg hover:opacity-90">Повторить</button>
               </div>
             ) : groups.length && view === 'portrait' ? (

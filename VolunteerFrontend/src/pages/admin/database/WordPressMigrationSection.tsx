@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { databaseApi, isDbAccessRequired, type WordPressReport, type WordPressResult, type WpAction, type WpRow } from '../../../api/databaseBrowser';
+import { LongWaitHint } from '../../../components/LongWaitHint';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { StatusBadge, type Tone } from '../../../components/ui/StatusBadge';
@@ -103,6 +104,7 @@ export function WordPressMigrationSection({ onAccessLost }: { onAccessLost: () =
         </div>
         <Button variant="secondary" loading={busy && !report} disabled={!file || busy} onClick={() => void check()}><i className="fas fa-magnifying-glass" aria-hidden />Проверить</Button>
         {error && <div role="alert" className="p-3 bg-danger-50 text-danger-700 border border-danger-200 rounded-lg text-sm">{error}</div>}
+        <LongWaitHint />
       </Card>
 
       {!report && (

@@ -38,9 +38,9 @@ describe("ForgotPasswordPage", () => {
 
   it.each([
     ["429", { status: 429 } as const, /Слишком много попыток\. Попробуйте позже\./],
-    ["5xx", { status: 502, data: "<html>502</html>" } as const, /Сервер временно недоступен/],
-    ["network", "network" as const, /Не удалось подключиться к серверу/],
-    ["timeout", "timeout" as const, /слишком долго не отвечает/],
+    ["5xx", { status: 502, data: "<html>502</html>" } as const, /На сервере сбой/],
+    ["network", "network" as const, /Не удалось связаться с сервером/],
+    ["timeout", "timeout" as const, /не дождались ответа/],
   ])("%s → readable message, no success state", async (_n, response, expected) => {
     server.publicResponses["/api/auth/forgot-password"] = response;
     renderRoutes(routes, ["/forgot-password"]);
@@ -115,14 +115,22 @@ describe("LoginPage", () => {
     expect(input.value).toBe("");
   });
 
+  it("UX-22: 429 on login says how long to wait", async () => {
+    server.routes.set("POST /api/auth/login", () => ({ status: 429, headers: { "retry-after": "120" } }));
+    renderRoutes(routes, ["/login"]);
+    login();
+    await screen.findByText(/Повторите через 2 минуты\./);
+  });
+
   it.each([
     ["429", { status: 429 } as const, /Слишком много попыток/],
-    ["network", "network" as const, /Не удалось подключиться к серверу/],
-  ])("%s on login → readable message and the same hint", async (_n, response, expected) => {
+    ["network", "network" as const, /Не удалось связаться с сервером/],
+    ["timeout", "timeout" as const, /Сервер долго не отвечает/],
+  ])("%s on login → readable message, the letter hint only when the server answered", async (n, response, expected) => {
     server.publicResponses["/api/auth/login"] = response;
     renderRoutes(routes, ["/login"]);
     login();
     await screen.findByText(expected);
-    expect(screen.getByRole("link", { name: "Отправить ещё раз" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Отправить ещё раз" }) !== null).toBe(n === "429");
   });
 });

@@ -3,7 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { publicUsersApi } from '../../api/publicUsers';
 import { Spinner } from '../../components/Spinner';
 import { PublicError } from '../../components/PublicStates';
-import { isNotFoundError } from '../../utils/apiError';
+import { isNotFoundError, loadErrorText } from '../../utils/apiError';
 import { ProfileView, publicName } from '../../components/profile/ProfileView';
 import { ShareProfileButton } from '../../components/profile/ShareProfileButton';
 import { ReportUserButton } from '../../components/profile/ReportUserDialog';
@@ -28,7 +28,7 @@ function OtherUserProfile({ id }: { id?: string }) {
   const [user, setUser] = useState<PublicUserDto | null>(null);
   const [loading, setLoading] = useState(true);
   // «Не найден» — только если сервер ответил 404; сбой связи или сервера показываем как ошибку с «Повторить».
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const from: { path: string; label: string } = location.state?.from ?? { path: '/volunteers', label: 'Волонтёры' };
 
@@ -36,12 +36,12 @@ function OtherUserProfile({ id }: { id?: string }) {
     if (!id) return;
     let alive = true;
     setLoading(true);
-    setFailed(false);
+    setFailed(null);
     publicUsersApi.getById(id)
       .then(u => { if (alive) setUser(u); })
       .catch(e => {
         console.error('Не удалось загрузить профиль', e);
-        if (alive) { setUser(null); setFailed(!isNotFoundError(e)); }
+        if (alive) { setUser(null); setFailed(isNotFoundError(e) ? null : loadErrorText('Не удалось загрузить профиль.', e)); }
       })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
@@ -51,7 +51,7 @@ function OtherUserProfile({ id }: { id?: string }) {
   if (failed) {
     return (
       <div className="wrap py-12 text-center">
-        <PublicError message="Не удалось загрузить профиль. Проверьте подключение и попробуйте ещё раз." onRetry={() => setAttempt(a => a + 1)} />
+        <PublicError message={failed} onRetry={() => setAttempt(a => a + 1)} />
         <Link to={from.path} className="text-primary hover:underline inline-block">← {from.label}</Link>
       </div>
     );

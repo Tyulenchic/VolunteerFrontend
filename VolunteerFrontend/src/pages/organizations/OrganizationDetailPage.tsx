@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { Modal } from '../../components/Modal';
 import { Spinner } from '../../components/Spinner';
+import { loadErrorText } from '../../utils/apiError';
 import { Avatar } from '../../components/ui/Avatar';
 import { MediaPlaceholder } from '../../components/ui/MediaPlaceholder';
 import { CroppedImage } from '../../components/ImageCropper';
@@ -44,6 +45,7 @@ export function OrganizationDetailPage() {
   const [org, setOrg] = useState<OrganizationDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState<'notfound' | 'error' | null>(null);
+  const [failReason, setFailReason] = useState('');
   const [pending, setPending] = useState<OrganizationApplication | null>(null);
   const [applyOpen, setApplyOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -66,6 +68,7 @@ export function OrganizationDetailPage() {
         setPending(mine.find(a => a.organizationId === id && a.status === 'Pending') ?? null);
       } else setPending(null);
     } catch (err) {
+      setFailReason(loadErrorText('', err).trim());
       setFailed(axios.isAxiosError(err) && err.response?.status === 404 ? 'notfound' : 'error');
     } finally {
       setLoading(false);
@@ -112,7 +115,7 @@ export function OrganizationDetailPage() {
       <div className="min-h-[60vh] flex flex-col items-center justify-center gap-6 text-center px-4">
         <div className="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center"><i className="fas fa-search text-4xl text-gray-400" /></div>
         <h2 className="vol-compact">{failed === 'error' ? 'Не удалось загрузить страницу' : 'Организация не найдена'}</h2>
-        <p className="text-gray-500 max-w-sm">{failed === 'error' ? 'Проверьте соединение и попробуйте ещё раз.' : 'Возможно, она в архиве или ссылка устарела.'}</p>
+        <p className="text-gray-500 max-w-sm">{failed === 'error' ? failReason : 'Возможно, она в архиве или ссылка устарела.'}</p>
         <div className="flex gap-3">
           {failed === 'error' && <button onClick={() => { setLoading(true); void load(); }} className="px-6 py-3 bg-primary text-white rounded-xl font-semibold hover:bg-primary-dark transition">Повторить</button>}
           <Link to="/organizations" className="px-6 py-3 bg-gray-100 text-gray-700 rounded-xl font-semibold hover:bg-gray-200 transition no-underline"><i className="fas fa-arrow-left mr-2" />К списку</Link>

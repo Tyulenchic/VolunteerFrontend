@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { loadEventCategories } from './utils/eventCategories';
 import { ScrollManager } from './components/ScrollManager';
+import { OfflineBanner } from './components/OfflineBanner';
 import { HashRouter, Navigate, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
@@ -102,6 +103,7 @@ export default function App() {
   return (
       <HashRouter>
       <ScrollManager />
+      <OfflineBanner />
       <NotificationProvider>
         <FeedbackProvider>
         <AuthProvider>

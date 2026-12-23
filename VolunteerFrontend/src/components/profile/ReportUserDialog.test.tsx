@@ -106,7 +106,7 @@ describe("ReportUserButton", () => {
     renderButton();
     send("Другое");
 
-    expect((await screen.findByRole("alert")).textContent).toMatch(/Сервер временно недоступен/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/На сервере сбой/);
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(reports).toHaveLength(0);
   });

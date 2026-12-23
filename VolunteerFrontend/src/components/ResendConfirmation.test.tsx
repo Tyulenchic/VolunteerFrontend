@@ -66,12 +66,22 @@ describe("ResendConfirmation", () => {
     expect(button().disabled).toBe(true);
   });
 
+  it("429 with Retry-After → says how long to wait and keeps the button closed for that long", async () => {
+    server.routes.set(`POST ${URL}`, () => ({ status: 429, headers: { "retry-after": "5400" } }));
+    render(<ResendConfirmation initialEmail="u@example.test" />);
+    submit();
+
+    await screen.findByText("Слишком много попыток. Повторите через 1 час 30 минут.");
+    expect(button().disabled).toBe(true);
+    expect(button().textContent).toContain("через 1 час 30 минут");
+  });
+
   it("network error → connection message, no success text, retry allowed", async () => {
     server.publicResponses[URL] = "network";
     render(<ResendConfirmation initialEmail="u@example.test" />);
     submit();
 
-    await screen.findByText(/Не удалось подключиться к серверу/);
+    await screen.findByText(/Не удалось связаться с сервером/);
     expect(screen.queryByText(/Если этот адрес зарегистрирован/)).toBeNull();
     expect(button().disabled).toBe(false);
   });

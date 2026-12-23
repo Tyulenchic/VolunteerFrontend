@@ -12,7 +12,7 @@ import { EmailSupportPanel } from '../../components/admin/EmailSupportPanel';
 import { AdminAccessPanel } from '../../components/admin/AdminAccessPanel';
 import { AdminRightsTab } from '../../components/admin/AdminRightsTab';
 import { RoleAssignPanel } from '../../components/admin/RoleAssignPanel';
-import { adminRoleLabel } from '../../utils/adminSections';
+import { adminRoleLabel, isProtectedAdmin } from '../../utils/adminSections';
 import { useAuth } from '../../context/AuthContext';
 import { useConfirm } from '../../components/ui/ConfirmDialog';
 import { ActionMenu } from '../../components/ui/ActionMenu';
@@ -79,8 +79,10 @@ interface UserDetailModalProps {
 function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
   const { notify } = useNotification();
   const { error, setError } = useApiError();
-  const { user: me, isSystemAdmin } = useAuth();
+  const { user: me, isSystemAdmin, canUse } = useAuth();
   const confirm = useConfirm();
+  // Владелец «Прав» меняет права и роли, но не главным администраторам и не другим владельцам «Прав» (сервер: 403).
+  const rightsOwner = canUse('rights');
   // undefined — сервер не прислал разделы (их видят только главный администратор и владелец «Прав»): права неизвестны.
   const [sections, setSections] = useState<string[] | null | undefined>(user.adminSections);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -179,13 +181,14 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
           <EmailSupportPanel userId={user.id} emailConfirmed={user.emailConfirmed !== false} onDone={() => { onRefresh(); onClose(); }} />
         )}
 
-        {user.role === 'Admin' && !user.isDeleted && isSystemAdmin && user.id !== me?.id && sections !== undefined && (
-          <AdminAccessPanel userId={user.id} initial={sections} onSaved={setSections} />
+        {user.role === 'Admin' && !user.isDeleted && user.id !== me?.id && sections !== undefined && (isSystemAdmin || (rightsOwner && !isProtectedAdmin(sections))) && (
+          <AdminAccessPanel userId={user.id} initial={sections} onSaved={setSections} isSystemAdmin={isSystemAdmin} />
         )}
 
         {/* Роль: организатор с организацией или администратор с полным доступом либо ограниченными правами. */}
-        {!user.isDeleted && user.isActive && isSystemAdmin && user.id !== me?.id && (
-          <RoleAssignPanel userId={user.id} name={name} role={user.role} onDone={() => { onRefresh(); onClose(); }} />
+        {!user.isDeleted && user.isActive && user.id !== me?.id
+          && (isSystemAdmin || (rightsOwner && (user.role !== 'Admin' || (sections !== undefined && !isProtectedAdmin(sections))))) && (
+          <RoleAssignPanel userId={user.id} name={name} role={user.role} isSystemAdmin={isSystemAdmin} onDone={() => { onRefresh(); onClose(); }} />
         )}
 
         {!user.isDeleted && isSystemAdmin && user.id !== me?.id && (
@@ -237,7 +240,7 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
           )}
 
            <div className="space-y-2">
-             {user.role === 'Organizer' && !user.isDeleted && isSystemAdmin && user.id !== me?.id && (
+             {user.role === 'Organizer' && !user.isDeleted && (isSystemAdmin || rightsOwner) && user.id !== me?.id && (
                  <button
                      onClick={() =>
                          do_(
@@ -325,15 +328,17 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
  * «Пользователи»: список людей и, у главного администратора, вкладка «Права» — кому какие права в админ-панели.
  */
 export function AdminUsersPage() {
-  const { isSystemAdmin } = useAuth();
+  const { isSystemAdmin, canUse } = useAuth();
+  // Вкладку видят главный администратор и тот, кому он выдал раздел «Права».
+  const rightsTab = isSystemAdmin || canUse('rights');
   const [tab, setTab] = useState<'users' | 'rights'>('users');
-  const showRights = isSystemAdmin && tab === 'rights';
+  const showRights = rightsTab && tab === 'rights';
   return (
     <div className="space-y-5">
       <PageHeader title="Пользователи" description={showRights
         ? 'Кому какие права в админ-панели: модератор, аналитик, контент-администратор, координатор или полный доступ.'
         : 'Поиск, роли и блокировка учётных записей. Импорт и экспорт — в разделе «База данных».'} />
-      {isSystemAdmin && (
+      {rightsTab && (
         <Segmented<'users' | 'rights'> label="Вкладка" value={tab} onChange={setTab}
           options={[{ value: 'users', label: 'Все пользователи' }, { value: 'rights', label: 'Права' }]} />
       )}

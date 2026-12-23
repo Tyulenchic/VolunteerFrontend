@@ -8,6 +8,8 @@ import { SecureImage } from '../../components/SecureImage';
 import { Avatar } from '../../components/ui/Avatar';
 import { categoryLabel } from '../../utils/eventCategories';
 import { mapApiError } from '../../utils/apiError';
+import { applyNote } from '../../utils/applyNote';
+import { siteDayDiff } from '../../utils/siteTime';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -148,11 +150,6 @@ function formatTime(iso: string): string {
     return new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 }
 
-function daysUntil(iso: string): number {
-    const diff = new Date(iso).getTime() - Date.now();
-    return Math.ceil(diff / 86400000);
-}
-
 function fullName(u: UserProfile): string {
     const n = [u.firstName, u.lastName].filter(Boolean).join(' ');
     return n || u.email.split('@')[0];
@@ -244,7 +241,7 @@ function EventCard({ event, participatedIds, pendingSet, onApply }: {
 }) {
     const alreadyIn  = participatedIds.has(event.id);
     const isApplying = pendingSet.has(event.id);
-    const days       = daysUntil(event.startsAt);
+    const days       = siteDayDiff(event.startsAt);
     const isFull     = event.maxParticipants != null && event.approvedCount >= event.maxParticipants;
 
     let urgencyBadge: { text: string; cls: string } | null = null;
@@ -394,15 +391,17 @@ export function MyFeedPage() {
 
     const handleApply = async (eventId: string) => {
         setApplyingIds(prev => new Set(prev).add(eventId));
+        let created: ParticipationResponseDto;
         try {
-            await applyToEvent(eventId);
+            created = await applyToEvent(eventId);
         } catch (e: unknown) {
             notify(mapApiError(e), 'error');
             setApplyingIds(prev => { const s = new Set(prev); s.delete(eventId); return s; });
             return;
         }
         setAppliedIds(prev => new Set(prev).add(eventId));
-        notify('Заявка успешно отправлена! 🎉');
+        const note = applyNote(created, 'Заявка успешно отправлена! 🎉');
+        notify(note.text, note.type);
         await refreshAfterAction();
         setApplyingIds(prev => { const s = new Set(prev); s.delete(eventId); return s; });
     };
@@ -578,7 +577,7 @@ export function MyFeedPage() {
                                     <p className="text-sm text-gray-500 mt-0.5">
                                         {newEvents.length > 0
                                             ? `${newEvents.length} событий ждут вашего участия`
-                                            : 'Вы уже подали заявки на все доступные мероприятия 🎉'}
+                                            : upcomingEvents.length > 0 ? 'Вы уже подали заявки на все доступные мероприятия 🎉' : 'Новых мероприятий пока нет'}
                                     </p>
                                 </div>
                                 <Link

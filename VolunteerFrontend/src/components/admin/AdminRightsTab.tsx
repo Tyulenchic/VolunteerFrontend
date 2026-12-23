@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useDebounced } from '../../hooks/useListHelpers';
 import { adminErrorMessage } from '../../utils/adminErrors';
-import { ADMIN_ROLE_PRESETS, ADMIN_SECTIONS, adminRoleLabel, orderedSections } from '../../utils/adminSections';
+import { ADMIN_ROLE_PRESETS, ADMIN_SECTIONS, adminRoleLabel, isProtectedAdmin, orderedSections } from '../../utils/adminSections';
 import type { AdminUserListItemDto } from '../../types/admin';
 import { Button } from '../ui/Button';
 import { useConfirm } from '../ui/ConfirmDialog';
@@ -38,18 +38,21 @@ async function loadAdmins(): Promise<{ items: AdminUserListItemDto[]; total: num
 }
 
 /**
- * Вкладка «Права» в «Пользователях» (только главному администратору): кто сейчас администратор и с какими правами,
- * выдача прав новому человеку (модератор, аналитик, контент-администратор, координатор, свои галочки или полный доступ),
- * изменение и снятие прав. Сервер проверяет то же самое: менять права может только главный администратор и не себе.
+ * Вкладка «Права» в «Пользователях» (главному администратору и владельцу раздела «Права»): кто сейчас администратор
+ * и с какими правами, выдача прав новому человеку (модератор, аналитик, контент-администратор, координатор, свои галочки
+ * или полный доступ), изменение и снятие прав. Сервер проверяет то же самое: себе права не меняет никто, а владелец
+ * «Прав» не выдаёт полный доступ и сам раздел «Права» и не трогает главных администраторов и других владельцев «Прав».
  */
 export function AdminRightsTab() {
-  const { user: me } = useAuth();
+  const { user: me, isSystemAdmin } = useAuth();
   const { notify } = useNotification();
   const confirm = useConfirm();
   const [admins, setAdmins] = useState<AdminUserListItemDto[] | null>(null);
   const [adminsTotal, setAdminsTotal] = useState(0);
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  // У кого сейчас снимаются права: кнопка в его строке заблокирована, второй такой же запрос не уйдёт.
+  const [revoking, setRevoking] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setFailed(false);
@@ -60,13 +63,17 @@ export function AdminRightsTab() {
   useEffect(() => { load(); }, [load]);
 
   const revoke = async (u: AdminUserListItemDto) => {
+    if (revoking) return;
     if (!(await confirm({ title: 'Снять права?', message: `${u.fullName} потеряет доступ к админ-панели и станет волонтёром.`, confirmLabel: 'Снять права', danger: true }))) return;
+    setRevoking(u.id);
     try {
       await adminApi.changeUserRole(u.id, 'Volunteer');
       notify(`${u.fullName}: права сняты`);
       load();
     } catch (e) {
       notify(adminErrorMessage(e, 'Не удалось снять права. Попробуйте ещё раз.'), 'error');
+    } finally {
+      setRevoking(null);
     }
   };
 
@@ -92,6 +99,8 @@ export function AdminRightsTab() {
               const self = u.id === me?.id;
               // Сервер присылает разделы не всем, кто смотрит: нет поля — права неизвестны, это не «Главный администратор».
               const known = u.adminSections !== undefined;
+              // Главного и владельца «Прав» меняет только главный администратор.
+              const editable = known && (isSystemAdmin || !isProtectedAdmin(u.adminSections));
               return (
                 <li key={u.id} className="px-4 py-3 space-y-3">
                   <div className="flex flex-wrap items-center gap-3">
@@ -103,19 +112,19 @@ export function AdminRightsTab() {
                       <p className="font-medium text-ink-900">{known ? adminRoleLabel(u.adminSections) : 'Администратор'}</p>
                       {known && <p className="meta">{u.adminSections == null ? 'все разделы и системные страницы' : sectionNames(u.adminSections)}</p>}
                     </div>
-                    {!self && (
+                    {!self && editable && (
                       <div className="flex gap-2">
                         {known && (
                           <Button size="sm" variant="secondary" onClick={() => setEditing(editing === u.id ? null : u.id)} aria-expanded={editing === u.id}>
                             {editing === u.id ? 'Закрыть' : 'Изменить права'}
                           </Button>
                         )}
-                        <Button size="sm" variant="danger" onClick={() => void revoke(u)}>Снять права</Button>
+                        <Button size="sm" variant="danger" onClick={() => void revoke(u)} loading={revoking === u.id} disabled={revoking !== null}>Снять права</Button>
                       </div>
                     )}
                   </div>
-                  {known && editing === u.id && (
-                    <AdminAccessPanel userId={u.id} initial={u.adminSections ?? null} onSaved={() => { setEditing(null); load(); }} />
+                  {editable && editing === u.id && (
+                    <AdminAccessPanel userId={u.id} initial={u.adminSections ?? null} isSystemAdmin={isSystemAdmin} onSaved={() => { setEditing(null); load(); }} />
                   )}
                 </li>
               );
@@ -129,8 +138,10 @@ export function AdminRightsTab() {
 }
 
 /** Выдать права человеку, у которого их ещё нет: найти его, выбрать готовую роль или галочки, сохранить. */
+const DEFAULT_SECTIONS = orderedSections(ADMIN_ROLE_PRESETS[0].sections);
+
 function GrantRights({ onGranted }: { onGranted: () => void }) {
-  const { user: me } = useAuth();
+  const { user: me, isSystemAdmin } = useAuth();
   const { notify } = useNotification();
   const confirm = useConfirm();
   const [search, setSearch] = useState('');
@@ -140,9 +151,17 @@ function GrantRights({ onGranted }: { onGranted: () => void }) {
   const [searchAttempt, setSearchAttempt] = useState(0);
   const [person, setPerson] = useState<AdminUserListItemDto | null>(null);
   const [full, setFull] = useState(false);
-  const [sections, setSections] = useState<string[]>(orderedSections(ADMIN_ROLE_PRESETS[0].sections));
+  const [sections, setSections] = useState<string[]>(DEFAULT_SECTIONS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Каждый новый человек начинает с ограниченных прав и первого готового набора: выбор для прошлого не переносится.
+  const choose = (u: AdminUserListItemDto) => {
+    setPerson(u);
+    setFull(false);
+    setSections(DEFAULT_SECTIONS);
+    setError(null);
+  };
 
   useEffect(() => {
     if (query.length < 2) return;
@@ -216,7 +235,7 @@ function GrantRights({ onGranted }: { onGranted: () => void }) {
             <ul className="divide-y divide-line rounded-control border border-line" aria-label="Найденные люди">
               {shown.map(u => (
                 <li key={u.id}>
-                  <button type="button" onClick={() => setPerson(u)} className="w-full px-3 py-2 text-left hover:bg-surface-2">
+                  <button type="button" onClick={() => choose(u)} className="w-full px-3 py-2 text-left hover:bg-surface-2">
                     <span className="font-medium text-ink-900">{u.fullName}</span>
                     <span className="meta ml-2">{u.email} · {ROLE_NAMES[u.role]}</span>
                   </button>
@@ -233,11 +252,13 @@ function GrantRights({ onGranted }: { onGranted: () => void }) {
             <input type="radio" name="grant-level" checked={!full} onChange={() => setFull(false)} className="mt-1" />
             <span><span className="font-medium">Ограниченные права</span> — готовая роль или свои галочки</span>
           </label>
-          {!full && <SectionChecklist chosen={sections} onChange={setSections} />}
-          <label className="flex items-start gap-2 text-sm text-ink-700">
-            <input type="radio" name="grant-level" checked={full} onChange={() => setFull(true)} className="mt-1" />
-            <span><span className="font-medium">Главный администратор</span> — полный доступ</span>
-          </label>
+          {!full && <SectionChecklist chosen={sections} onChange={setSections} allowRights={isSystemAdmin} />}
+          {isSystemAdmin && (
+            <label className="flex items-start gap-2 text-sm text-ink-700">
+              <input type="radio" name="grant-level" checked={full} onChange={() => setFull(true)} className="mt-1" />
+              <span><span className="font-medium">Главный администратор</span> — полный доступ</span>
+            </label>
+          )}
           {error && <p role="alert" className="text-xs text-danger-700">{error}</p>}
           <Button onClick={() => void save()} loading={busy} disabled={!full && sections.length === 0}>Выдать права</Button>
         </div>

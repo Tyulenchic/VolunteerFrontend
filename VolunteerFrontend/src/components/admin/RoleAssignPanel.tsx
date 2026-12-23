@@ -19,15 +19,17 @@ interface Props {
   name: string;
   role: Role;
   onDone: () => void;
+  /** Главный администратор может выдать полный доступ и раздел «Права»; владелец «Прав» — нет (сервер: 403). */
+  isSystemAdmin?: boolean;
 }
 
 /**
  * Назначение роли из раздела «Пользователи»: организатор (роль выдаётся вместе с организацией, как в разделе
  * «Организации») или администратор — с полным доступом либо с ограниченными правами (готовый набор или свои галочки).
  * Права уже назначенного администратора меняются в «Правах в админ-панели», поэтому ему здесь доступен только перевод
- * в организаторы. Панель видит только главный администратор и не для себя.
+ * в организаторы. Панель видят главный администратор и владелец раздела «Права», и не для себя.
  */
-export function RoleAssignPanel({ userId, name, role, onDone }: Props) {
+export function RoleAssignPanel({ userId, name, role, onDone, isSystemAdmin = true }: Props) {
   const { notify } = useNotification();
   const confirm = useConfirm();
   const [target, setTarget] = useState<Target | null>(null);
@@ -36,6 +38,9 @@ export function RoleAssignPanel({ userId, name, role, onDone }: Props) {
   const [orgSearch, setOrgSearch] = useState('');
   const query = useDebounced(orgSearch.trim(), 300);
   const [orgs, setOrgs] = useState<OrganizationListItem[] | null>(null);
+  // Список не загрузился — это ошибка с «Повторить», а не «организаций нет».
+  const [orgsFailed, setOrgsFailed] = useState(false);
+  const [orgsAttempt, setOrgsAttempt] = useState(0);
   const [orgId, setOrgId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,10 +49,10 @@ export function RoleAssignPanel({ userId, name, role, onDone }: Props) {
     if (target !== 'organizer') return;
     let alive = true;
     organizationsApi.list({ search: query || undefined, take: 30 })
-      .then(page => { if (alive) setOrgs(page.items.filter(o => o.isActive)); })
-      .catch(() => { if (alive) setOrgs([]); });
+      .then(page => { if (alive) { setOrgs(page.items.filter(o => o.isActive)); setOrgsFailed(false); } })
+      .catch(() => { if (alive) { setOrgs([]); setOrgsFailed(true); } });
     return () => { alive = false; };
-  }, [target, query]);
+  }, [target, query, orgsAttempt]);
 
   const org = orgs?.find(o => o.id === orgId);
   const canSave = target === 'organizer' ? !!org : target === 'admin';
@@ -106,6 +111,10 @@ export function RoleAssignPanel({ userId, name, role, onDone }: Props) {
           <SearchInput value={orgSearch} onChange={setOrgSearch} label="Поиск организации" placeholder="Название организации" />
           {orgs === null ? (
             <p className="text-xs text-ink-400">Загрузка организаций…</p>
+          ) : orgsFailed ? (
+            <p role="alert" className="text-xs text-danger-700">
+              Не удалось загрузить организации. <button type="button" className="underline" onClick={() => { setOrgs(null); setOrgsAttempt(n => n + 1); }}>Повторить</button>
+            </p>
           ) : orgs.length === 0 ? (
             <p className="text-xs text-ink-400">Активных организаций не найдено.</p>
           ) : (
@@ -123,11 +132,13 @@ export function RoleAssignPanel({ userId, name, role, onDone }: Props) {
             <input type="radio" name={`admin-level-${userId}`} checked={!full} onChange={() => setFull(false)} className="mt-1" />
             <span><span className="font-medium">Ограниченные права</span> — только отмеченные разделы, без системных страниц, ролей и удаления аккаунтов</span>
           </label>
-          {!full && <SectionChecklist chosen={sections} onChange={setSections} />}
-          <label className="flex items-start gap-2 text-sm text-ink-700">
-            <input type="radio" name={`admin-level-${userId}`} checked={full} onChange={() => setFull(true)} className="mt-1" />
-            <span><span className="font-medium">Главный администратор</span> — полный доступ</span>
-          </label>
+          {!full && <SectionChecklist chosen={sections} onChange={setSections} allowRights={isSystemAdmin} />}
+          {isSystemAdmin && (
+            <label className="flex items-start gap-2 text-sm text-ink-700">
+              <input type="radio" name={`admin-level-${userId}`} checked={full} onChange={() => setFull(true)} className="mt-1" />
+              <span><span className="font-medium">Главный администратор</span> — полный доступ</span>
+            </label>
+          )}
         </div>
       )}
 

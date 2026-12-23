@@ -2,7 +2,7 @@ import { SideArt } from '../../components/afisha/SideArt';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { authApi } from '../../api/auth';
-import { mapApiError, classifyApiError } from '../../utils/apiError';
+import { mapApiError, classifyApiError, retryAfterSeconds, waitText } from '../../utils/apiError';
 import { Spinner } from '../../components/Spinner';
 import { ResendConfirmation } from '../../components/ResendConfirmation';
 
@@ -44,7 +44,7 @@ export function ConfirmEmailPage() {
     } catch (err) {
       const kind = classifyApiError(err);
       setMessage(mapApiError(err));
-      if (kind === 'rate_limited') setCooldown(RATE_LIMIT_COOLDOWN_SECONDS);
+      if (kind === 'rate_limited') setCooldown(retryAfterSeconds(err) ?? RATE_LIMIT_COOLDOWN_SECONDS);
       setStatus(kind === 'invalid' || kind === 'other' ? 'invalid' : 'temporary');
     }
   };
@@ -93,7 +93,7 @@ export function ConfirmEmailPage() {
         <button onClick={confirm} disabled={status === 'loading' || cooldown > 0}
           className="w-full py-3 bg-primary text-white font-semibold rounded-xl hover:bg-primary-dark transition disabled:opacity-60 flex items-center justify-center gap-2">
           {status === 'loading' ? <><Spinner /> Подтверждение...</>
-            : cooldown > 0 ? `Повторить (через ${cooldown} с)`
+            : cooldown > 0 ? `Повторить (через ${cooldown > RATE_LIMIT_COOLDOWN_SECONDS ? waitText(cooldown) : `${cooldown} с`})`
             : temporary ? 'Повторить' : 'Подтвердить email'}
         </button>
       </>

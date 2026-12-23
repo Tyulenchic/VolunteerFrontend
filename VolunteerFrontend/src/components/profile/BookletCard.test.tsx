@@ -105,11 +105,14 @@ describe("BookletCard", () => {
     expect(screen.getByRole("status").textContent).toContain("Неверный год рождения");
   });
 
-  it("shows nothing when the state cannot be loaded: the profile works without the window", async () => {
-    vi.spyOn(bookletApi, "state").mockRejectedValue(new Error("offline"));
-    const { container } = renderCard();
+  it("FE-6: a failed load says so and offers a retry, then the card appears", async () => {
+    const state = vi.spyOn(bookletApi, "state").mockRejectedValueOnce(new Error("offline"));
+    renderCard();
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Не удалось загрузить данные о добровольческой книжке/);
 
-    await waitFor(() => expect(bookletApi.state).toHaveBeenCalled());
-    expect(container.textContent).toBe("");
+    state.mockResolvedValue(open);
+    fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+    expect(await screen.findByTestId("booklet-invite")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

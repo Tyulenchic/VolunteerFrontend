@@ -6,9 +6,13 @@ interface SiteContentValue {
   overrides: ReadonlyMap<string, string>;
   /** Перечитывает тексты (после сохранения в админ-панели). */
   reload: () => Promise<void>;
+  /** Известны ли сохранённые тексты: пока не "ready", отсутствие ключа не значит, что действует исходный текст. */
+  status: 'loading' | 'ready' | 'failed';
+  /** Повторяет загрузку после сбоя. */
+  retry: () => Promise<void>;
 }
 
-const SiteContentContext = createContext<SiteContentValue>({ overrides: new Map(), reload: async () => {} });
+const SiteContentContext = createContext<SiteContentValue>({ overrides: new Map(), reload: async () => {}, status: 'loading', retry: async () => {} });
 
 /**
  * Загружает изменённые тексты один раз при запуске сайта. Если загрузка не удалась, страницы спокойно показывают исходные
@@ -16,14 +20,20 @@ const SiteContentContext = createContext<SiteContentValue>({ overrides: new Map(
  */
 export function SiteContentProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<SiteContentItem[]>([]);
+  const [status, setStatus] = useState<SiteContentValue['status']>('loading');
 
   const reload = useCallback(async () => {
-    try { setItems(await siteContentApi.getAll()); }
-    catch (e) { console.warn('[content] Не удалось загрузить тексты сайта, показаны исходные:', e); }
+    try { setItems(await siteContentApi.getAll()); setStatus('ready'); }
+    catch (e) {
+      console.warn('[content] Не удалось загрузить тексты сайта, показаны исходные:', e);
+      // Уже загруженные тексты остаются в силе: сбой повторного чтения не закрывает правку.
+      setStatus(s => (s === 'ready' ? s : 'failed'));
+    }
   }, []);
+  const retry = useCallback(() => { setStatus('loading'); return reload(); }, [reload]);
   useEffect(() => { void reload(); }, [reload]);
 
-  const value = useMemo<SiteContentValue>(() => ({ overrides: new Map(items.map(i => [i.key, i.value])), reload }), [items, reload]);
+  const value = useMemo<SiteContentValue>(() => ({ overrides: new Map(items.map(i => [i.key, i.value])), reload, status, retry }), [items, reload, status, retry]);
   return <SiteContentContext.Provider value={value}>{children}</SiteContentContext.Provider>;
 }
 

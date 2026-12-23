@@ -7,7 +7,7 @@ import { Breadcrumbs } from '../../components/afisha/Breadcrumbs';
 import { NotFoundState } from '../../components/afisha/NotFoundState';
 import { Heading } from '../../components/ui/Heading';
 import { PublicError } from '../../components/PublicStates';
-import { isNotFoundError } from '../../utils/apiError';
+import { isNotFoundError, loadErrorText } from '../../utils/apiError';
 import { useBackToList } from '../../utils/listReturn';
 
 const fmtDate = (s: string) =>
@@ -37,6 +37,7 @@ export function NewsDetailPage() {
   const [loading, setLoading] = useState(true);
   // 'notfound' — сервер ответил 404; 'error' — сбой связи или сервера, тогда предлагаем повторить.
   const [error, setError] = useState<'notfound' | 'error' | null>(null);
+  const [errorText, setErrorText] = useState('');
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -47,7 +48,7 @@ export function NewsDetailPage() {
 
     newsApi.getById(id)
       .then(n => { if (alive) setNews(n); })
-      .catch(e => { if (alive) { setNews(null); setError(isNotFoundError(e) ? 'notfound' : 'error'); } })
+      .catch(e => { if (alive) { setNews(null); setErrorText(loadErrorText('Не удалось загрузить новость.', e)); setError(isNotFoundError(e) ? 'notfound' : 'error'); } })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [id, attempt]);
@@ -63,7 +64,7 @@ export function NewsDetailPage() {
   if (error === 'error') {
     return (
       <div className="wrap min-h-[60vh] py-12 text-center">
-        <PublicError message="Не удалось загрузить новость. Проверьте подключение и попробуйте ещё раз." onRetry={() => setAttempt(a => a + 1)} />
+        <PublicError message={errorText} onRetry={() => setAttempt(a => a + 1)} />
         <Link to={back.to} onClick={back.onClick} className="text-primary hover:underline inline-block">← Все новости</Link>
       </div>
     );
