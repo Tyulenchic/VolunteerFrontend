@@ -58,10 +58,10 @@ for (const fault of FAULTS) {
         await page.locator('#login-name').fill(USERS.volunteer);
         await page.getByPlaceholder('••••••••').fill(PASSWORD);
         await page.getByRole('button', { name: 'Войти' }).click();
-        await settled(page, /Неверн|Сервер временно недоступен|Не удалось подключиться|слишком долго не отвечает|ошибка/i);
+        await settled(page, /Неверн|На сервере сбой|Не удалось связаться с сервером|Сервер долго не отвечает|ошибка/i);
 
         await expect(page.getByText(/Неверный email или пароль/), 'сбой сервера показан как неверный пароль').toHaveCount(0);
-        await expect(page.getByText(/Сервер временно недоступен|Не удалось подключиться|слишком долго не отвечает/).first()).toBeVisible();
+        await expect(page.getByText(/На сервере сбой|Не удалось связаться с сервером|Сервер долго не отвечает/).first()).toBeVisible();
         await expect(page).toHaveURL(/#\/login/);
         await expect(page.getByRole('button', { name: 'Войти' }), 'форму можно отправить ещё раз').toBeEnabled();
       });
