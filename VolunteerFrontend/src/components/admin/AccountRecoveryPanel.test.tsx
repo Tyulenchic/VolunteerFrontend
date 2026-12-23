@@ -105,7 +105,7 @@ describe("AccountRecoveryPanel", () => {
       fireEvent.change(reason(), { target: { value: "Звонок" } });
       fireEvent.click(screen.getByRole("button", { name: "Отправить ссылку" }));
 
-      expect(await screen.findByText(/Сервер временно недоступен|нет прав/i)).toBeTruthy();
+      expect(await screen.findByText(/На сервере сбой|нет прав/i)).toBeTruthy();
       expect(screen.getByRole("button", { name: "Отправить ссылку" })).toBeTruthy();
     }
     expect(db.resets).toEqual([]);

@@ -22,7 +22,7 @@ describe('adminErrorMessage', () => {
   });
   it('uses the fallback when the body has nothing usable, and the safe text for 5xx', () => {
     expect(adminErrorMessage(http(400, '<html>'), 'Не удалось удалить')).toBe('Не удалось удалить');
-    expect(adminErrorMessage(http(500, { error: 'boom' }), 'f')).toMatch(/временно недоступен/);
+    expect(adminErrorMessage(http(500, { error: 'boom' }), 'f')).toMatch(/На сервере сбой/);
     expect(adminErrorMessage(new Error('x'), 'Не удалось')).toBe('Не удалось');
   });
 });

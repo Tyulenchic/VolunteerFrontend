@@ -75,7 +75,7 @@ describe("ConfirmEmailPage", () => {
     renderRoutes(routes, ["/confirm-email?token=t"]);
     fireEvent.click(await screen.findByRole("button"));
 
-    await screen.findByText(/Не удалось подключиться к серверу/);
+    await screen.findByText(/Не удалось связаться с сервером/);
     expect(screen.queryByText(/недействительна/)).toBeNull();
     expect(confirmButton().textContent).toBe("Повторить");
 
@@ -89,14 +89,14 @@ describe("ConfirmEmailPage", () => {
     server.publicResponses[URL] = "timeout";
     renderRoutes(routes, ["/confirm-email?token=t"]);
     fireEvent.click(await screen.findByRole("button"));
-    await screen.findByText(/слишком долго не отвечает/);
+    await screen.findByText(/не дождались ответа/);
     expect(confirmButton().textContent).toBe("Повторить");
 
     cleanup();
     server.publicResponses[URL] = { status: 503, data: "<html>Bad gateway</html>" };
     renderRoutes(routes, ["/confirm-email?token=t"]);
     fireEvent.click(await screen.findByRole("button"));
-    await screen.findByText(/Сервер временно недоступен/);
+    await screen.findByText(/На сервере сбой/);
     expect(screen.queryByText(/Bad gateway/)).toBeNull();
     expect(confirmButton().textContent).toBe("Повторить");
   });

@@ -4,6 +4,7 @@ import { useNotification } from '../../context/NotificationContext';
 import { databaseApi, dbAccess, isDbAccessRequired, type DbAccessChallenge, type DbTableInfo, type DbTablePage } from '../../api/databaseBrowser';
 import { useDebounced, useLatestRequest, usePaging } from '../../hooks/useListHelpers';
 import { Button } from '../../components/ui/Button';
+import { LongWaitHint } from '../../components/LongWaitHint';
 import { Card } from '../../components/ui/Card';
 import { Field, SearchInput, Select } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -292,6 +293,7 @@ function DatabaseBrowser({ onAccessLost }: { onAccessLost: () => void }) {
               </Button>
             ))}
           </div>
+          <LongWaitHint className="meta basis-full" />
         </div>
 
         <Card className="overflow-hidden">

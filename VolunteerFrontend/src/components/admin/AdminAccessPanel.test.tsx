@@ -101,7 +101,7 @@ describe("AdminAccessPanel против PHP admin-sections", () => {
     fireEvent.click(screen.getByLabelText(/^Новости/));
     fireEvent.click(saveBtn());
 
-    expect((await screen.findByRole("alert")).textContent).toContain("Сервер временно недоступен");
+    expect((await screen.findByRole("alert")).textContent).toContain("На сервере сбой");
     expect(target.adminSections).toBeNull();
     expect((screen.getByLabelText(/^Новости/) as HTMLInputElement).checked).toBe(true);
     expect(saveBtn().disabled).toBe(false);

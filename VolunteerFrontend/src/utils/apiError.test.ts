@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AxiosError, type InternalAxiosRequestConfig } from "axios";
-import { classifyApiError, mapApiError, MESSAGES } from "./apiError";
+import { actionErrorText, classifyApiError, mapApiError, MESSAGES } from "./apiError";
 import { PASSWORD_MAX_BYTES, passwordByteLength, validateNewPassword } from "./password";
 
 const config = {} as InternalAxiosRequestConfig;
@@ -41,6 +41,40 @@ describe("mapApiError", () => {
     expect(mapApiError(timeout)).toBe(MESSAGES.timeout);
     expect(classifyApiError(network)).toBe("network");
     expect(classifyApiError(timeout)).toBe("timeout");
+  });
+
+  it("E: a timeout or a missing network says what happened and what to do", () => {
+    const fail = (code: string, method: string, url = "/api/x") => new AxiosError("x", code, { ...config, method, url });
+    expect(mapApiError(fail(AxiosError.ECONNABORTED, "get"))).toBe(MESSAGES.timeout);
+    expect(mapApiError(fail(AxiosError.ECONNABORTED, "post"))).toBe(MESSAGES.submitTimeout);
+    // вход, продление сессии и проверку файла повторять безопасно
+    for (const url of ["/api/auth/login", "/api/auth/refresh", "/api/admin/database/users/import/check"]) {
+      expect(mapApiError(fail(AxiosError.ECONNABORTED, "post", url))).toBe(MESSAGES.timeout);
+    }
+    // исход неизвестен, поэтому «Не удалось» не утверждаем
+    expect(actionErrorText("Не удалось отправить.", fail(AxiosError.ECONNABORTED, "post"))).toBe(MESSAGES.submitTimeout);
+    expect(actionErrorText("Не удалось отправить.", fail(AxiosError.ERR_NETWORK, "post"))).toBe(`Не удалось отправить. ${MESSAGES.network}`);
+
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    expect(mapApiError(fail(AxiosError.ERR_NETWORK, "get"))).toBe(MESSAGES.offline);
+    online.mockRestore();
+  });
+
+  it("D: 429 with Retry-After says how long to wait", () => {
+    const wait = (value: string) => {
+      const err = httpError(429);
+      err.response!.headers = { "retry-after": value };
+      return mapApiError(err).replace("Слишком много попыток. Повторите через ", "");
+    };
+    expect(wait("1")).toBe("1 секунду.");
+    expect(wait("30")).toBe("30 секунд.");
+    expect(wait("61")).toBe("2 минуты.");
+    expect(wait("300")).toBe("5 минут.");
+    expect(wait("3600")).toBe("1 час.");
+    expect(wait("5400")).toBe("1 час 30 минут.");
+    expect(wait("86400")).toBe("24 часа.");
+    expect(wait(new Date(Date.now() + 119_500).toUTCString())).toBe("2 минуты.");
+    for (const bad of ["", "0", "soon", "-5"]) expect(wait(bad)).toBe(MESSAGES.rateLimited);
   });
 
   it("5xx → temporary-server message, internal details are never shown", () => {

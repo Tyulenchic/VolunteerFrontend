@@ -6,6 +6,7 @@ import { BookletAccountCard } from '../../components/admin/booklets/BookletAccou
 import { CreateBookletModal } from '../../components/admin/booklets/CreateBookletModal';
 import { ImportModal } from '../../components/admin/booklets/ImportModal';
 import { RequestModal } from '../../components/admin/booklets/RequestModal';
+import { LongWaitHint } from '../../components/LongWaitHint';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -69,6 +70,7 @@ export function AdminBookletsPage() {
           <Button variant="secondary" size="sm" onClick={() => void exportCsv()}><i className="fas fa-file-arrow-down" aria-hidden />Выгрузить CSV</Button>
           <Button variant="secondary" size="sm" onClick={() => setImporting(true)}><i className="fas fa-file-arrow-up" aria-hidden />Загрузить CSV</Button>
           <Button size="sm" onClick={() => setCreating(true)}><i className="fas fa-plus" aria-hidden />Выдать без заявки</Button>
+          <LongWaitHint className="meta basis-full" />
         </>} />
 
       <Segmented<Tab> label="Раздел" value={tab} onChange={setTab} options={[

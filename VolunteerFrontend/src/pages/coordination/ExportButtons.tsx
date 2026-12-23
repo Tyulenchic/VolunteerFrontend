@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ExportFormat } from '../../api/coordination';
+import { LongWaitHint } from '../../components/LongWaitHint';
 import { Button } from '../../components/ui/Button';
 
 const FORMATS: { key: ExportFormat; label: string }[] = [
@@ -19,6 +20,7 @@ export function ExportButtons({ onExport }: { onExport: (format: ExportFormat) =
           <i className="fas fa-download" aria-hidden /> {f.label}
         </Button>
       ))}
+      <LongWaitHint className="meta basis-full" />
     </div>
   );
 }

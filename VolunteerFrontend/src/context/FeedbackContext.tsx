@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState } from 'react';
 import { apiClient } from '../api/client';
 import { useNotification } from './NotificationContext';
 import { Modal } from '../components/Modal';
-import { mapApiError } from '../utils/apiError';
+import { actionErrorText } from '../utils/apiError';
 
 interface FeedbackContextValue {
     openFeedback: () => void;
@@ -42,7 +42,7 @@ function FeedbackModal({ onClose }: { onClose: () => void }) {
             notify('Сообщение отправлено! 📬');
             onClose();
         } catch (err) {
-            setError(`Не удалось отправить сообщение. ${mapApiError(err)}`);
+            setError(actionErrorText('Не удалось отправить сообщение.', err));
         } finally {
             setLoading(false);
         }

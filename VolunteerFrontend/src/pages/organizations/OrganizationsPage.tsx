@@ -3,6 +3,7 @@ import { useSiteText } from '../../context/SiteContentContext';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { organizationsApi } from '../../api/organizations';
+import { loadErrorText } from '../../utils/apiError';
 import { CroppedImage } from '../../components/ImageCropper';
 import { Spinner } from '../../components/Spinner';
 import { useFeedback } from '../../context/FeedbackContext';
@@ -54,8 +55,8 @@ export function OrganizationsPage() {
       if (id !== request.current) return;
       setItems(prev => (skip === 0 ? page.items : [...prev, ...page.items]));
       setTotal(page.totalCount);
-    } catch {
-      if (id === request.current) setError('Не удалось загрузить организации. Проверьте соединение и попробуйте ещё раз.');
+    } catch (e) {
+      if (id === request.current) setError(loadErrorText('Не удалось загрузить организации.', e));
     } finally {
       if (id === request.current) { setLoading(false); setLoadingMore(false); }
     }

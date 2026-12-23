@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { authApi } from '../api/auth';
 import { useApiError } from '../hooks/useApiError';
-import { classifyApiError } from '../utils/apiError';
+import { classifyApiError, retryAfterSeconds, waitText } from '../utils/apiError';
 import { Spinner } from './Spinner';
 
 /** Пауза между отправками (после успеха и после 429). */
@@ -34,7 +34,7 @@ export function ResendConfirmation({ initialEmail = '', dark = false }: { initia
       setCooldown(RESEND_COOLDOWN_SECONDS);
     } catch (err) {
       capture(err);
-      if (classifyApiError(err) === 'rate_limited') setCooldown(RESEND_COOLDOWN_SECONDS);
+      if (classifyApiError(err) === 'rate_limited') setCooldown(retryAfterSeconds(err) ?? RESEND_COOLDOWN_SECONDS);
     } finally { setLoading(false); }
   };
 
@@ -52,7 +52,7 @@ export function ResendConfirmation({ initialEmail = '', dark = false }: { initia
       <button type="submit" disabled={blocked}
         className={`w-full py-2.5 border border-primary ${dark ? 'text-blue-400' : 'text-primary'} font-semibold rounded-xl hover:bg-primary/5 transition disabled:opacity-60 flex items-center justify-center gap-2`}>
         {loading ? <><Spinner /> Отправка...</>
-          : cooldown > 0 ? `Отправить ещё раз (через ${cooldown} с)`
+          : cooldown > 0 ? `Отправить ещё раз (через ${cooldown > RESEND_COOLDOWN_SECONDS ? waitText(cooldown) : `${cooldown} с`})`
           : sent ? 'Отправить ещё раз' : 'Отправить письмо ещё раз'}
       </button>
     </form>

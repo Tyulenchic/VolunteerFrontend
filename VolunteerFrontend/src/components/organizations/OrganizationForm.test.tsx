@@ -166,7 +166,7 @@ describe("OrganizationForm: address, social links and the join form", () => {
       await renderForm(admin);
       fillRequired();
       submit();
-      expect((await screen.findByRole("alert")).textContent).toMatch(/Сервер временно недоступен|нет прав/i);
+      expect((await screen.findByRole("alert")).textContent).toMatch(/На сервере сбой|нет прав/i);
       expect(saved).toHaveLength(0);
     }
   });

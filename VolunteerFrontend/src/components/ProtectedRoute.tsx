@@ -5,10 +5,10 @@ import { Spinner } from './Spinner';
 
 /** Сессия есть, но сервер временно недоступен (сеть/5xx/429): не выбрасываем пользователя на логин. */
 function SessionUnavailable() {
-  const { retrySession } = useAuth();
+  const { retrySession, unavailableReason } = useAuth();
   return (
     <div className="flex flex-col items-center justify-center gap-4 p-20 text-center">
-      <p className="text-gray-700">Не удалось проверить сессию: сервер временно недоступен.</p>
+      <p className="text-gray-700">Не удалось проверить сессию. {unavailableReason}</p>
       <button onClick={() => { void retrySession(); }} className="px-6 py-2.5 bg-primary text-white font-semibold rounded-xl hover:bg-primary-dark transition">
         Повторить
       </button>

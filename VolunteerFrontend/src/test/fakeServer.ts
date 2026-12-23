@@ -1,4 +1,4 @@
-import { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from "axios";
+import { AxiosError, AxiosHeaders, type AxiosAdapter, type InternalAxiosRequestConfig } from "axios";
 import { apiClient } from "../api/client";
 import { refreshHttp } from "../auth/session";
 
@@ -7,7 +7,8 @@ import { refreshHttp } from "../auth/session";
  * refresh ротируется (использованный токен недействителен); отказ refresh — 401.
  * Подменяются адаптеры axios, поэтому проходят реальные перехватчики apiClient и реальный single-flight.
  */
-export type RouteResult = { status: number; data?: unknown } | "network" | "timeout";
+/** headers — заголовки, которые браузер отдаёт странице (через CORS видны не все, см. CorsListener в API). */
+export type RouteResult = { status: number; data?: unknown; headers?: Record<string, string> } | "network" | "timeout";
 export type RouteHandler = (req: { params: Record<string, unknown>; path: Record<string, string>; authorization?: string; body?: unknown }) => RouteResult | Promise<RouteResult>;
 
 /** "/api/events/:id" против "/api/events/abc" → { id: "abc" }; null, если не совпало. */
@@ -76,10 +77,10 @@ export class FakeServer {
 
   release() { this.releaseFn?.(); }
 
-  private respond(config: InternalAxiosRequestConfig, status: number, data: unknown = {}) {
+  private respond(config: InternalAxiosRequestConfig, status: number, data: unknown = {}, headers: Record<string, string> = {}) {
     // Как по сети: клиент получает копию JSON, а не ссылку на «базу» теста (иначе правки клиента меняли бы данные сервера).
     data = data === undefined ? data : JSON.parse(JSON.stringify(data));
-    const response = { data, status, statusText: String(status), headers: {}, config, request: {} };
+    const response = { data, status, statusText: String(status), headers: AxiosHeaders.from(headers), config, request: {} };
     if (status >= 400) {
       return Promise.reject(new AxiosError(`HTTP ${status}`, AxiosError.ERR_BAD_REQUEST, config, {}, response));
     }
@@ -100,7 +101,7 @@ export class FakeServer {
       const r = await handler({ params: (config.params ?? {}) as Record<string, unknown>, path: match, authorization: auth, body });
       if (r === "network") return Promise.reject(new AxiosError("Network Error", AxiosError.ERR_NETWORK, config));
       if (r === "timeout") return Promise.reject(new AxiosError(`timeout of ${config.timeout ?? 0}ms exceeded`, AxiosError.ECONNABORTED, config));
-      return this.respond(config, r.status, r.data);
+      return this.respond(config, r.status, r.data, r.headers);
     }
 
     if (url === "/api/auth/refresh") {

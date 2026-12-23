@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import axios from "axios";
 import { usersApi } from "../api/users";
 import { authApi } from "../api/auth";
-import { clearSession, getAccessToken, hasSession, isRefreshUnavailable, onSessionCleared, refreshSession } from "../auth/session";
+import { clearSession, getAccessToken, hasSession, isRefreshUnavailable, lastRefreshError, onSessionCleared, refreshSession } from "../auth/session";
+import { mapApiError } from "../utils/apiError";
 import type { UserResponseDto } from "../types/user";
 import type { LoginDto, RegisterDto } from "../types/auth";
 import { canUseSection, type AdminSectionKey } from "../utils/adminSections";
@@ -13,6 +14,8 @@ interface AuthCtx {
   loading: boolean;
   /** Сессия есть, но проверить её сейчас нельзя (сеть/5xx/429). Токены сохранены, пользователь не разлогинен. */
   unavailable: boolean;
+  /** Почему сессию не удалось проверить: нет связи или сбой на сервере. */
+  unavailableReason: string;
   isAdmin: boolean;
   /** Администратор без ограничений (видит и системные страницы). */
   isSystemAdmin: boolean;
@@ -42,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
+  const [unavailableReason, setUnavailableReason] = useState("");
   /** Растёт при каждом применении профиля из restore/login/refreshUser: ответ проверки, ушедшей раньше, уже устарел. */
   const profileWrites = useRef(0);
 
@@ -60,14 +64,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!getAccessToken()) {
         const result = await refreshSession();
         if (result === "invalid") { setUser(null); return; }
-        if (result === "unavailable") { setUnavailable(true); return; }
+        if (result === "unavailable") { setUnavailableReason(mapApiError(lastRefreshError())); setUnavailable(true); return; }
       }
       const me = await usersApi.getMe();
       profileWrites.current++;
       setUser(me);
     } catch (err) {
       if (isDefinitiveUnauthorized(err)) { clearSession(); setUser(null); }
-      else setUnavailable(true);
+      else {
+        // 401 с пометкой «refresh не удался»: причина в ответе на refresh, а не в самом 401.
+        setUnavailableReason(mapApiError(isRefreshUnavailable(err) ? lastRefreshError() : err));
+        setUnavailable(true);
+      }
     }
   }, []);
 
@@ -129,7 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = async () => { await authApi.logout(); setUser(null); setUnavailable(false); };
 
   return (
-    <Ctx.Provider value={{ user, loading, unavailable, isAdmin: user?.role === "Admin", isSystemAdmin: user?.role === "Admin" && user.adminSections == null, canUse: (section) => user?.role === "Admin" && canUseSection(user.adminSections, section), isOrganizer: user?.role === "Organizer", login, register, logout, refreshUser, retrySession: restoreSession }}>
+    <Ctx.Provider value={{ user, loading, unavailable, unavailableReason, isAdmin: user?.role === "Admin", isSystemAdmin: user?.role === "Admin" && user.adminSections == null, canUse: (section) => user?.role === "Admin" && canUseSection(user.adminSections, section), isOrganizer: user?.role === "Organizer", login, register, logout, refreshUser, retrySession: restoreSession }}>
       {children}
     </Ctx.Provider>
   );

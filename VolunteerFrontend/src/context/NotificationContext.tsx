@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 export type NType = "success" | "error" | "info";
 interface Notif { id: number; msg: string; type: NType; }
@@ -8,10 +8,20 @@ const Ctx = createContext<NCtx | null>(null);
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Notif[]>([]);
   const counter = useRef(0);
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  // Провайдер размонтирован — таймеры не нужны: иначе они срабатывают уже без страницы (в тестах «window is not defined», PROC-8).
+  useEffect(() => {
+    const pending = timers.current;
+    return () => { pending.forEach(clearTimeout); pending.clear(); };
+  }, []);
   const notify = useCallback((msg: string, type: NType = "success") => {
     const id = ++counter.current;
     setItems(p => [...p, { id, msg, type }]);
-    setTimeout(() => setItems(p => p.filter(n => n.id !== id)), 3500);
+    const timer = setTimeout(() => {
+      timers.current.delete(timer);
+      setItems(p => p.filter(n => n.id !== id));
+    }, 3500);
+    timers.current.add(timer);
   }, []);
   const icon = (t: NType) => t === "success" ? "fa-check-circle" : t === "error" ? "fa-exclamation-circle" : "fa-info-circle";
   const bg = (t: NType) => t === "success" ? "bg-green-500" : t === "error" ? "bg-red-500" : "bg-blue-500";

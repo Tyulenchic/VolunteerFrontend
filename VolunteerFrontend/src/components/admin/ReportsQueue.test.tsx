@@ -101,7 +101,7 @@ describe("ReportsQueue", () => {
     openQueue();
 
     await waitFor(() => expect(server.requestLog).toContain("GET /api/admin/moderation/reports"));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/Сервер временно недоступен|Не удалось загрузить/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/На сервере сбой|Не удалось загрузить/);
     expect(screen.getByRole("button", { name: "Повторить" })).toBeTruthy();
     expect(screen.queryByText("Открытых жалоб нет"), "сбой сервера показан как пустая очередь").toBeNull();
   });

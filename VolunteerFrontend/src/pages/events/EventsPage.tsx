@@ -9,7 +9,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import type { EventResponseDto, ParticipationResponseDto } from '../../types/event';
 import { loginState } from '../../utils/redirect';
-import { mapApiError } from '../../utils/apiError';
+import { loadErrorText, mapApiError } from '../../utils/apiError';
 import { useEventCategories } from '../../utils/eventCategories';
 import { CATEGORIES, MONTH_SHORT, WD_ABBR, WEEKDAYS, dayKey, parseDay, plural, seatsLeft } from '../../utils/afisha';
 import { MiniCalendar } from '../../components/afisha/MiniCalendar';
@@ -52,7 +52,7 @@ export function EventsPage() {
 
   const [events, setEvents] = useState<EventResponseDto[]>([]);
   const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [mine, setMine] = useState<Map<string, ParticipationResponseDto>>(new Map());
   // Свои заявки не загрузились — кнопки не предлагают «Подать заявку» вслепую (см. applyButton).
   const [mineFailed, setMineFailed] = useState(false);
@@ -71,7 +71,7 @@ export function EventsPage() {
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
     setLoading(true);
-    setFailed(false);
+    setFailed(null);
     try {
       const res = await fetchAllPages((skip, take) => publicEventsApi.getActual(skip, take));
       if (seq !== loadSeq.current) return;
@@ -80,7 +80,7 @@ export function EventsPage() {
     } catch (e) {
       if (seq !== loadSeq.current) return;
       console.error('Error loading events:', e);
-      setFailed(true);
+      setFailed(loadErrorText('', e).trim());
     } finally {
       if (seq === loadSeq.current) setLoading(false);
     }
@@ -272,7 +272,7 @@ export function EventsPage() {
             ) : failed ? (
               <div className="rounded-2xl border-[1.5px] border-dashed border-vol-ctrl px-6 py-14 text-center" role="alert">
                 <p className="font-display text-[15px] font-bold">Не удалось загрузить мероприятия</p>
-                <p className="mt-1.5 text-[13px] text-vol-muted">Проверьте соединение и попробуйте ещё раз.</p>
+                <p className="mt-1.5 text-[13px] text-vol-muted">{failed}</p>
                 <button type="button" onClick={load} className="mt-4 h-9 rounded-lg bg-vol-accent px-5 text-[13.5px] font-semibold text-vol-accent-fg hover:opacity-90">Повторить</button>
               </div>
             ) : groups.length && view === 'portrait' ? (

@@ -16,7 +16,7 @@ import { useNotification } from '../../context/NotificationContext';
 import { eventsApi } from '../../api/events';
 import type { ParticipationResponseDto } from '../../types/event';
 import { CancelParticipationDialog } from '../../components/CancelParticipationDialog';
-import { mapApiError, isNotFoundError } from '../../utils/apiError';
+import { mapApiError, isNotFoundError, loadErrorText } from '../../utils/apiError';
 import { PublicError } from '../../components/PublicStates';
 import { loginState } from '../../utils/redirect';
 import { EventTasksSection } from '../../components/afisha/EventTasksSection';
@@ -122,7 +122,7 @@ export function EventDetailPage() {
   const [event, setEvent] = useState<EventResponseDto | null>(null);
   const [loading, setLoading] = useState(true);
   // «Не найдено» — только при ответе 404; сбой связи или сервера показываем с кнопкой «Повторить».
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadFailed, setLoadFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [applyOpen, setApplyOpen] = useState(false);
   const { user } = useAuth();
@@ -166,10 +166,10 @@ export function EventDetailPage() {
     if (!id) return;
     let alive = true;
     setLoading(true);
-    setLoadFailed(false);
+    setLoadFailed(null);
     publicEventsApi.getById(id)
         .then(ev => { if (alive) setEvent(ev); })
-        .catch(e => { if (alive) { setEvent(null); setLoadFailed(!isNotFoundError(e)); } })
+        .catch(e => { if (alive) { setEvent(null); setLoadFailed(isNotFoundError(e) ? null : loadErrorText('Не удалось загрузить мероприятие.', e)); } })
         .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [id, attempt]);
@@ -185,7 +185,7 @@ export function EventDetailPage() {
   if (loadFailed) {
     return (
         <div className="wrap min-h-[60vh] py-12 text-center">
-          <PublicError message="Не удалось загрузить мероприятие. Проверьте подключение и попробуйте ещё раз." onRetry={() => setAttempt(a => a + 1)} />
+          <PublicError message={loadFailed} onRetry={() => setAttempt(a => a + 1)} />
           <Link to="/events" className="text-primary hover:underline inline-block">← Все мероприятия</Link>
         </div>
     );

@@ -78,6 +78,28 @@ describe("session restoration on startup", () => {
     expect(getRefreshToken()).toBe("R1");
   });
 
+  it.each([
+    ["status503", /^На сервере сбой/],
+    ["network", /^Не удалось связаться с сервером/],
+    ["timeout", /^Сервер долго не отвечает/],
+  ] as const)("refresh failure (%s) names the real cause", async (mode, reason) => {
+    setTokens("A0-expired", "R1");
+    server.refreshMode = mode;
+    mount();
+    await settled("unavailable");
+    expect(auth.unavailableReason).toMatch(reason);
+  });
+
+  it("without a network the session check does not blame the server", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    localStorage.setItem("refreshToken", "R1");
+    server.refreshMode = "network";
+    mount();
+    await settled("unavailable");
+    expect(auth.unavailableReason).toMatch(/^Нет подключения к интернету/);
+    vi.restoreAllMocks();
+  });
+
   it("recovers via retrySession once the server is back", async () => {
     localStorage.setItem("refreshToken", "R1");
     server.refreshMode = "status503";

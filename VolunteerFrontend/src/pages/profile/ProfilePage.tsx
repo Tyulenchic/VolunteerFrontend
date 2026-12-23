@@ -22,7 +22,7 @@ import { ShareProfileButton } from '../../components/profile/ShareProfileButton'
 import { ProfileMenu } from '../../components/profile/ProfileMenu';
 import { CoverEditButton } from '../../components/profile/CoverEditButton';
 import { PhotoEditorModal } from '../../components/PhotoField';
-import { mapApiError } from '../../utils/apiError';
+import { actionErrorText } from '../../utils/apiError';
 import { checkPhone, phoneError, PHONE_HINT, PHONE_PLACEHOLDER } from '../../utils/phone';
 import { CancelParticipationDialog } from '../../components/CancelParticipationDialog';
 import type { ProfileEventDto, PublicUserDto } from '../../types/user';
@@ -133,7 +133,7 @@ export function ProfilePage() {
       notify(cancelling.status === 'Approved' ? 'Вы отказались от участия. Организатор получит уведомление.' : 'Заявка отозвана', 'info');
       setCancelling(null);
     } catch (err) {
-      setCancelError(`${cancelling.status === 'Approved' ? 'Не удалось отказаться от участия.' : 'Не удалось отозвать заявку.'} ${mapApiError(err)}`);
+      setCancelError(actionErrorText(cancelling.status === 'Approved' ? 'Не удалось отказаться от участия.' : 'Не удалось отозвать заявку.', err));
     } finally {
       setWithdrawingId(null);
     }
@@ -445,6 +445,7 @@ export function ProfilePage() {
               </>}
               actions={headerActions}
               eventsPending={actLoading}
+              onEventsRetry={actFailed ? retryActivities : undefined}
               organizationsContent={<MyOrganizationsPanel />}
               extraTabs={extraTabs}
               infoExtra={infoExtra}

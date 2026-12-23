@@ -96,6 +96,10 @@ export const refreshHttp = axios.create({
 
 let inflight: Promise<RefreshResult> | null = null;
 
+/** Чем закончился последний неудачный refresh: по нему отличают «нет связи» от сбоя на сервере. */
+let refreshError: unknown = null;
+export const lastRefreshError = (): unknown => refreshError;
+
 /**
  * Одна общая операция refresh: все параллельные вызовы получают один и тот же Promise.
  * @param staleAccessToken access-токен, с которым запрос получил 401. Если текущий токен уже другой
@@ -122,6 +126,7 @@ async function runRefresh(staleAccessToken?: string): Promise<RefreshResult> {
   if (!refreshToken) return "invalid";
 
   const startedAt = epoch;
+  refreshError = null;
   try {
     const { data } = await refreshHttp.post<{ accessToken?: string; refreshToken?: string }>(
       "/api/auth/refresh", { refreshToken });
@@ -137,6 +142,7 @@ async function runRefresh(staleAccessToken?: string): Promise<RefreshResult> {
       return "invalid";
     }
     // 429, 5xx, сеть, CORS: сессию не трогаем.
+    refreshError = err;
     return "unavailable";
   }
 }

@@ -30,6 +30,22 @@ it("UX-02: сбой загрузки заявок не выдаётся за и�
   expect(await screen.findByText("Уборка парка")).toBeTruthy();
 });
 
+it("сбой загрузки заявок на главной вкладке — ошибка с «Повторить», а не «0 мероприятий»", async () => {
+  const app = setup();
+  const real = app.server.routes.get("GET /api/users/me/participations")!;
+  app.route("GET /api/users/me/participations", php500);
+  app.show("Volunteer", <ProfilePage />);
+
+  await screen.findByText("Не удалось загрузить мероприятия.", {}, { timeout: 3000 });
+  expect(screen.queryByText(/Здесь появятся ваши добрые дела/)).toBeNull();
+  expect(screen.queryByText(/завершённых мероприятий/i)).toBeNull();
+
+  app.route("GET /api/users/me/participations", real);
+  fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+  expect(await screen.findByText(/Здесь появятся ваши добрые дела/)).toBeTruthy();
+  expect(screen.getByText(/завершённых мероприятий/i)).toBeTruthy();
+});
+
 it("UX-03: если отзыв не прошёл, окно остаётся открытым с причиной и текстом; повтор отзывает заявку", async () => {
   const app = setup();
   let fail = true;
