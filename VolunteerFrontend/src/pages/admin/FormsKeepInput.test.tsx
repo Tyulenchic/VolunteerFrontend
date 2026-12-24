@@ -121,6 +121,18 @@ describe('Организация', () => {
     await expectGuarded(() => field('#org-desc'), 'Описание', () => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('вписанное, но не добавленное направление не пропадает молча', async () => {
+    const create = vi.spyOn(organizationsApi, 'create').mockRejectedValue(refusal());
+    show(<OrganizationForm onSaved={() => {}} />);
+    type(field('#org-name'), 'Штаб');
+    type(field('#org-desc'), 'Описание');
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить своё направление' }));
+    type(screen.getByLabelText('Название нового направления'), 'Поиск людей');
+    fireEvent.submit(document.querySelector('form') as HTMLFormElement);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/«Поиск людей» не добавлено/);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('карточка в кабинете организатора: отказ у кнопки', async () => {
     vi.spyOn(organizationsApi, 'update').mockRejectedValue(refusal());
     show(<OrganizationForm onSaved={() => {}} initial={{ id: 'o1', name: 'Штаб', description: 'Описание', level: 'School', categories: [], customCategories: [], movements: [] } as never} />);

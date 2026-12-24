@@ -107,6 +107,7 @@ export function OrganizationForm({ initial, onSaved, onCancel, dirtyRef }: Props
     setMovements(list => list.map((m, k) => (k === i ? { ...m, ...patch } : m)));
 
   const validate = (): string | null => {
+    if (addingCategory && newCategory.trim()) return `Направление «${newCategory.trim()}» не добавлено: нажмите «Добавить» рядом с ним или очистите поле.`;
     if (!name.trim()) return 'Укажите название организации';
     if (!description.trim()) return 'Добавьте описание организации';
     if (email.trim() && !isEmail(email.trim())) return 'Контактный email указан неверно';

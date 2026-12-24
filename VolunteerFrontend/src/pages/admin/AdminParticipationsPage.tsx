@@ -211,7 +211,10 @@ function ActionModal({ participation, action, onClose, onCancel, onSuccess, dirt
       console.error('Error performing action:', e);
       notify(adminErrorMessage(e, 'Не удалось выполнить действие'), 'error');
       // The application changed meanwhile (withdrawn by the volunteer, decided by another organizer): the list on screen is stale.
-      if (axios.isAxiosError(e) && [400, 404, 409].includes(e.response?.status ?? 0)) { onSuccess(); onClose(); }
+      // На 400 (неверные данные) окно остаётся: набранный комментарий можно исправить и отправить снова.
+      const status = axios.isAxiosError(e) ? e.response?.status : undefined;
+      if (status === 400) onSuccess();
+      else if (status === 404 || status === 409) { onSuccess(); onClose(); }
     } finally {
       setLoading(false);
     }
@@ -248,6 +251,7 @@ function ActionModal({ participation, action, onClose, onCancel, onSuccess, dirt
               placeholder="Добавьте комментарий..."
               className="w-full bg-surface-2 border border-line-strong rounded-lg px-3 py-2 text-ink-900 placeholder-ink-400 focus:outline-none focus:border-brand-500 resize-none"
               rows={4}
+              maxLength={1000}
           />
         </div>
 
@@ -341,6 +345,7 @@ function CommentModal({ participation, onClose, onCancel, onSuccess, dirtyRef }:
               placeholder="Комментарий..."
               className="w-full bg-surface-2 border border-line-strong rounded-lg px-3 py-2 text-ink-900 placeholder-ink-400 focus:outline-none focus:border-brand-500 resize-none"
               rows={4}
+              maxLength={1000}
           />
         </div>
 
