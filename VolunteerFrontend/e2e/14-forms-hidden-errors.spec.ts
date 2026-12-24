@@ -205,7 +205,7 @@ const FORMS: FormCase[] = [
       await page.goto('/#/admin/booklets');
       await page.getByRole('button', { name: 'Выдать без заявки' }).click();
       const form = page.getByRole('dialog', { name: 'Выдать книжку без заявки' });
-      return { page, form, submit: form.getByRole('button', { name: 'Выдать книжку' }), typed: [[form.getByLabel('Фамилия *'), 'Иванов'], [form.getByLabel('Имя *'), 'Иван'], [form.getByLabel('Год рождения *'), '2001']] };
+      return { page, form, submit: form.getByRole('button', { name: 'Выдать книжку' }), typed: [[form.getByLabel('Фамилия *'), `Иванов${NO()}`], [form.getByLabel('Имя *'), 'Иван'], [form.getByLabel('Год рождения *'), '2001']] };
     },
   },
   {
@@ -548,30 +548,8 @@ const FORMS: FormCase[] = [
   },
 ];
 
-// Известные ошибки сайта на 24.12.2026 (проверено на main после PR 34). Исправляют их сайт PR 36 и 37, API PR 47 и 52.
-// После их слияния уберите форму из списка (или тег у теста), и тест войдёт в обязательный прогон.
+// Причины отказа в профиле приходят по-английски: исправляет API PR 52. После его слияния тег снимается.
 const KNOWN_BUG = { tag: '@known-bug' };
-/** Причина отказа напечатана вверху прокрученной формы, у нажатой кнопки её не видно. */
-const HIDDEN_REASON: Record<string, ('компьютер' | 'телефон')[]> = {
-  'Новость: создание': ['компьютер', 'телефон'],
-  'Новость: изменение': ['компьютер', 'телефон'],
-  'Организация: создание': ['компьютер', 'телефон'],
-  'Организация: карточка у организатора': ['компьютер', 'телефон'],
-  'Видео: админка': ['компьютер', 'телефон'],
-  'Видео: кабинет организатора': ['компьютер', 'телефон'],
-  'Блокировка пользователя': ['компьютер', 'телефон'],
-  'Заявка на добровольческую книжку': ['компьютер', 'телефон'],
-  'Смена email пользователя': ['компьютер'],
-  'Книжка без заявки': ['телефон'],
-  'Заявка на книжку: отказ администратора': ['телефон'],
-  'Книжка: передача другому аккаунту': ['телефон'],
-  'Подтверждение почты администратором': ['телефон'],
-  // На телефоне причина то видна, то нет: зависит от того, куда прокрутилась форма.
-  'Профиль': ['телефон'],
-  'Книжка: данные владельца': ['телефон'],
-};
-/** Окна, которые спрашивают перед закрытием. Остальные стирают набранное по Esc: общая причина в Modal и useDialog. */
-const ASKS_BEFORE_CLOSE = ['Публикация: изменение'];
 
 /** Подменяет ответ на сохранение; возвращает счётчик запросов. */
 async function refuse(page: Page, [method, path]: FormCase['api'], delayMs = 0) {
@@ -592,7 +570,7 @@ test.afterAll(async () => { await closeDb(); });
 for (const f of FORMS) {
   test.describe(f.name, () => {
     for (const [device, size] of [['компьютер', DESKTOP], ['телефон', PHONE]] as const) {
-      test(`Отказ: причина видна без прокрутки, введённое на месте (${device})`, HIDDEN_REASON[f.name]?.includes(device) ? KNOWN_BUG : {}, async ({ browser }) => {
+      test(`Отказ: причина видна без прокрутки, введённое на месте (${device})`, async ({ browser }) => {
         const { page, typed, submit } = await f.open(browser, size);
         const sent = await refuse(page, f.api);
         await fillAll(typed);
@@ -617,7 +595,7 @@ for (const f of FORMS) {
     });
 
     if (f.modal) {
-      test('Esc: введённое не пропадает молча', ASKS_BEFORE_CLOSE.includes(f.name) ? {} : KNOWN_BUG, async ({ browser }) => {
+      test('Esc: введённое не пропадает молча', async ({ browser }) => {
         const { page, typed, form } = await f.open(browser, DESKTOP);
         await fillAll(typed);
         await page.keyboard.press('Escape');
@@ -659,7 +637,7 @@ for (const f of FORMS) {
 }
 
 test.describe('Новость: настоящее сохранение', () => {
-  test('Категория, которую ввели в форме, сохраняется', KNOWN_BUG, async ({ browser }) => {
+  test('Категория, которую ввели в форме, сохраняется', async ({ browser }) => {
     const { page, form, typed, submit } = await news('create')(browser, DESKTOP);
     const title = `Категория ${NO()}`;
     await fillAll(typed);
@@ -673,7 +651,7 @@ test.describe('Новость: настоящее сохранение', () => {
     await expect(edit.locator('[name=category]'), 'категория молча пропала').toHaveValue('Обновления');
   });
 
-  test('Категория: метка и фильтр у гостя, очистка, новость без категории', KNOWN_BUG, async ({ browser }) => {
+  test('Категория: метка и фильтр у гостя, очистка, новость без категории', async ({ browser }) => {
     const admin = await pageAs(browser, 'admin');
     const n = NO();
     const category = `Тема <b>${n.slice(-8)}`;
@@ -717,7 +695,7 @@ test.describe('Новость: настоящее сохранение', () => {
     await expect(next.getByRole('button', { name: category })).toHaveCount(0);
   });
 
-  test('Категория на границе API: 50 и 51 знак, неверный тип, без прав, без поля', KNOWN_BUG, async ({ browser }) => {
+  test('Категория на границе API: 50 и 51 знак, неверный тип, без прав, без поля', async ({ browser }) => {
     const admin = await pageAs(browser, 'admin');
     const base = { title: `Граница ${NO()}`, content: 'Текст' };
     const made = await apiFrom<{ id: string; category: string | null }>(admin, 'POST', '/api/news', { ...base, category: '😀'.repeat(50) });
@@ -734,7 +712,25 @@ test.describe('Новость: настоящее сохранение', () => {
     }
   });
 
-  test('Слишком длинный заголовок: понятно, какое поле исправить, и текст на месте', KNOWN_BUG, async ({ browser }) => {
+  test('Категория с запрещённым выражением: отказ виден, поле названо, новость не создана', async ({ browser }) => {
+    const { page, form, typed, submit } = await news('create')(browser, DESKTOP);
+    const word = `запрет${NO()}`;
+    const title = `Проверка слов ${NO()}`;
+    expect((await apiFrom(page, 'POST', '/api/admin/moderation/blocked-terms', { term: word, mode: 'WholeWord' })).status).toBe(201);
+    try {
+      await fillAll(typed);
+      await form.locator('[name=title]').fill(title);
+      await form.locator('[name=category]').fill(word);
+      await submit.click();
+      const reason = form.getByRole('alert').filter({ hasText: /Категория/ }).first();
+      await expect(reason).toBeVisible();
+      await expect(reason).toBeInViewport({ timeout: 2_000 });
+      await expect(form.locator('[name=category]')).toHaveValue(word);
+      expect(await query('SELECT 1 FROM news WHERE title = ?', [title])).toHaveLength(0);
+    } finally { await query('DELETE FROM blocked_terms WHERE term = ?', [word]); }
+  });
+
+  test('Слишком длинный заголовок: понятно, какое поле исправить, и текст на месте', async ({ browser }) => {
     const { form, typed, submit } = await news('create')(browser, DESKTOP);
     await fillAll(typed);
     const long = 'Я'.repeat(301);
@@ -779,7 +775,7 @@ test.describe('Настоящее сохранение: что ввели, то 
     } finally { await query('UPDATE organizations SET city = ? WHERE id = UUID_TO_BIN(?)', ['Тирасполь', ORG_ID]); }
   });
 
-  test('Организация: набранное, но не добавленное направление не пропадает молча', KNOWN_BUG, async ({ browser }) => {
+  test('Организация: набранное, но не добавленное направление не пропадает молча', async ({ browser }) => {
     const { page, form, typed, submit } = await organization('create')(browser, DESKTOP);
     await fillAll(typed);
     await form.getByRole('button', { name: 'Добавить своё направление' }).click();
@@ -793,7 +789,7 @@ test.describe('Настоящее сохранение: что ввели, то 
     expect(saved, 'направление молча пропало').toHaveLength(1);
   });
 
-  test('Организация: неверный адрес сайта, причина видна без прокрутки', KNOWN_BUG, async ({ browser }) => {
+  test('Организация: неверный адрес сайта, причина видна без прокрутки', async ({ browser }) => {
     const { page, form, submit } = await organization('edit')(browser, DESKTOP);
     await form.locator('#org-site').fill('example.com');
     await submit.click();
@@ -847,7 +843,7 @@ test.describe('Настоящее сохранение: что ввели, то 
     });
   }
 
-  test('Взять с собой: строка с количеством, но без названия, не пропадает молча', KNOWN_BUG, async ({ browser }) => {
+  test('Взять с собой: строка с количеством, но без названия, не пропадает молча', async ({ browser }) => {
     const page = await pageAs(browser, 'organizer');
     const ev = await createEvent(page, { publish: true });
     await page.goto(`/#/organizer/coordination?eventId=${ev.id}`);
@@ -865,7 +861,7 @@ test.describe('Настоящее сохранение: что ввели, то 
     await expect(page.getByLabel('Сколько, строка 2'), 'строка молча пропала').toHaveValue('2 бутылки', { timeout: 1_000 });
   });
 
-  test('Ресурс: количество «1e3» не сохраняется как другое число и объяснено', KNOWN_BUG, async ({ browser }) => {
+  test('Ресурс: количество «1e3» не сохраняется как другое число и объяснено', async ({ browser }) => {
     const { page, form } = await board(browser, DESKTOP, /^Ресурсы/, 'Добавить ресурс', 'Новая потребность');
     await form.getByLabel('Что нужно').fill('Перчатки');
     const need = form.getByLabel('Требуется');
@@ -892,7 +888,7 @@ test.describe('Настоящее сохранение: что ввели, то 
     await expect(page.getByText('Данные книжки сохранены')).toHaveCount(0);
   });
 
-  test('Решение по заявке: слишком длинный комментарий не теряется, причина названа', KNOWN_BUG, async ({ browser }) => {
+  test('Решение по заявке: слишком длинный комментарий не теряется, причина названа', async ({ browser }) => {
     const f = FORMS.find(x => x.name === 'Решение по заявке на мероприятие (админка)')!;
     const { page, form, submit } = await f.open(browser, DESKTOP);
     const area = form.locator('textarea');
@@ -919,7 +915,7 @@ test.describe('Настоящее сохранение: что ввели, то 
 });
 
 test.describe('Окна с особым поведением', () => {
-  test('Книжка: набранный новый номер не пропадает молча по Esc', KNOWN_BUG, async ({ browser }) => {
+  test('Книжка: набранный новый номер не пропадает молча по Esc', async ({ browser }) => {
     const { page, form } = await openBooklet(browser, DESKTOP);
     const number = form.locator('fieldset').filter({ hasText: 'Номер' }).first().locator('input').first();
     await number.fill('987654');
@@ -956,7 +952,7 @@ test.describe('Окна с особым поведением', () => {
 
 test.describe('Случайное закрытие мышью', () => {
   for (const name of ['Новость: создание', 'Написать нам']) {
-    test(`${name}: выделили текст и отпустили мышь за окном, введённое не пропало`, KNOWN_BUG, async ({ browser }) => {
+    test(`${name}: выделили текст и отпустили мышь за окном, введённое не пропало`, async ({ browser }) => {
       const { page, form, typed } = await FORMS.find(x => x.name === name)!.open(browser, DESKTOP);
       await fillAll(typed);
       const box = (await typed[0][0].boundingBox())!;
@@ -967,7 +963,7 @@ test.describe('Случайное закрытие мышью', () => {
       await page.waitForTimeout(400);
       await expect(form.or(page.getByText(QUESTION)).first()).toBeVisible({ timeout: 1_000 });
     });
-    test(`${name}: щёлкнули мимо окна, введённое не пропало молча`, KNOWN_BUG, async ({ browser }) => {
+    test(`${name}: щёлкнули мимо окна, введённое не пропало молча`, async ({ browser }) => {
       const { page, form, typed } = await FORMS.find(x => x.name === name)!.open(browser, DESKTOP);
       await fillAll(typed);
       await page.mouse.click(20, 300);
