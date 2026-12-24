@@ -16,7 +16,8 @@ export interface NewsResponseDto {
   authorName?: string;
   createdAt: string;
   updatedAt?: string;
-  category?: string;
+  /** Свободный текст; null — категории нет, без поля отвечает API, который категорию ещё не хранит. */
+  category?: string | null;
   /** Когда черновик будет опубликован сам (UTC, ISO); null — публикация не запланирована. */
   scheduledPublishAt?: string | null;
 }

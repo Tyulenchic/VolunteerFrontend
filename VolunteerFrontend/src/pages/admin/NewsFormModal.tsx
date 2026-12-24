@@ -13,6 +13,9 @@ import type { AdminNewsListDto } from '../../types/admin';
 import { fromDatetimeLocal, toDatetimeLocal } from '../../utils/datetimeLocal';
 import { SchedulePublicationField } from '../../components/admin/SchedulePublicationField';
 
+/** Предел длины категории, как в API новостей. */
+const NEWS_CATEGORY_MAX = 50;
+
 interface NewsFormModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -146,7 +149,8 @@ export function NewsFormModal({ isOpen, onClose, onSuccess, news }: NewsFormModa
         content: formData.content,
         // на сервере поле называется summary
         ...(formData.excerpt && { summary: formData.excerpt }),
-        ...(formData.category && { category: formData.category }),
+        // уходит всегда: null — категорию очистили (без поля сервер не узнал бы об этом)
+        category: formData.category.trim() || null,
       };
 
       if (news) {
@@ -267,6 +271,7 @@ export function NewsFormModal({ isOpen, onClose, onSuccess, news }: NewsFormModa
                 value={formData.category}
                 onChange={handleChange}
                 placeholder="Например: Полезные советы, Обновления и т.д."
+                maxLength={NEWS_CATEGORY_MAX}
                 className="w-full px-3 py-2 text-sm"
             />
           </div>
