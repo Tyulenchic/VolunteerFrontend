@@ -21,6 +21,9 @@ const fmtDate = (s: string) => new Date(s).toLocaleDateString('ru-RU', { day:'nu
 const CAT_PALETTE = ['bg-blue-100 text-blue-700', 'bg-purple-100 text-purple-700', 'bg-blue-100 text-blue-700', 'bg-amber-100 text-amber-700', 'bg-rose-100 text-rose-700'];
 const catColor = (name: string) => CAT_PALETTE[[...name].reduce((h, ch) => h + ch.charCodeAt(0), 0) % CAT_PALETTE.length];
 
+/** Метка, фильтр и счётчик сравнивают одно и то же значение: без пробелов по краям, пустая категория — её нет. */
+const catOf = (n: NewsResponseDto) => n.category?.trim() || null;
+
 const PER_PAGE = 9;
 /** В плитке 4:5 карточки уже, поэтому на странице их больше: ряд из четырёх заполняется целиком. */
 const PER_PAGE_PORTRAIT = 12;
@@ -94,12 +97,12 @@ export function NewsPage() {
 
   const categories = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const n of items) { const c = n.category?.trim(); if (c) counts.set(c, (counts.get(c) ?? 0) + 1); }
+    for (const n of items) { const c = catOf(n); if (c) counts.set(c, (counts.get(c) ?? 0) + 1); }
     return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ru'));
   }, [items]);
 
   const filtered = items
-    .filter(n => cat === 'all' || n.category === cat)
+    .filter(n => cat === 'all' || catOf(n) === cat)
     .filter(n => {
       if (!search) return true;
       const q = search.toLowerCase();
@@ -161,11 +164,12 @@ export function NewsPage() {
                 </button>
               )}
             </div>
-            {categories.length > 0 && (
+            {/* категория из адреса могла исчезнуть: «Все» остаётся, чтобы выйти из пустого списка */}
+            {(categories.length > 0 || (cat !== 'all' && items.length > 0)) && (
               <div className="flex gap-2 overflow-x-auto md:flex-wrap md:justify-center w-full md:w-auto pb-1 no-scrollbar">
                 {[['all', 'Все', items.length] as const, ...categories.map(([c, n]) => [c, c, n] as const)].map(([key, label, count]) => (
                   <button key={key} onClick={() => setCat(key)} aria-pressed={cat === key}
-                    className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition ${cat === key ? 'bg-primary text-white shadow-sm' : 'bg-white text-gray-600 hover:bg-gray-50 border border-gray-200'}`}>
+                    className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition ${cat === key ? 'bg-primary text-white shadow-sm' : 'bg-white text-gray-600 hover:bg-gray-50 border border-gray-200'}`}>
                     {label} <span className="opacity-70">{count}</span>
                   </button>
                 ))}
@@ -199,7 +203,9 @@ export function NewsPage() {
             </div>
           ) : view === 'portrait' ? (
             <div className="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
-              {paged.map(n => (
+              {paged.map(n => {
+                const category = catOf(n);
+                return (
                 <article key={n.id} className="group relative overflow-hidden rounded-2xl border border-gray-200 bg-white transition hover:-translate-y-0.5 hover:shadow-xl">
                   <Link to={`/news/${n.id}`} state={linkState} className="block no-underline">
                     <div className="relative aspect-[4/5] overflow-hidden">
@@ -208,8 +214,8 @@ export function NewsPage() {
                         className="!rounded-none transition duration-500 group-hover:scale-[1.03]"
                         placeholder={<MediaPlaceholder kind="news" />} />
                       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-black/80 via-black/40 to-transparent" aria-hidden />
-                      {n.category && (
-                        <span className={`absolute left-3 top-3 rounded-full px-2.5 py-0.5 text-[0.75rem] font-semibold ${catColor(n.category)}`}>{n.category}</span>
+                      {category && (
+                        <span className={`absolute left-3 top-3 max-w-[calc(100%-1.5rem)] truncate rounded-full px-2.5 py-0.5 text-[0.75rem] font-semibold ${catColor(category)}`}>{category}</span>
                       )}
                       <div className="absolute inset-x-0 bottom-0 p-3.5 text-white sm:p-4">
                         <time className="text-[12px] text-white/80">{fmtDate(n.createdAt)}</time>
@@ -218,11 +224,14 @@ export function NewsPage() {
                     </div>
                   </Link>
                 </article>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-6">
-              {paged.map(n => (
+              {paged.map(n => {
+                const category = catOf(n);
+                return (
                 // Карточки одной высоты в ряду (grid stretch + flex-колонка): «Читать далее» всегда внизу,
                 // независимо от длины заголовка/текста и наличия фото.
                 <article key={n.id} className="flex h-full flex-col bg-white rounded-2xl overflow-hidden border border-gray-200 hover:shadow-xl transition-all duration-300 group">
@@ -231,10 +240,10 @@ export function NewsPage() {
                       <CroppedImage src={n.imageThumbnailUrl ?? n.imageUrl} crop={n.imageCrop} fill alt={n.title}
                         className="!rounded-none transition duration-500 group-hover:scale-105"
                         placeholder={<MediaPlaceholder kind="news" />} />
-                      {n.category && (
-                        <div className="absolute top-4 left-4">
-                          <span className={`px-3 py-1 ${catColor(n.category)} rounded-full text-[0.8125rem] font-semibold`}>
-                            {n.category}
+                      {category && (
+                        <div className="absolute inset-x-4 top-4 flex">
+                          <span className={`max-w-full truncate px-3 py-1 ${catColor(category)} rounded-full text-[0.8125rem] font-semibold`}>
+                            {category}
                           </span>
                         </div>
                       )}
@@ -259,7 +268,8 @@ export function NewsPage() {
                     </div>
                   </Link>
                 </article>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
