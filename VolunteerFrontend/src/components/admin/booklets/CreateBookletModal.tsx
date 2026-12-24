@@ -4,7 +4,9 @@ import type { BookletAccount } from '../../../types/booklet';
 import { adminErrorMessage } from '../../../utils/adminErrors';
 import { useAuth } from '../../../context/AuthContext';
 import { useNotification } from '../../../context/NotificationContext';
+import { useCloseGuard, useFormDirty } from '../../../hooks/useCloseGuard';
 import { Modal } from '../../Modal';
+import { FormError } from '../../ui/FormError';
 import { Button } from '../../ui/Button';
 import { todayIso } from '../../../utils/todayIso';
 import { BookletAccountPicker } from './BookletAccountCard';
@@ -52,6 +54,8 @@ export function CreateBookletModal({ onClose, onCreated, initialAccount = null }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const check = useBookletNumberCheck(number);
+  const dirty = useFormDirty([number, lastName, firstName, middleName, birthYear, issuedAt, account?.id]);
+  const requestClose = useCloseGuard(() => dirty, onClose, busy);
   const adminName = admin ? ([admin.lastName, admin.firstName].filter(Boolean).join(' ') || admin.email) : null;
 
   const pickAccount = (a: BookletAccount | null) => {
@@ -99,10 +103,8 @@ export function CreateBookletModal({ onClose, onCreated, initialAccount = null }
     ? `Подставлен номер по ID ${account.userNumber}. Его можно исправить, если на бумажной книжке номер другой.`
     : account ? 'У аккаунта пока нет числового ID: если не вписать номер, он выдастся вместе с книжкой.' : undefined;
   return (
-    <Modal isOpen onClose={() => (busy ? undefined : onClose())} title="Выдать книжку без заявки" maxWidth="max-w-2xl">
+    <Modal isOpen onClose={requestClose} title="Выдать книжку без заявки" maxWidth="max-w-2xl">
       <form onSubmit={submit} className="space-y-4 text-sm" noValidate>
-        {error && <div role="alert" className="p-3 bg-danger-50 text-danger-700 border border-danger-200 rounded-lg">{error}</div>}
-
         <BookletAccountPicker value={account} onChange={pickAccount} />
 
         <fieldset className="space-y-3">
@@ -125,8 +127,10 @@ export function CreateBookletModal({ onClose, onCreated, initialAccount = null }
           </p>
         )}
 
+        <FormError>{error}</FormError>
+
         <div className="flex justify-end gap-2 pt-1">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Отмена</Button>
+          <Button type="button" variant="secondary" onClick={requestClose} disabled={busy}>Отмена</Button>
           <Button type="submit" loading={busy} disabled={check.status === 'taken'}>Выдать книжку</Button>
         </div>
       </form>

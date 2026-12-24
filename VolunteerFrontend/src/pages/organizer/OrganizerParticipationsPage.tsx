@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { organizerApi } from '../../api/organizer';
+import { useCloseGuard } from '../../hooks/useCloseGuard';
 import { Modal } from '../../components/Modal';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -43,6 +44,7 @@ export function OrganizerParticipationsPage() {
   const [acting, setActing] = useState<{ item: OrganizerParticipation; action: Action } | null>(null);
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
+  const closeDialog = useCloseGuard(() => comment.trim() !== '', () => setActing(null), busy);
 
   const load = useCallback(async () => {
     const isCurrent = begin();
@@ -128,7 +130,7 @@ export function OrganizerParticipationsPage() {
       {total > TAKE && <Pagination skip={skip} take={TAKE} total={total} onChange={setSkip} />}
 
       {acting && (
-        <Modal isOpen onClose={() => setActing(null)} title={ACTIONS[acting.action].title} maxWidth="max-w-md">
+        <Modal isOpen onClose={closeDialog} title={ACTIONS[acting.action].title} maxWidth="max-w-md">
           <div className="space-y-4">
             <p className="text-[14px] text-ink-500">{acting.item.userName} — «{acting.item.eventTitle}»</p>
             {acting.action === 'confirm' && <p className="text-xs text-ink-400">Подтвердить присутствие можно после того, как мероприятие завершено.</p>}
@@ -137,7 +139,7 @@ export function OrganizerParticipationsPage() {
               <textarea value={comment} onChange={e => setComment(e.target.value)} maxLength={1000} rows={3} className="w-full px-3 py-2 text-sm bg-surface-2 border border-line-strong rounded-lg" />
             </label>
             <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setActing(null)} disabled={busy}>Отмена</Button>
+              <Button variant="secondary" onClick={closeDialog} disabled={busy}>Отмена</Button>
               <Button variant={ACTIONS[acting.action].variant} onClick={run} loading={busy}>{ACTIONS[acting.action].button}</Button>
             </div>
           </div>

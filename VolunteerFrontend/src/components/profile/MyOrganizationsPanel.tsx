@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '../ui/Button';
 import { Link } from 'react-router-dom';
-import axios from 'axios';
 import { organizationsApi } from '../../api/organizations';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
+import { actionErrorText } from '../../utils/apiError';
 import { CroppedImage } from '../ImageCropper';
 import { Spinner } from '../Spinner';
 import {
@@ -16,8 +16,6 @@ const BADGE: Record<string, string> = {
   Pending: 'bg-amber-100 text-amber-700', Approved: 'bg-green-100 text-green-700',
   Rejected: 'bg-red-100 text-red-700', Withdrawn: 'bg-gray-100 text-gray-600',
 };
-const errorText = (err: unknown, fallback: string) =>
-  axios.isAxiosError(err) && typeof err.response?.data?.error === 'string' ? err.response.data.error : fallback;
 
 /**
  * «Мои организации» в профиле: организации, где пользователь состоит (появляются сами, когда организатор принимает заявку),
@@ -44,13 +42,13 @@ export function MyOrganizationsPanel() {
     if (!window.confirm(`Выйти из «${m.organization.name}»? Организация пропадёт из вашего профиля.`)) return;
     setBusy(m.organization.id);
     try { await organizationsApi.leave(m.organization.id); notify('Вы вышли из организации', 'info'); await load(); }
-    catch (err) { notify(errorText(err, 'Не удалось выйти из организации.'), 'error'); }
+    catch (err) { notify(actionErrorText('Не удалось выйти из организации.', err), 'error'); }
     finally { setBusy(null); }
   };
   const withdraw = async (a: OrganizationApplication) => {
     setBusy(a.id);
     try { await organizationsApi.withdraw(a.id); notify('Заявка отозвана', 'info'); await load(); }
-    catch (err) { notify(errorText(err, 'Не удалось отозвать заявку.'), 'error'); }
+    catch (err) { notify(actionErrorText('Не удалось отозвать заявку.', err), 'error'); }
     finally { setBusy(null); }
   };
 

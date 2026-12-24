@@ -105,10 +105,10 @@ export default function App() {
       <ScrollManager />
       <OfflineBanner />
       <NotificationProvider>
+        <ConfirmProvider>
         <FeedbackProvider>
         <AuthProvider>
         <SiteContentProvider>
-        <ConfirmProvider>
           <Suspense fallback={<PageFallback />}>
           {/* Страницы без каркаса (вход, регистрация, подтверждение почты) и падение самой шапки: меню нет, поэтому
               полноэкранная заглушка с «На главную»; сбрасывается переходом. */}
@@ -199,10 +199,10 @@ export default function App() {
           </Routes>
           </RouteErrorBoundary>
           </Suspense>
-        </ConfirmProvider>
         </SiteContentProvider>
         </AuthProvider>
         </FeedbackProvider>
+        </ConfirmProvider>
       </NotificationProvider>
       </HashRouter>
   );

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent, useImperativeHandle, type Ref } from 'react';
 import { systemApi, type UserEmailDto } from '../../api/system';
 import { useNotification } from '../../context/NotificationContext';
 import { adminErrorMessage } from '../../utils/adminErrors';
 import { Button } from '../ui/Button';
+import { FormError } from '../ui/FormError';
 import { Field } from '../ui/Input';
 import { StatusBadge, type Tone } from '../ui/StatusBadge';
 
@@ -18,13 +19,15 @@ const STATUS: Record<UserEmailDto['status'], { label: string; tone: Tone }> = {
  * Обращение «не пришло письмо»: видно, что сайт отправлял пользователю и с каким результатом.
  * Пока почта не подтверждена, письмо можно отправить ещё раз или подтвердить адрес вручную с основанием.
  */
-export function EmailSupportPanel({ userId, emailConfirmed, onDone }: { userId: string; emailConfirmed: boolean; onDone: () => void }) {
+export function EmailSupportPanel({ userId, emailConfirmed, onDone, dirtyRef }: { userId: string; emailConfirmed: boolean; onDone: () => void; dirtyRef?: Ref<boolean> }) {
   const { notify } = useNotification();
   const [emails, setEmails] = useState<UserEmailDto[] | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dirty = reason.trim() !== '';
+  useImperativeHandle(dirtyRef, () => dirty, [dirty]);
 
   const [loadFailed, setLoadFailed] = useState(false);
 
@@ -103,8 +106,6 @@ export function EmailSupportPanel({ userId, emailConfirmed, onDone }: { userId: 
         </ul>
       )}
 
-      {error && <div role="alert" className="p-3 bg-danger-50 text-danger-700 border border-danger-200 rounded-xl text-sm">{error}</div>}
-
       {!emailConfirmed && (
         <>
           <p className="meta">Почта не подтверждена: войти пользователь не может.</p>
@@ -116,12 +117,14 @@ export function EmailSupportPanel({ userId, emailConfirmed, onDone }: { userId: 
               <i className="fas fa-check" aria-hidden />Подтвердить email вручную
             </Button>
           </div>
+          {!confirming && <FormError>{error}</FormError>}
           {confirming && (
             <form onSubmit={confirmManually} className="space-y-3 p-3 bg-surface-2 rounded-xl">
               <p className="text-sm text-ink-700">Только если письмо не доходит и вы уверены, что адрес принадлежит этому человеку.</p>
               <Field label="Основание подтверждения" hint="Например: звонок 16.11, сверены ФИО и номер книжки. Пишется в журнал.">
                 <textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={1000} rows={2} className="w-full px-3 py-2 text-sm" />
               </Field>
+              <FormError>{error}</FormError>
               <Button type="submit" size="sm" loading={busy}>Подтвердить</Button>
             </form>
           )}

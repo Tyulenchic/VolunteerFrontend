@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { moderationApi, type PendingAvatar, type PendingAvatarPage } from '../../api/moderation';
 import { BlockedTermsPanel } from '../../components/admin/BlockedTermsPanel';
 import { ReportsQueue } from '../../components/admin/ReportsQueue';
+import { useCloseGuard } from '../../hooks/useCloseGuard';
 import { Modal } from '../../components/Modal';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -113,6 +114,7 @@ function PictureQueue({ kind }: { kind: Kind }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<PendingAvatar | null>(null);
   const [reason, setReason] = useState('');
+  const closeReject = useCloseGuard(() => reason.trim() !== '', () => setRejecting(null), !!busy);
 
   const load = useCallback(async () => {
     setLoading(true); setError(null);
@@ -174,7 +176,7 @@ function PictureQueue({ kind }: { kind: Kind }) {
       {total > TAKE && <Pagination skip={skip} take={TAKE} total={total} onChange={setSkip} />}
 
       {rejecting && (
-        <Modal isOpen onClose={() => busy ? undefined : setRejecting(null)} title={`Отклонить ${q.noun}: ${rejecting.displayName}`}>
+        <Modal isOpen onClose={closeReject} title={`Отклонить ${q.noun}: ${rejecting.displayName}`}>
           <div className="space-y-4">
             <label className="block text-sm text-ink-700">
               Причина (её увидит пользователь)
@@ -183,7 +185,7 @@ function PictureQueue({ kind }: { kind: Kind }) {
             </label>
             <p className="meta text-right">{reason.length}/{MAX_REASON}</p>
             <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setRejecting(null)} disabled={!!busy}>Отмена</Button>
+              <Button variant="secondary" onClick={closeReject} disabled={!!busy}>Отмена</Button>
               <Button variant="danger" loading={!!busy} disabled={!reason.trim()} onClick={reject}>Отклонить и удалить</Button>
             </div>
           </div>

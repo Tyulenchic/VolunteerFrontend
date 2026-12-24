@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { organizerApi } from '../../api/organizer';
+import { useCloseGuard } from '../../hooks/useCloseGuard';
 import { Modal } from '../../components/Modal';
 import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
@@ -40,6 +41,7 @@ export function OrganizerApplicationsPage() {
   const [deciding, setDeciding] = useState<{ app: OrganizationApplication; approve: boolean } | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const closeDialog = useCloseGuard(() => note.trim() !== '', () => setDeciding(null), busy);
 
   const [orgsFailed, setOrgsFailed] = useState(false);
   useEffect(() => {
@@ -131,7 +133,7 @@ export function OrganizerApplicationsPage() {
       {total > TAKE && <Pagination skip={skip} take={TAKE} total={total} onChange={setSkip} />}
 
       {deciding && (
-        <Modal isOpen onClose={() => setDeciding(null)} title={deciding.approve ? 'Принять волонтёра' : 'Отклонить заявку'} maxWidth="max-w-md">
+        <Modal isOpen onClose={closeDialog} title={deciding.approve ? 'Принять волонтёра' : 'Отклонить заявку'} maxWidth="max-w-md">
           <div className="space-y-4">
             <p className="text-[14px] text-ink-500">
               {deciding.approve
@@ -143,7 +145,7 @@ export function OrganizerApplicationsPage() {
               <textarea value={note} onChange={e => setNote(e.target.value)} maxLength={500} rows={3} className="w-full px-3 py-2 text-sm bg-surface-2 border border-line-strong rounded-lg" />
             </label>
             <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setDeciding(null)} disabled={busy}>Отмена</Button>
+              <Button variant="secondary" onClick={closeDialog} disabled={busy}>Отмена</Button>
               <Button variant={deciding.approve ? 'success' : 'danger'} onClick={decide} loading={busy}>{deciding.approve ? 'Принять' : 'Отклонить'}</Button>
             </div>
           </div>

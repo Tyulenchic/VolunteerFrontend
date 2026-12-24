@@ -1,15 +1,12 @@
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
-import axios from 'axios';
 import { usersApi } from '../../api/users';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
+import { actionErrorText } from '../../utils/apiError';
 import { Button } from '../ui/Button';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { PhotoField, type PhotoSelection } from '../PhotoField';
 import { useAuthBlobUrl } from '../SecureImage';
-
-const errorText = (err: unknown, fallback: string) =>
-  axios.isAxiosError(err) && typeof err.response?.data?.error === 'string' ? err.response.data.error : fallback;
 
 /**
  * Аватар с выбором квадратной области. Новое фото сначала проверяет модератор: до одобрения его видите только вы,
@@ -61,7 +58,7 @@ export const AvatarPanel = forwardRef<AvatarPanelHandle, Props>(function AvatarP
       await refreshUser();
       return true;
     } catch (err) {
-      notify(errorText(err, 'Не удалось сохранить аватар. Попробуйте другой файл.'), 'error');
+      notify(actionErrorText('Не удалось сохранить аватар.', err), 'error');
       return false;
     } finally { setBusy(false); }
   };

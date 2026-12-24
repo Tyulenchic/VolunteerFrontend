@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, useImperativeHandle, type Ref } from 'react';
 import { adminApi } from '../../api/admin';
 import { useNotification } from '../../context/NotificationContext';
 import { adminErrorMessage } from '../../utils/adminErrors';
+import { FormError } from '../ui/FormError';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { Button } from '../ui/Button';
 import { Field } from '../ui/Input';
@@ -14,7 +15,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * Восстановление доступа по обращению пользователя. Пароль администратор не видит и не задаёт:
  * ссылка уходит на почту аккаунта. Основание обращения записывается в журнал.
  */
-export function AccountRecoveryPanel({ userId, email, isActive, onDone }: { userId: string; email: string; isActive: boolean; onDone: () => void }) {
+export function AccountRecoveryPanel({ userId, email, isActive, onDone, dirtyRef }: { userId: string; email: string; isActive: boolean; onDone: () => void; dirtyRef?: Ref<boolean> }) {
   const { notify } = useNotification();
   const confirm = useConfirm();
   const [mode, setMode] = useState<Mode>(null);
@@ -22,6 +23,8 @@ export function AccountRecoveryPanel({ userId, email, isActive, onDone }: { user
   const [newEmail, setNewEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dirty = reason.trim() !== '' || newEmail.trim() !== '';
+  useImperativeHandle(dirtyRef, () => dirty, [dirty]);
 
   const open = (next: Mode) => { setMode(m => (m === next ? null : next)); setError(null); };
 
@@ -90,12 +93,11 @@ export function AccountRecoveryPanel({ userId, email, isActive, onDone }: { user
       </div>
       {!isActive && <p className="meta">Пользователь заблокирован: ссылку сброса можно отправить после разблокировки.</p>}
 
-      {error && <div role="alert" className="p-3 bg-danger-50 text-danger-700 border border-danger-200 rounded-xl text-sm">{error}</div>}
-
       {mode === 'reset' && (
         <form onSubmit={sendReset} className="space-y-3 p-3 bg-surface-2 rounded-xl">
           <p className="text-sm text-ink-700">Письмо придёт на <b>{email}</b>. Ссылка действует 1 час, пароль пользователь задаст сам.</p>
           {reasonField}
+          <FormError>{error}</FormError>
           <Button type="submit" size="sm" loading={busy}>Отправить ссылку</Button>
         </form>
       )}
@@ -107,6 +109,7 @@ export function AccountRecoveryPanel({ userId, email, isActive, onDone }: { user
           </Field>
           {reasonField}
           <p className="meta">Если пароль тоже забыт, после смены отправьте ссылку для сброса: переход по ней подтвердит и новый адрес.</p>
+          <FormError>{error}</FormError>
           <Button type="submit" size="sm" loading={busy}>Сменить email</Button>
         </form>
       )}

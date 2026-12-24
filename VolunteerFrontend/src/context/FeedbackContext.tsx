@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState } from 'react';
 import { apiClient } from '../api/client';
 import { useNotification } from './NotificationContext';
+import { useCloseGuard, useFormDirty } from '../hooks/useCloseGuard';
 import { Modal } from '../components/Modal';
 import { actionErrorText } from '../utils/apiError';
 
@@ -19,6 +20,8 @@ function FeedbackModal({ onClose }: { onClose: () => void }) {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [form, setForm] = useState({ name: '', email: '', subject: '', message: '' });
+    const dirty = useFormDirty(form);
+    const requestClose = useCloseGuard(() => dirty, onClose, loading);
     const set = (k: string, v: string) => setForm(p => ({ ...p, [k]: v }));
 
     const submit = async (e: React.FormEvent) => {
@@ -49,7 +52,7 @@ function FeedbackModal({ onClose }: { onClose: () => void }) {
     };
 
     return (
-        <Modal isOpen onClose={onClose} title="Написать нам" maxWidth="max-w-lg">
+        <Modal isOpen onClose={requestClose} title="Написать нам" maxWidth="max-w-lg">
                 <form onSubmit={submit} className="space-y-4">
                     <div className="grid grid-cols-2 gap-4">
                         <div>
@@ -103,7 +106,7 @@ function FeedbackModal({ onClose }: { onClose: () => void }) {
                     <div className="flex gap-3 pt-1">
                         <button
                             type="button"
-                            onClick={onClose}
+                            onClick={requestClose}
                             className="flex-1 px-4 py-2.5 border border-gray-300 text-gray-700 font-semibold rounded-xl hover:bg-gray-50 transition text-sm"
                         >
                             Отмена

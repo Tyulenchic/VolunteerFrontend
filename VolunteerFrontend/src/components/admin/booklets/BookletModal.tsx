@@ -4,8 +4,10 @@ import type { BookletDetailsDto } from '../../../types/booklet';
 import { adminErrorMessage } from '../../../utils/adminErrors';
 import { useAuth } from '../../../context/AuthContext';
 import { useNotification } from '../../../context/NotificationContext';
+import { useCloseGuard } from '../../../hooks/useCloseGuard';
 import { Modal } from '../../Modal';
 import { useAuthBlobUrl } from '../../SecureImage';
+import { FormError } from '../../ui/FormError';
 import { Button } from '../../ui/Button';
 import { ErrorState } from '../../ui/PageStates';
 import { ListSkeleton } from '../../ui/Skeleton';
@@ -21,6 +23,8 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
   const { notify } = useNotification();
   const [item, setItem] = useState<BookletDetailsDto | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // У окна несколько кнопок: причина отказа показывается у той, которую нажали.
+  const [errorAt, setErrorAt] = useState<'data' | 'number' | 'release' | 'account'>('data');
   const [busy, setBusy] = useState(false);
   const [lastName, setLastName] = useState('');
   const [firstName, setFirstName] = useState('');
@@ -47,8 +51,9 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
     return () => { alive = false; };
   }, [bookletId]);
 
-  const run = async (action: () => Promise<unknown>, done: string, reload = true) => {
+  const run = async (at: typeof errorAt, action: () => Promise<unknown>, done: string, reload = true) => {
     setBusy(true);
+    setErrorAt(at);
     setError(null);
     try {
       await action();
@@ -62,12 +67,15 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
   const edited = item !== null && (lastName !== item.lastName || firstName !== item.firstName || middleName !== (item.middleName ?? '')
     || birthYear !== String(item.birthYear) || issuedAt !== (item.issuedAt ?? ''));
 
+  // Сегодняшнюю дату выдачи подставила сама форма: это не правка администратора.
+  const typed = edited && !(item.issuedAt === null && issuedAt === todayIso() && lastName === item.lastName && firstName === item.firstName
+    && middleName === (item.middleName ?? '') && birthYear === String(item.birthYear));
+  const requestClose = useCloseGuard(() => typed || (item !== null && (number !== String(item.number) || accountId.trim() !== '')), onClose, busy);
+
   return (
-    <Modal isOpen onClose={() => (busy ? undefined : onClose())} title={item ? `Книжка ${item.label}` : 'Книжка'} maxWidth="max-w-2xl">
+    <Modal isOpen onClose={requestClose} title={item ? `Книжка ${item.label}` : 'Книжка'} maxWidth="max-w-2xl">
       {!item && !error ? <ListSkeleton /> : !item ? <ErrorState message={error ?? ''} /> : (
         <div className="space-y-5 text-sm">
-          {error && <div role="alert" className="p-3 bg-danger-50 text-danger-700 border border-danger-200 rounded-lg">{error}</div>}
-
           <div className="flex gap-4">
             {photo && <img src={photo} alt="Фото владельца книжки" className="w-24 aspect-[3/4] object-cover rounded-lg border border-line" />}
             <div className="grid sm:grid-cols-3 gap-3 flex-1">
@@ -81,14 +89,16 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
           {!item.issuedAt && issuedAt === todayIso() && (
             <p className="meta">Дата выдачи подставлена сегодняшняя. Нажмите «Сохранить данные», чтобы она записалась в книжку.</p>
           )}
+          <FormError>{errorAt === 'data' && error}</FormError>
           <div className="flex justify-end">
-            <Button loading={busy} disabled={!edited} onClick={() => void run(() => bookletAdminApi.update(item.id, {
+            <Button loading={busy} disabled={!edited} onClick={() => void run('data', () => bookletAdminApi.update(item.id, {
               lastName: lastName.trim(), firstName: firstName.trim(), middleName: middleName.trim() || null, birthYear: Number(birthYear), issuedAt: issuedAt || null,
             }), 'Данные книжки сохранены')}>Сохранить данные</Button>
           </div>
 
           <fieldset className="border-t border-line pt-4 space-y-2">
             <legend className="font-semibold text-ink-900">Номер</legend>
+            <FormError>{errorAt === 'number' && error}</FormError>
             {isSystemAdmin ? (
               <div className="flex flex-wrap items-start gap-3">
                 <div className="min-w-[14rem] flex-1">
@@ -97,7 +107,7 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
                 </div>
                 <Button variant="secondary" loading={busy} className="mt-6"
                   disabled={numberLabel(number) === null || numberLabel(number) === item.label || check.status === 'taken'}
-                  onClick={() => void run(() => bookletAdminApi.changeNumber(item.id, numberLabel(number) ?? ''), 'Номер изменён')}>Изменить номер</Button>
+                  onClick={() => void run('number', () => bookletAdminApi.changeNumber(item.id, numberLabel(number) ?? ''), 'Номер изменён')}>Изменить номер</Button>
               </div>
             ) : <p className="meta">Номер {item.label}. Менять номер может только системный администратор.</p>}
             <p className="meta">
@@ -113,11 +123,12 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-ink-700">{item.accountName || '—'} · {item.accountEmail}</span>
                 <code className="rounded bg-surface-3 px-1.5 py-0.5 text-[12px] text-ink-500" title="ID пользователя">{item.userId}</code>
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(() => bookletAdminApi.reassign(item.id, null), 'Книжка снята с аккаунта')}>Снять с аккаунта</Button>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run('release', () => bookletAdminApi.reassign(item.id, null), 'Книжка снята с аккаунта')}>Снять с аккаунта</Button>
               </div>
             ) : (
               <p className="text-ink-500">{item.accountDeleted ? 'Аккаунт удалён: номер и данные сохранены.' : 'Книжка не привязана к аккаунту.'}</p>
             )}
+            <FormError>{errorAt === 'release' && error}</FormError>
             {!!item.scans?.length && (
               <div className="space-y-2 pt-1">
                 <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">Скан бумажной книжки от владельца ({item.scans.length} стр.)</p>
@@ -130,15 +141,16 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
                 {item.freeAccounts.map(a => (
                   <div key={a.id} className="flex flex-wrap items-center gap-2">
                     <span>{a.name} · {a.email}</span>
-                    <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(() => bookletAdminApi.reassign(item.id, a.id), 'Книжка передана аккаунту')}>Передать</Button>
+                    <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run('account', () => bookletAdminApi.reassign(item.id, a.id), 'Книжка передана аккаунту')}>Передать</Button>
                   </div>
                 ))}
               </div>
             )}
             <div className="flex flex-wrap items-end gap-2">
               <label className="text-ink-500">Передать другому аккаунту (идентификатор)<input value={accountId} onChange={e => setAccountId(e.target.value)} placeholder="xxxxxxxx-xxxx-…" className="mt-1 block w-72 px-3 py-2 text-sm" /></label>
-              <Button size="sm" variant="secondary" loading={busy} disabled={!accountId.trim()} onClick={() => void run(() => bookletAdminApi.reassign(item.id, accountId.trim()), 'Книжка передана аккаунту')}>Передать</Button>
+              <Button size="sm" variant="secondary" loading={busy} disabled={!accountId.trim()} onClick={() => void run('account', async () => { await bookletAdminApi.reassign(item.id, accountId.trim()); setAccountId(''); }, 'Книжка передана аккаунту')}>Передать</Button>
             </div>
+            <FormError>{errorAt === 'account' && error}</FormError>
           </fieldset>
 
           {item.sameBooklets.length > 0 && (
@@ -146,7 +158,7 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
               Есть другая книжка того же человека: {item.sameBooklets.map(b => b.label).join(', ')}. На человека приходится одна: проверьте, не дубль ли это.
             </div>
           )}
-          <div className="flex justify-end"><Button variant="secondary" onClick={onClose}>Закрыть</Button></div>
+          <div className="flex justify-end"><Button variant="secondary" onClick={requestClose}>Закрыть</Button></div>
         </div>
       )}
     </Modal>

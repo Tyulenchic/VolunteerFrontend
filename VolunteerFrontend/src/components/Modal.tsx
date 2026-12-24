@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type MouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useDialog } from '../hooks/useDialog';
 import { useAdminScope } from './ui/AdminScope';
@@ -42,12 +42,21 @@ function ModalPanel({ admin, title, titleId, maxWidth, onClose, children }: {
   admin: boolean; title: string; titleId: string; maxWidth: string; onClose: () => void; children: ReactNode;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  // Выделяли текст мышью и отпустили кнопку за краем окна: браузер шлёт click фону, но это не «нажатие мимо окна».
+  const pressedInside = useRef(false);
+  const backdrop = {
+    onMouseDown: (e: MouseEvent) => { pressedInside.current = e.target !== e.currentTarget; },
+    onClick: (e: MouseEvent) => {
+      if (e.target === e.currentTarget && !pressedInside.current) onClose();
+      pressedInside.current = false;
+    },
+  };
   useDialog(panelRef, onClose, FIRST_FIELD, { lockScroll: false });
 
   if (admin) {
     return (
       <div className="admin-modal fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/60 backdrop-blur-[3px] anim-backdrop"
-        onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+        {...backdrop}>
         <div ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId}
           className={`bg-surface-2 w-full ${maxWidth} max-h-[92vh] sm:max-h-[90vh] flex flex-col rounded-t-2xl sm:rounded-card border border-line-strong shadow-pop anim-pop outline-none`}>
           <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-4 border-b border-line">
@@ -64,7 +73,7 @@ function ModalPanel({ admin, title, titleId, maxWidth, onClose, children }: {
 
   return (
     <div className="vol-head fixed inset-0 z-50 flex items-center justify-center p-4 bg-[rgba(15,27,51,.45)] backdrop-blur-sm vol-fade"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      {...backdrop}>
       <div ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId}
         className={`bg-white text-gray-900 border border-gray-100 rounded-2xl shadow-2xl w-full ${maxWidth} max-h-[90vh] overflow-y-auto anim-fade outline-none`}>
         <div className="sticky top-0 z-10 flex items-start justify-between gap-4 bg-white px-6 py-4 border-b border-gray-100 rounded-t-2xl">

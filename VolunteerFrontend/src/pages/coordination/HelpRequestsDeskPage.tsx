@@ -178,7 +178,7 @@ function CloseRequest({ request, status, onClose, onSave }: { request: HelpReque
   const about = request.fromGuest ? `ваша заявка на помощь от ${formatDate(request.createdAt)}` : `ваша заявка «${request.title}»`;
   return (
     <FormModal title={rejected ? 'Отклонить заявку' : 'Заявка выполнена'} submitLabel={rejected ? 'Отклонить' : 'Отметить выполненной'}
-      onClose={onClose} disabled={rejected && !comment.trim()} onSubmit={() => onSave(comment)}>
+      onClose={onClose} disabled={rejected && !comment.trim()} values={comment} onSubmit={() => onSave(comment)}>
       <p className="text-sm text-ink-500">«{request.title}»</p>
       <Field label={rejected ? 'Причина отказа' : 'Что сделано (необязательно)'} hint="Это увидит автор заявки.">
         <textarea className="w-full px-3 py-2 text-sm" rows={3} maxLength={1000} value={comment} onChange={e => setComment(e.target.value)} />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminApi } from '../../api/admin';
 import { organizationsApi } from '../../api/organizations';
@@ -16,6 +16,7 @@ import { EmptyState, ErrorState } from '../../components/ui/PageStates';
 import { ListSkeleton } from '../../components/ui/Skeleton';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useNotification } from '../../context/NotificationContext';
+import { useCloseGuard } from '../../hooks/useCloseGuard';
 import { useDebounced } from '../../hooks/useListHelpers';
 import { useAdminList } from '../../hooks/useAdminList';
 import { useSelection } from '../../hooks/useSelection';
@@ -43,6 +44,8 @@ export function AdminOrganizationsPage() {
   const [windowRef, windowed] = useWindowedRows<HTMLUListElement>(items.length, { enabled: list.all, estimate: 81 });
 
   const [form, setForm] = useState<{ open: boolean; org: OrganizationDetails | null }>({ open: false, org: null });
+  const formDirty = useRef<boolean>(null);
+  const closeForm = useCloseGuard(() => !!formDirty.current, () => setForm({ open: false, org: null }));
   const [organizersOf, setOrganizersOf] = useState<OrganizationListItem | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -110,10 +113,10 @@ export function AdminOrganizationsPage() {
         )}
 
       {form.open && (
-        <Modal isOpen onClose={() => setForm({ open: false, org: null })} title={form.org ? 'Изменить организацию' : 'Новая организация'} maxWidth="max-w-3xl">
-          <OrganizationForm key={form.org?.id ?? 'new'} initial={form.org}
+        <Modal isOpen onClose={closeForm} title={form.org ? 'Изменить организацию' : 'Новая организация'} maxWidth="max-w-3xl">
+          <OrganizationForm key={form.org?.id ?? 'new'} initial={form.org} dirtyRef={formDirty}
             onSaved={() => { notify(form.org ? 'Организация сохранена' : 'Организация создана'); setForm({ open: false, org: null }); void load(); }}
-            onCancel={() => setForm({ open: false, org: null })} />
+            onCancel={closeForm} />
         </Modal>
       )}
 

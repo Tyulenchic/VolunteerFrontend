@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invitationsApi, type CandidateState, type InviteCandidate } from '../../api/invitations';
+import { useCloseGuard } from '../../hooks/useCloseGuard';
 import { Modal } from '../../components/Modal';
 import { Button } from '../../components/ui/Button';
 import { useNotification } from '../../context/NotificationContext';
@@ -25,6 +26,7 @@ export function InviteDialog({ eventId, eventTitle, isAdmin, onClose }: { eventI
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sending, setSending] = useState(false);
   const request = useRef(0);
+  const requestClose = useCloseGuard(() => selected.size > 0, onClose, sending);
 
   const load = useCallback(async (query: string, skip: number) => {
     const id = ++request.current;
@@ -74,7 +76,7 @@ export function InviteDialog({ eventId, eventTitle, isAdmin, onClose }: { eventI
   };
 
   return (
-    <Modal isOpen onClose={onClose} title={`Пригласить на «${eventTitle}»`} maxWidth="max-w-xl">
+    <Modal isOpen onClose={requestClose} title={`Пригласить на «${eventTitle}»`} maxWidth="max-w-xl">
       <div className="space-y-3">
         <p className="meta">
           {isAdmin ? 'Вы видите всех пользователей.' : 'Вы видите участников вашей организации.'} Человек получит уведомление со ссылкой:
@@ -115,7 +117,7 @@ export function InviteDialog({ eventId, eventTitle, isAdmin, onClose }: { eventI
           {more && !loading && <li className="px-3 py-2"><Button size="sm" variant="ghost" onClick={() => void load(search, items.length)}>Показать ещё</Button></li>}
         </ul>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>Отмена</Button>
+          <Button variant="secondary" onClick={requestClose}>Отмена</Button>
           <Button onClick={send} loading={sending} disabled={selected.size === 0}>Пригласить{selected.size > 0 ? ` (${selected.size})` : ''}</Button>
         </div>
       </div>
