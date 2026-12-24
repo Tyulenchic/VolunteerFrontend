@@ -71,6 +71,7 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
 
   // Организации, от имени которых можно создать мероприятие: администратору — любые, организатору — его собственные.
   const [orgs, setOrgs] = useState<OrganizationSummary[]>([]);
+  const [orgsFailed, setOrgsFailed] = useState(false);
   const [organizationId, setOrganizationId] = useState('');
   const [eventOrg, setEventOrg] = useState<OrganizationSummary | null>(null);
 
@@ -85,9 +86,10 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
     load.then(list => {
       if (!alive) return;
       setOrgs(list);
+      setOrgsFailed(false);
       // у организатора одна организация — выбираем её сразу
       setOrganizationId(!isAdmin && list.length === 1 ? list[0].id : '');
-    }).catch(() => { if (alive) setOrgs([]); });
+    }).catch(() => { if (alive) { setOrgs([]); setOrgsFailed(true); } });
     return () => { alive = false; };
   }, [isOpen, event, isAdmin]);
 
@@ -384,7 +386,10 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
                 <option value="">{isAdmin ? 'От платформы (без организации)' : 'Выберите организацию'}</option>
                 {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
               </select>
-              {!isAdmin && orgs.length === 0 && (
+              {!isAdmin && orgsFailed && (
+                <p className="text-xs text-danger-700 mt-1">Не удалось загрузить организации. Закройте окно и откройте его снова.</p>
+              )}
+              {!isAdmin && !orgsFailed && orgs.length === 0 && (
                 <p className="text-xs text-warning-700 mt-1">Вы не состоите ни в одной организации как организатор — обратитесь к администратору.</p>
               )}
             </div>
@@ -571,4 +576,4 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
         </form>
       </Modal>
   );
-}
+}

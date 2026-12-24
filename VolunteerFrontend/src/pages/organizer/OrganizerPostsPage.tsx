@@ -42,6 +42,7 @@ export function OrganizerPostsPage() {
 
   const [text, setText] = useState('');
   const [eventId, setEventId] = useState('');
+  const [eventsFailed, setEventsFailed] = useState(false);
   const [photos, setPhotos] = useState<PhotoSelection[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [publishing, setPublishing] = useState(false);
@@ -85,8 +86,8 @@ export function OrganizerPostsPage() {
     void loadPosts(0);
     let alive = true;
     organizationsApi.events(orgId, 0, 100)
-      .then(p => { if (alive) setEvents(p.items); })
-      .catch(() => { if (alive) setEvents([]); });
+      .then(p => { if (alive) { setEvents(p.items); setEventsFailed(false); } })
+      .catch(() => { if (alive) { setEvents([]); setEventsFailed(true); } });
     return () => { alive = false; };
   }, [orgId, loadPosts]);
 
@@ -165,6 +166,7 @@ export function OrganizerPostsPage() {
           <PostFilePicker value={files} onChange={setFiles} disabled={publishing} />
           <label className="block">
             <span className="block text-[13px] font-medium text-ink-700 mb-1.5">Связать с мероприятием (необязательно)</span>
+            {eventsFailed && <p className="text-xs text-danger-700 mb-1">Не удалось загрузить мероприятия: публикацию можно создать без привязки.</p>}
             <select value={eventId} onChange={e => setEventId(e.target.value)} className="w-full px-3 py-2 text-sm">
               <option value="">Без мероприятия</option>
               {events.map(e => <option key={e.id} value={e.id}>{e.title}</option>)}
