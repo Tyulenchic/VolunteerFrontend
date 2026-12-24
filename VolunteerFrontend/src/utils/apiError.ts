@@ -80,11 +80,14 @@ export function waitText(seconds: number): string {
   ].filter(Boolean).join(" ");
 }
 
+/** Разметка страницы (ответ прокси), а не знаки «<» и «>» в обычном тексте: «Встреча <3 участников». */
+const HTML = /<!doctype|<!--|<\/[a-z]|<(html|head|body|title|meta|link|script|style|iframe|img|svg|h[1-6]|div|span|p|a|b|i|br|hr|pre|center|table|form|input)(\s+[a-z-]+\s*=|\s*\/?>)/i;
+
 /** Строка пригодна для показа: непустая, не слишком длинная, не HTML. */
 const safeText = (v: unknown): string | null => {
   if (typeof v !== "string") return null;
   const s = v.trim();
-  if (!s || s.length > MAX_TEXT || /[<>]/.test(s)) return null;
+  if (!s || s.length > MAX_TEXT || HTML.test(s)) return null;
   return s;
 };
 
