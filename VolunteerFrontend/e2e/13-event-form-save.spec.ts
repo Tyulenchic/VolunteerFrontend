@@ -8,13 +8,11 @@ import { apiFrom, closeRolePages, pageAs } from './support/roles';
 import { hoursFromNow, localInput } from './support/time';
 
 // Сохранение формы «Редактировать мероприятие»: каждое поле, отказы сервера, сбои сети, двойной клик.
-// Находка Ани 24.12.2026: сервер отказал (задача мероприятия выходит за новые даты), а человек видит только мелькнувшую
-// загрузку на кнопке. Ошибка выводится вверху формы, а кнопка «Сохранить изменения» внизу прокручиваемого окна.
+// Находка Ани 24.12.2026, исправлена в PR #34: сервер отказал (задача мероприятия выходит за новые даты), а человек видел
+// только мелькнувшую загрузку на кнопке: ошибка выводилась вверху формы, а кнопка «Сохранить изменения» внизу окна.
 // Правило для всех отказов одно: после нажатия «Сохранить» причина видна на экране без прокрутки, введённое не пропало,
 // в базе ничего не изменилось. Настоящие PHP API и MySQL; подменяются только сбои сети (page.route).
-// @known-bug — красные по задумке до исправления (PROC-5); что именно остаётся после исправления формы, см. описание PR.
 
-const BUG = { tag: '@known-bug' };
 const SAVE = 'Сохранить изменения';
 
 test.beforeEach(async () => { await resetLimits(); });
@@ -66,7 +64,7 @@ async function expectVisibleRefusal(admin: Page, form: Locator, ev: Ev, reason: 
 
 test.describe('Отказ виден человеку: каждое поле', () => {
   for (const publish of [true, false]) {
-    test(`Окончание: задача мероприятия выходит за новые даты (${publish ? 'опубликовано' : 'черновик'})`, BUG, async ({ browser }) => {
+    test(`Окончание: задача мероприятия выходит за новые даты (${publish ? 'опубликовано' : 'черновик'})`, async ({ browser }) => {
       const { organizer, admin, ev } = await prepared(browser, { publish, endsInHours: 24 * 15 });
       await addTask(organizer, ev.id, 'поспать', 24 * 20);
       const form = await openForm(admin, ev);
@@ -77,7 +75,7 @@ test.describe('Отказ виден человеку: каждое поле', (
     });
   }
 
-  test('Окончание: у нескольких задач длинные названия, сайт всё равно называет причину', BUG, async ({ browser }) => {
+  test('Окончание: у нескольких задач длинные названия, сайт всё равно называет причину', async ({ browser }) => {
     const { organizer, admin, ev } = await prepared(browser, { endsInHours: 24 * 15 });
     for (const n of [1, 2, 3, 4]) await addTask(organizer, ev.id, `Встретить гостей и проводить их к месту сбора, группа ${n}`, 24 * 20);
     const form = await openForm(admin, ev);
@@ -85,7 +83,7 @@ test.describe('Отказ виден человеку: каждое поле', (
     await expectVisibleRefusal(admin, form, ev, /«Встретить гостей/);
   });
 
-  test('Окончание: в названии задачи есть знак «<», сайт всё равно называет причину', BUG, async ({ browser }) => {
+  test('Окончание: в названии задачи есть знак «<», сайт всё равно называет причину', async ({ browser }) => {
     const { organizer, admin, ev } = await prepared(browser, { endsInHours: 24 * 15 });
     await addTask(organizer, ev.id, 'Встреча <3 участников', 24 * 20);
     const form = await openForm(admin, ev);
@@ -117,7 +115,7 @@ test.describe('Отказ виден человеку: каждое поле', (
     },
   ];
   for (const c of CASES) {
-    test(c.name, BUG, async ({ browser }) => {
+    test(c.name, async ({ browser }) => {
       const { admin, ev } = await prepared(browser, c.opts);
       const form = await openForm(admin, ev);
       await c.fill(form);
@@ -125,7 +123,7 @@ test.describe('Отказ виден человеку: каждое поле', (
     });
   }
 
-  test('Макс. участников: меньше, чем уже одобрено', BUG, async ({ browser }) => {
+  test('Макс. участников: меньше, чем уже одобрено', async ({ browser }) => {
     const { organizer, admin, ev } = await prepared(browser, { max: 5 });
     const volunteer = await pageAs(browser, 'volunteer');
     await applyAndApprove(organizer, volunteer, USERS.volunteer, ev.id);
@@ -135,7 +133,7 @@ test.describe('Отказ виден человеку: каждое поле', (
     await expectVisibleRefusal(admin, form, ev, /меньше, чем уже одобрено/);
   });
 
-  test('Мероприятие тем временем изменил другой человек (409)', BUG, async ({ browser }) => {
+  test('Мероприятие тем временем изменил другой человек (409)', async ({ browser }) => {
     const { organizer, admin, ev } = await prepared(browser);
     const form = await openForm(admin, ev);
     const other = eventBody({ title: ev.title });
@@ -144,7 +142,7 @@ test.describe('Отказ виден человеку: каждое поле', (
     await expectVisibleRefusal(admin, form, ev, /изменил кто-то другой/);
   });
 
-  test('Теги: одиннадцатый тег не пропадает молча', BUG, async ({ browser }) => {
+  test('Теги: одиннадцатый тег не пропадает молча', async ({ browser }) => {
     const { admin, ev } = await prepared(browser);
     const form = await openForm(admin, ev);
     const input = form.getByLabel('Новый тег');
@@ -154,7 +152,7 @@ test.describe('Отказ виден человеку: каждое поле', (
     await expectVisibleRefusal(admin, form, ev, /тег11.*не больше 10/);
   });
 
-  test('Макс. участников: «1e3» это 1000 мест, а не 1', BUG, async ({ browser }) => {
+  test('Макс. участников: «1e3» это 1000 мест, а не 1', async ({ browser }) => {
     const { admin, ev } = await prepared(browser);
     const form = await openForm(admin, ev);
     await field(form, 'maxParticipants').pressSequentially('1e3');
@@ -174,7 +172,7 @@ test.describe('Сбой при сохранении виден человеку'
     { name: 'обрыв связи', apply: r => r.abort('connectionreset'), reason: /Не удалось связаться с сервером/ },
   ];
   for (const f of FAULTS) {
-    test(`Сохранение: ${f.name}`, BUG, async ({ browser }) => {
+    test(`Сохранение: ${f.name}`, async ({ browser }) => {
       const { admin, ev } = await prepared(browser);
       const form = await openForm(admin, ev);
       await admin.route(`**/api/events/${ev.id}`, r => r.request().method() === 'PUT' ? f.apply(r) : r.continue());
