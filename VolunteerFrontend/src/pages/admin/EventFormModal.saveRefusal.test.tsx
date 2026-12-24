@@ -12,7 +12,7 @@ vi.mock("../../context/AuthContext", () => ({ useAuth: () => ({ isAdmin: true })
 
 // EventService::ensureTasksFit — отказ, когда срок задачи не подходит к новым датам мероприятия.
 const REFUSAL = "Сроки задач выйдут за допустимые пределы новых дат мероприятия (не раньше чем за 30 дней до начала и не позже чем через 7 дней после окончания): «Отчёт». Сначала измените начало и окончание этих задач в разделе «Задачи и команды» или отмените их.";
-const HINT = /Если у мероприятия есть задачи, их сроки должны подходить к новым датам/;
+const HINT = /Сроки задач мероприятия: не раньше чем за 30 дней до начала и не позже чем через 7 дней после окончания/;
 
 const event = {
   id: "e1", title: "Уборка", description: "Приходите", location: "Парк", category: "Ecological", tags: [],
@@ -62,9 +62,12 @@ describe("EventFormModal: сервер отказал в сохранении", 
     await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(2));
   });
 
-  it("правило о сроках задач объясняется при редактировании, но не при создании", async () => {
+  it("правила о датах объясняются при редактировании, но не при создании; про текущее время — только у опубликованного", async () => {
     renderForm(event);
-    expect(await screen.findByText(HINT)).toBeTruthy();
+    expect((await screen.findByText(HINT)).textContent).toContain("Окончание должно быть позже начала и позже текущего времени. Сроки");
+    cleanup();
+    renderForm({ ...event, status: "Draft" });
+    expect((await screen.findByText(HINT)).textContent).toContain("Окончание должно быть позже начала. Сроки");
     cleanup();
     renderForm(null);
     expect(screen.queryByText(HINT)).toBeNull();
