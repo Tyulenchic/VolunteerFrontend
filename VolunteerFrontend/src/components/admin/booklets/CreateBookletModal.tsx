@@ -17,6 +17,27 @@ import { BookletNumberField, numberLabel, useBookletNumberCheck } from './Bookle
  * ФИО и год рождения берутся из профиля, их можно поправить по документу. Внизу написано, кто выдаёт книжку:
  * это администратор, он сохраняется в карточке книжки и в журнале действий.
  */
+/**
+ * Имя, отчество, год рождения после выбора или смены аккаунта. Поле, взятое из прежнего профиля, меняется
+ * на данные нового аккаунта (или очищается); вписанное руками не трогаем. Пустое заполняется из профиля.
+ */
+export function bookletNameAfterPick(
+  previous: Pick<BookletAccount, 'lastName' | 'firstName' | 'middleName' | 'birthYear'> | null,
+  next: Pick<BookletAccount, 'lastName' | 'firstName' | 'middleName' | 'birthYear'> | null,
+  current: { lastName: string; firstName: string; middleName: string; birthYear: string },
+): { lastName: string; firstName: string; middleName: string; birthYear: string } {
+  const take = (value: string, prevValue: string | null | undefined, nextValue: string | null | undefined) => {
+    const fromPrevious = !!value.trim() && prevValue != null && value.trim() === String(prevValue).trim();
+    return !value.trim() || fromPrevious ? (nextValue != null ? String(nextValue) : '') : value;
+  };
+  return {
+    lastName: take(current.lastName, previous?.lastName, next?.lastName),
+    firstName: take(current.firstName, previous?.firstName, next?.firstName),
+    middleName: take(current.middleName, previous?.middleName, next?.middleName),
+    birthYear: take(current.birthYear, previous?.birthYear ? String(previous.birthYear) : null, next?.birthYear ? String(next.birthYear) : null),
+  };
+}
+
 export function CreateBookletModal({ onClose, onCreated, initialAccount = null }: { onClose: () => void; onCreated: () => void; initialAccount?: BookletAccount | null }) {
   const { notify } = useNotification();
   const { user: admin } = useAuth();
@@ -34,19 +55,20 @@ export function CreateBookletModal({ onClose, onCreated, initialAccount = null }
   const adminName = admin ? ([admin.lastName, admin.firstName].filter(Boolean).join(' ') || admin.email) : null;
 
   const pickAccount = (a: BookletAccount | null) => {
-    const previous = account?.userNumber != null ? String(account.userNumber) : null;
+    const previous = account;
+    const previousNumber = previous?.userNumber != null ? String(previous.userNumber) : null;
     setAccount(a);
+    const next = bookletNameAfterPick(previous, a, { lastName, firstName, middleName, birthYear });
+    setLastName(next.lastName);
+    setFirstName(next.firstName);
+    setMiddleName(next.middleName);
+    setBirthYear(next.birthYear);
     if (!a) {
       // Подставленный номер ушёл вместе с аккаунтом; вписанный руками остаётся.
-      if (previous !== null && number === previous) setNumber('');
+      if (previousNumber !== null && number === previousNumber) setNumber('');
       return;
     }
-    // Пустые поля берём из профиля; уже вписанное по документу не трогаем.
-    if (!lastName.trim() && a.lastName) setLastName(a.lastName);
-    if (!firstName.trim() && a.firstName) setFirstName(a.firstName);
-    if (!middleName.trim() && a.middleName) setMiddleName(a.middleName);
-    if (!birthYear.trim() && a.birthYear) setBirthYear(String(a.birthYear));
-    if (a.userNumber != null && (number === '' || number === previous)) setNumber(String(a.userNumber));
+    if (a.userNumber != null && (number === '' || number === previousNumber)) setNumber(String(a.userNumber));
   };
 
   const submit = async (e: React.FormEvent) => {

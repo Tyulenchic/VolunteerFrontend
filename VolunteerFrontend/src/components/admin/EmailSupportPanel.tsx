@@ -26,12 +26,16 @@ export function EmailSupportPanel({ userId, emailConfirmed, onDone }: { userId: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+
   const load = useCallback(async () => {
+    setLoadFailed(false);
     try {
       setEmails(await systemApi.getUserEmails(userId));
     } catch (e) {
       console.error('Error loading user emails:', e);
-      setEmails([]);
+      // Сбой — не «писем не было»: показываем ошибку и кнопку «Повторить».
+      setLoadFailed(true);
     }
   }, [userId]);
 
@@ -76,7 +80,9 @@ export function EmailSupportPanel({ userId, emailConfirmed, onDone }: { userId: 
         <p className="meta">Что сайт отправлял на этот адрес за последние 30 дней и дошло ли.</p>
       </div>
 
-      {emails === null ? (
+      {loadFailed ? (
+        <p className="text-sm text-danger-700">Не удалось загрузить письма. <button type="button" className="underline" onClick={() => void load()}>Повторить</button></p>
+      ) : emails === null ? (
         <p className="meta">Загрузка…</p>
       ) : emails.length === 0 ? (
         <p className="meta">Писем не было.</p>
