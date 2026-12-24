@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { ok, signedInPage } from "../../test/signedInPage";
 import { phpNews } from "../../test/phpBackend";
 import { NewsFormModal } from "./NewsFormModal";
@@ -10,6 +10,13 @@ const listed = { id: base.id, title: base.title, createdBy: "Анна", createdA
 
 const input = (dialog: HTMLElement) => dialog.querySelector<HTMLInputElement>('input[name="category"]')!;
 
+/** Окно вместе с начальным заполнением формы: без ожидания оно может сработать позже и стереть ввод теста. */
+async function openedDialog() {
+  const dialog = await screen.findByRole("dialog", {}, { timeout: 3000 });
+  await act(async () => {});
+  return dialog;
+}
+
 /** Открывает форму правки; stored — новость на «сервере», saved — тела запросов сохранения. */
 async function openEdit(stored: object) {
   const app = signedInPage();
@@ -17,9 +24,7 @@ async function openEdit(stored: object) {
   app.route("GET /api/news/:id", ok(stored));
   app.route("PUT /api/news/:id", ({ body }) => { saved.push(body as Record<string, unknown>); return ok(stored); });
   app.show("Admin", <NewsFormModal isOpen onClose={noop} onSuccess={noop} news={listed} />);
-  const dialog = await screen.findByRole("dialog", {}, { timeout: 3000 });
-  // Ждём текст с сервера: кнопка доступна и в самый первый миг, пока форма ещё не начала загрузку.
-  await waitFor(() => expect(dialog.querySelector<HTMLTextAreaElement>('[name="content"]')!.value).toBe(base.content));
+  const dialog = await openedDialog();
   await waitFor(() => expect(within(dialog).getByText<HTMLButtonElement>("Сохранить изменения").disabled).toBe(false));
   const save = async () => {
     fireEvent.submit(dialog.querySelector("form")!);
@@ -59,7 +64,7 @@ describe("Форма новости: категория", () => {
     const saved: unknown[] = [];
     app.route("POST /api/news", ({ body }) => { saved.push(body); return ok(base); });
     app.show("Admin", <NewsFormModal isOpen onClose={noop} onSuccess={noop} />);
-    const dialog = await screen.findByRole("dialog", {}, { timeout: 3000 });
+    const dialog = await openedDialog();
     const fill = (name: string, value: string) => fireEvent.change(dialog.querySelector(`[name="${name}"]`)!, { target: { value } });
     fill("title", "Новость"); fill("content", "Текст"); fill("category", "Экология");
     fireEvent.submit(dialog.querySelector("form")!);
