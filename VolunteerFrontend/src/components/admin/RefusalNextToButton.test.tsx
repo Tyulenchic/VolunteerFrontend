@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError, type AxiosResponse } from 'axios';
 import { adminApi } from '../../api/admin';
 import { bookletAdminApi } from '../../api/booklet';
@@ -58,13 +58,24 @@ describe('Причина отказа рядом с нажатой кнопко�
       id: 'b1', number: 7, label: 'V-00007', lastName: 'Иванов', firstName: 'Иван', middleName: null, birthYear: 2000, issuedAt: '2026-01-01',
       userId: null, accountDeleted: false, issuedBy: null, scans: [], freeAccounts: [], sameBooklets: [], createdAt: '2026-01-01T00:00:00Z',
     } as never);
-    vi.spyOn(bookletAdminApi, 'reassign').mockRejectedValue(refusal());
+    const onClose = vi.fn();
+    const reassign = vi.spyOn(bookletAdminApi, 'reassign').mockRejectedValue(refusal());
     vi.spyOn(bookletAdminApi, 'update').mockRejectedValue(refusal());
-    show(<BookletModal bookletId="b1" onClose={() => {}} onChanged={() => {}} />);
+    show(<BookletModal bookletId="b1" onClose={onClose} onChanged={() => {}} />);
     fireEvent.change(await screen.findByLabelText(/Передать другому аккаунту/), { target: { value: 'u2' } });
     click('Передать');
     // Под строкой с полем и кнопкой: на телефоне кнопка переносится вниз, и над полем причина была бы далеко от неё.
     expect((await screen.findByText(REFUSAL)).previousElementSibling?.contains(screen.getByRole('button', { name: 'Передать' }))).toBe(true);
+    // Вписанный аккаунт не пропадает по Esc без вопроса, а после удачной передачи несохранённым не считается.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Закрыть без сохранения?' })).getByRole('button', { name: 'Отмена' }));
+    await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1));
+    expect((screen.getByLabelText(/Передать другому аккаунту/) as HTMLInputElement).value).toBe('u2');
+    reassign.mockResolvedValueOnce(undefined as never);
+    click('Передать');
+    await waitFor(() => expect((screen.getByLabelText(/Передать другому аккаунту/) as HTMLInputElement).value).toBe(''));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
     fireEvent.change(screen.getByLabelText('Фамилия'), { target: { value: 'Петров' } });
     click('Сохранить данные');
     await expectBefore(() => screen.getByRole('button', { name: 'Сохранить данные' }));

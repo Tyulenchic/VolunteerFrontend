@@ -70,7 +70,7 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
   // Сегодняшнюю дату выдачи подставила сама форма: это не правка администратора.
   const typed = edited && !(item.issuedAt === null && issuedAt === todayIso() && lastName === item.lastName && firstName === item.firstName
     && middleName === (item.middleName ?? '') && birthYear === String(item.birthYear));
-  const requestClose = useCloseGuard(() => typed || (item !== null && number !== String(item.number)), onClose, busy);
+  const requestClose = useCloseGuard(() => typed || (item !== null && (number !== String(item.number) || accountId.trim() !== '')), onClose, busy);
 
   return (
     <Modal isOpen onClose={requestClose} title={item ? `Книжка ${item.label}` : 'Книжка'} maxWidth="max-w-2xl">
@@ -148,7 +148,7 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
             )}
             <div className="flex flex-wrap items-end gap-2">
               <label className="text-ink-500">Передать другому аккаунту (идентификатор)<input value={accountId} onChange={e => setAccountId(e.target.value)} placeholder="xxxxxxxx-xxxx-…" className="mt-1 block w-72 px-3 py-2 text-sm" /></label>
-              <Button size="sm" variant="secondary" loading={busy} disabled={!accountId.trim()} onClick={() => void run('account', () => bookletAdminApi.reassign(item.id, accountId.trim()), 'Книжка передана аккаунту')}>Передать</Button>
+              <Button size="sm" variant="secondary" loading={busy} disabled={!accountId.trim()} onClick={() => void run('account', async () => { await bookletAdminApi.reassign(item.id, accountId.trim()); setAccountId(''); }, 'Книжка передана аккаунту')}>Передать</Button>
             </div>
             <FormError>{errorAt === 'account' && error}</FormError>
           </fieldset>
