@@ -4,20 +4,14 @@ import type { EventResponseDto } from '../../types/event';
 import type { ProfileEventDto } from '../../types/user';
 import { classifyApiError } from '../../utils/apiError';
 
-/**
- * Карточки мероприятий, уже загруженные на этой странице: повторный вход в профиль не ходит на сервер заново.
- * null — сервер ответил, что страницы нет (4xx); undefined — сбой связи или сервера, его не кэшируем.
- */
-const cache = new Map<string, Promise<EventResponseDto | null | undefined>>();
+/** Один запрос на мероприятие внутри одного открытия профиля (если карточка повторяется). Между открытиями не хранится. */
+type LoadCache = Map<string, Promise<EventResponseDto | null | undefined>>;
 
-function loadEvent(id: string) {
+function loadEvent(id: string, cache: LoadCache) {
   let p = cache.get(id);
   if (!p) {
-    p = publicEventsApi.getById(id).catch(err => {
-      if (classifyApiError(err) === 'invalid') return null;
-      cache.delete(id); // временный сбой: в следующий раз спросим сервер снова
-      return undefined;
-    });
+    // null — страницы нет (4xx), undefined — сбой связи или сервера. Ни то ни другое не запоминается дальше этого открытия.
+    p = publicEventsApi.getById(id).catch(err => (classifyApiError(err) === 'invalid' ? null : undefined));
     cache.set(id, p);
   }
   return p;
@@ -27,9 +21,10 @@ const needsDetails = (e: ProfileEventDto) => e.imageUrl === undefined || e.locat
 
 /** Дополняет мероприятия профиля фото, местом, категорией и временем окончания; новые — сверху. */
 export async function enrichEvents(events: ProfileEventDto[]): Promise<ProfileEventDto[]> {
+  const cache: LoadCache = new Map();
   const list = await Promise.all(events.map(async e => {
     if (!needsDetails(e)) return e;
-    const d = await loadEvent(e.eventId);
+    const d = await loadEvent(e.eventId, cache);
     // Сбой связи или сервера: карточка остаётся как есть (со ссылкой), без дополнительных деталей.
     if (d === undefined) return e;
     // Страница мероприятия закрыта (убрано в архив): карточка остаётся, но без ссылки в никуда.
