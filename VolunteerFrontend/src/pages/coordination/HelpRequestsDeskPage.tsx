@@ -17,7 +17,7 @@ import type { HelpRequest, HelpRequestStatus, HelpRequestStatusCounts } from '..
 import { adminErrorMessage } from '../../utils/adminErrors';
 import { HELP_CATEGORIES, HELP_LOOK, formatDate } from '../../utils/coordination';
 import { FormModal } from './forms';
-import { useCoordinatorOrganizations, type OrganizationOption } from './useCoordinatorOrganizations';
+import { useCoordinatorOrganizationsState, type OrganizationOption } from './useCoordinatorOrganizations';
 
 const TAKE = 20;
 type Filter = HelpRequestStatus | 'All';
@@ -42,7 +42,7 @@ export function HelpRequestsDeskPage() {
   const [counts, setCounts] = useState<HelpRequestStatusCounts | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const orgs = useCoordinatorOrganizations();
+  const orgsState = useCoordinatorOrganizationsState();
   const confirm = useConfirm();
 
   const load = useCallback(async () => {
@@ -143,7 +143,7 @@ export function HelpRequestsDeskPage() {
         )}
       {total > TAKE && <Pagination skip={skip} take={TAKE} total={total} onChange={setSkip} />}
 
-      {dialog?.kind === 'accept' && <AcceptRequest title={dialog.request.title} orgs={orgs} onClose={() => setDialog(null)}
+      {dialog?.kind === 'accept' && <AcceptRequest title={dialog.request.title} orgs={orgsState.orgs} orgsStatus={orgsState.status} onRetryOrgs={orgsState.retry} onClose={() => setDialog(null)}
         onSave={organizationId => run(() => coordinationApi.acceptHelpRequest(dialog.request.id, organizationId), 'Заявка принята')} />}
       {dialog && dialog.kind !== 'accept' && <CloseRequest request={dialog.request} status={dialog.kind} onClose={() => setDialog(null)}
         onSave={comment => run(() => coordinationApi.helpRequestStatus(dialog.request.id, dialog.kind as HelpRequestStatus, comment), dialog.kind === 'Completed' ? 'Заявка выполнена' : 'Заявка отклонена')} />}
@@ -151,13 +151,16 @@ export function HelpRequestsDeskPage() {
   );
 }
 
-function AcceptRequest({ title, orgs, onClose, onSave }: { title: string; orgs: OrganizationOption[]; onClose: () => void; onSave: (organizationId: string) => Promise<void> }) {
+function AcceptRequest({ title, orgs, orgsStatus, onRetryOrgs, onClose, onSave }: { title: string; orgs: OrganizationOption[]; orgsStatus: 'loading' | 'ready' | 'failed'; onRetryOrgs: () => void; onClose: () => void; onSave: (organizationId: string) => Promise<void> }) {
   const [chosen, setChosen] = useState('');
   const organizationId = chosen || orgs[0]?.id || '';
   return (
     <FormModal title="Взять заявку" submitLabel="Взять" onClose={onClose} disabled={!organizationId} onSubmit={() => onSave(organizationId)}>
       <p className="text-sm text-ink-500">«{title}»</p>
-      {orgs.length === 0 ? <p className="meta">Нет организации, от имени которой можно взять заявку.</p> : (
+      {orgsStatus === 'loading' ? <p className="meta">Загрузка организаций...</p>
+        : orgsStatus === 'failed' ? (
+          <p className="text-sm text-danger-700">Не удалось загрузить организации. <button type="button" className="underline" onClick={onRetryOrgs}>Повторить</button></p>
+        ) : orgs.length === 0 ? <p className="meta">Нет организации, от имени которой можно взять заявку.</p> : (
         <Field label="От имени организации">
           <select className="w-full px-3 py-2 text-sm" value={organizationId} onChange={e => setChosen(e.target.value)}>
             {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
