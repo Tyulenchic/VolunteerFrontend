@@ -195,6 +195,9 @@ export function NeedForm({ board, need, onClose, onSave }: {
   const [responsibleId, setResponsibleId] = useState(need?.responsibleId ?? '');
   const whole = (v: string, min: number) => /^\d+$/.test(v) && Number(v) >= min && Number(v) <= 1_000_000;
   const valid = name.trim() !== '' && unit.trim() !== '' && whole(needed, 1) && whole(received, 0);
+  // Кнопка «Сохранить» выключена: говорим почему. Незаполненное «Требуется» и так помечено обязательным.
+  const numberHint = needed !== '' && !whole(needed, 1) ? '«Требуется»: целое число цифрами, от 1 до 1 000 000.'
+    : !whole(received, 0) ? '«Получено»: целое число цифрами, от 0 до 1 000 000.' : null;
   return (
     <FormModal title={need ? 'Изменить потребность' : 'Новая потребность'} submitLabel="Сохранить" onClose={onClose} disabled={!valid}
       values={[name, unit, needed, received, note, responsibleId]}
@@ -208,6 +211,7 @@ export function NeedForm({ board, need, onClose, onSave }: {
         <Field label="Получено"><input type="number" min={0} className={control} value={received} onChange={e => setReceived(e.target.value)} /></Field>
         <Field label="Единица"><input className={control} value={unit} onChange={e => setUnit(e.target.value)} maxLength={30} required /></Field>
       </div>
+      {numberHint && <p role="alert" className="text-sm text-danger-700">{numberHint}</p>}
       <Field label="Примечание"><textarea className={control} rows={2} value={note} onChange={e => setNote(e.target.value)} maxLength={500} /></Field>
       <PersonSelect label="Ответственный" value={responsibleId} onChange={setResponsibleId} people={board.people} />
     </FormModal>

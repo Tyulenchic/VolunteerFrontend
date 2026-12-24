@@ -55,6 +55,18 @@ describe('useCloseGuard', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
+  it('выделение текста мышью с отпусканием за краем окна не закрывает его', () => {
+    const onClose = open();
+    const backdrop = screen.getByRole('dialog', { name: 'Форма' }).parentElement as HTMLElement;
+    fireEvent.mouseDown(screen.getByLabelText('Текст'));
+    fireEvent.mouseUp(backdrop);
+    fireEvent.click(backdrop); // так браузер сообщает о выделении, начатом внутри окна
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.mouseDown(backdrop);
+    fireEvent.click(backdrop);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('текст вернули к исходному: закрывается без вопроса', () => {
     const onClose = open();
     type('новый текст');
