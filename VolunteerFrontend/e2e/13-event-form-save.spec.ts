@@ -85,6 +85,14 @@ test.describe('Отказ виден человеку: каждое поле', (
     await expectVisibleRefusal(admin, form, ev, /«Встретить гостей/);
   });
 
+  test('Окончание: в названии задачи есть знак «<», сайт всё равно называет причину', BUG, async ({ browser }) => {
+    const { organizer, admin, ev } = await prepared(browser, { endsInHours: 24 * 15 });
+    await addTask(organizer, ev.id, 'Встреча <3 участников', 24 * 20);
+    const form = await openForm(admin, ev);
+    await field(form, 'endsAt').fill(localInput(hoursFromNow(48)));
+    await expectVisibleRefusal(admin, form, ev, /Встреча <3 участников/);
+  });
+
   type Case = { name: string; opts?: EventOpts; fill: (form: Locator) => Promise<void>; reason: RegExp };
   const put = (name: string, value: string | (() => string)) => (form: Locator) => field(form, name).fill(typeof value === 'string' ? value : value());
   const CASES: Case[] = [
@@ -142,7 +150,8 @@ test.describe('Отказ виден человеку: каждое поле', (
     const input = form.getByLabel('Новый тег');
     for (let n = 1; n <= 11; n++) { await input.fill(`тег${n}`); await input.press('Enter'); }
     await expect(form.getByText('тег10', { exact: true })).toBeVisible();
-    await expect(form.getByText(/не (более|больше) 10|максимум 10/i).first()).toBeInViewport({ timeout: 2_000 });
+    await expect(input, 'непринятый тег остаётся в поле').toHaveValue('тег11');
+    await expectVisibleRefusal(admin, form, ev, /тег11.*не больше 10/);
   });
 
   test('Макс. участников: «1e3» это 1000 мест, а не 1', BUG, async ({ browser }) => {
