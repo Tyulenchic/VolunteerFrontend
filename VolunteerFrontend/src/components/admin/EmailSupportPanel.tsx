@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent, useImperativeHandle, type Ref } from 'react';
 import { systemApi, type UserEmailDto } from '../../api/system';
 import { useNotification } from '../../context/NotificationContext';
 import { adminErrorMessage } from '../../utils/adminErrors';
@@ -18,13 +18,15 @@ const STATUS: Record<UserEmailDto['status'], { label: string; tone: Tone }> = {
  * Обращение «не пришло письмо»: видно, что сайт отправлял пользователю и с каким результатом.
  * Пока почта не подтверждена, письмо можно отправить ещё раз или подтвердить адрес вручную с основанием.
  */
-export function EmailSupportPanel({ userId, emailConfirmed, onDone }: { userId: string; emailConfirmed: boolean; onDone: () => void }) {
+export function EmailSupportPanel({ userId, emailConfirmed, onDone, dirtyRef }: { userId: string; emailConfirmed: boolean; onDone: () => void; dirtyRef?: Ref<boolean> }) {
   const { notify } = useNotification();
   const [emails, setEmails] = useState<UserEmailDto[] | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dirty = reason.trim() !== '';
+  useImperativeHandle(dirtyRef, () => dirty, [dirty]);
 
   const [loadFailed, setLoadFailed] = useState(false);
 

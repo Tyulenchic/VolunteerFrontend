@@ -3,8 +3,10 @@ import { bookletAdminApi } from '../../../api/booklet';
 import type { BookletRequestDetailsDto } from '../../../types/booklet';
 import { adminErrorMessage } from '../../../utils/adminErrors';
 import { useNotification } from '../../../context/NotificationContext';
+import { useCloseGuard } from '../../../hooks/useCloseGuard';
 import { Modal } from '../../Modal';
 import { useAuthBlobUrl } from '../../SecureImage';
+import { FormError } from '../../ui/FormError';
 import { Button } from '../../ui/Button';
 import { ErrorState } from '../../ui/PageStates';
 import { ListSkeleton } from '../../ui/Skeleton';
@@ -55,13 +57,12 @@ export function RequestModal({ requestId, onClose, onDone }: { requestId: string
   };
 
   const pending = item?.status === 'Pending';
+  const requestClose = useCloseGuard(() => pending && (note.trim() !== '' || number !== String(item?.suggestedNumber)), onClose, busy);
 
   return (
-    <Modal isOpen onClose={() => (busy ? undefined : onClose())} title="Заявка на добровольческую книжку" maxWidth="max-w-2xl">
+    <Modal isOpen onClose={requestClose} title="Заявка на добровольческую книжку" maxWidth="max-w-2xl">
       {!item && !error ? <ListSkeleton /> : !item ? <ErrorState message={error ?? ''} /> : (
         <div className="space-y-5 text-sm">
-          {error && <div role="alert" className="p-3 bg-danger-50 text-danger-700 border border-danger-200 rounded-lg">{error}</div>}
-
           <div className="flex gap-4">
             {photo && <img src={photo} alt="Фото из заявки" className="w-28 aspect-[3/4] object-cover rounded-lg border border-line" />}
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
@@ -117,8 +118,10 @@ export function RequestModal({ requestId, onClose, onDone }: { requestId: string
             </label>
           )}
 
+          <FormError>{error}</FormError>
+
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="secondary" onClick={onClose} disabled={busy}>Закрыть</Button>
+            <Button variant="secondary" onClick={requestClose} disabled={busy}>Закрыть</Button>
             {pending && !rejecting && <Button variant="danger" onClick={() => setRejecting(true)} disabled={busy}>Отклонить…</Button>}
             {pending && rejecting && <Button variant="secondary" onClick={() => setRejecting(false)} disabled={busy}>Назад</Button>}
             {pending && rejecting && <Button variant="danger" loading={busy} onClick={() => void run(() => bookletAdminApi.reject(item.id, note.trim()), 'Заявка отклонена')}>Отклонить заявку</Button>}

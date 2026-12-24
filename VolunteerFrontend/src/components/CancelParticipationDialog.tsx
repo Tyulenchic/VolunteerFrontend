@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useCloseGuard } from '../hooks/useCloseGuard';
 import { Modal } from './Modal';
 
 interface Props {
@@ -20,8 +21,11 @@ export function CancelParticipationDialog({ isOpen, eventTitle, approved, busy =
   const [reason, setReason] = useState('');
   useEffect(() => { if (isOpen) setReason(''); }, [isOpen]);
 
+  // «Не отказываться» закрывает сразу: причина отказа тогда не нужна.
+  const requestClose = useCloseGuard(() => reason.trim() !== '', onClose, busy);
+
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={approved ? 'Отказаться от участия' : 'Отозвать заявку'}>
+    <Modal isOpen={isOpen} onClose={requestClose} title={approved ? 'Отказаться от участия' : 'Отозвать заявку'}>
       <p className="mb-3 text-sm text-gray-700">
         {approved
           ? <>Вы собираетесь отказаться от участия в «<strong>{eventTitle}</strong>». Место освободится для других волонтёров, а вы автоматически выйдете из команд и задач этого мероприятия. Вы уверены?</>

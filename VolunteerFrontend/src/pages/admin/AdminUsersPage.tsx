@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { adminApi } from '../../api/admin';
 import { useNotification } from '../../context/NotificationContext';
 import { adminErrorMessage } from '../../utils/adminErrors';
 import { useApiError } from '../../hooks/useApiError';
+import { useCloseGuard } from '../../hooks/useCloseGuard';
+import { FormError } from '../../components/ui/FormError';
 import { Modal } from '../../components/Modal';
 import { DossierExportButtons } from '../../components/DossierExportButtons';
 import { DossierModal } from '../../components/admin/DossierModal';
@@ -74,9 +76,11 @@ interface UserDetailModalProps {
   user: AdminUserDetailDto;
   onClose: () => void;
   onRefresh: () => void;
+  /** Набрано ли что-то в окне (основание, новый email, причина блокировки): об этом спрашивают перед закрытием. */
+  dirtyRef?: Ref<() => boolean>;
 }
 
-function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
+function UserDetailModal({ user, onClose, onRefresh, dirtyRef }: UserDetailModalProps) {
   const { notify } = useNotification();
   const { error, setError } = useApiError();
   const { user: me, isSystemAdmin, canUse } = useAuth();
@@ -89,6 +93,9 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showDossier, setShowDossier] = useState(false);
   const [blockReason, setBlockReason] = useState('');
+  const emailDirty = useRef<boolean>(null);
+  const recoveryDirty = useRef<boolean>(null);
+  useImperativeHandle(dirtyRef, () => () => blockReason.trim() !== '' || !!emailDirty.current || !!recoveryDirty.current, [blockReason]);
 
   // Пустые части имени (null или '') пропускаем, чтобы не получить «null null».
   const name = [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.email.split('@')[0];
@@ -111,10 +118,6 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
 
   return (
       <div className="space-y-5">
-        {error && (
-            <div className="p-3 bg-danger-50 text-danger-700 border border-danger-200 rounded-xl text-sm">{error}</div>
-        )}
-
         {/* Avatar + name */}
         <div className="flex items-center gap-4 p-4 bg-surface-2 rounded-xl">
           <Avatar name={name} src={user.avatarUrl} size="lg" square className="border-2 border-line-strong" />
@@ -178,7 +181,7 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
 
         {/* Системные действия (почта, восстановление доступа, роли, удаление) — только системному администратору. */}
         {!user.isDeleted && isSystemAdmin && (
-          <EmailSupportPanel userId={user.id} emailConfirmed={user.emailConfirmed !== false} onDone={() => { onRefresh(); onClose(); }} />
+          <EmailSupportPanel dirtyRef={emailDirty} userId={user.id} emailConfirmed={user.emailConfirmed !== false} onDone={() => { onRefresh(); onClose(); }} />
         )}
 
         {user.role === 'Admin' && !user.isDeleted && user.id !== me?.id && sections !== undefined && (isSystemAdmin || (rightsOwner && !isProtectedAdmin(sections))) && (
@@ -192,7 +195,7 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
         )}
 
         {!user.isDeleted && isSystemAdmin && user.id !== me?.id && (
-          <AccountRecoveryPanel userId={user.id} email={user.email} isActive={user.isActive} onDone={() => { onRefresh(); onClose(); }} />
+          <AccountRecoveryPanel dirtyRef={recoveryDirty} userId={user.id} email={user.email} isActive={user.isActive} onDone={() => { onRefresh(); onClose(); }} />
         )}
 
         {/* Actions */}
@@ -208,6 +211,7 @@ function UserDetailModal({ user, onClose, onRefresh }: UserDetailModalProps) {
               <p id="block-reason-hint" className="text-xs text-ink-400 mt-1">Пользователь получит письмо и увидит при входе: «Вы были заблокированы за несоблюдение правил сообщества». Если укажете причину, она добавится к этому тексту.</p>
             </div>
           )}
+          <FormError>{error}</FormError>
           {user.isActive ? (
               <button
                   onClick={() =>
@@ -358,6 +362,8 @@ function UsersList() {
   const [unconfirmedOnly, setUnconfirmedOnly] = useState(false);
   const [sort, setSort] = useState<UserSort>('newest');
   const [selectedUser, setSelectedUser] = useState<AdminUserDetailDto | null>(null);
+  const userDirty = useRef<() => boolean>(null);
+  const closeUser = useCloseGuard(() => !!userDirty.current?.(), () => setSelectedUser(null));
   // Сортировка входит в ключ: «все результаты» не меняются от порядка, но страницы и выделение начинаются заново.
   const filterKey = `${search}|${role}|${isActive}|${unconfirmedOnly}|${sort}`;
   const list = useAdminList<AdminUserListItemDto>({
@@ -490,8 +496,8 @@ function UsersList() {
 
 
       {selectedUser && (
-        <Modal title="Информация о пользователе" isOpen={!!selectedUser} onClose={() => setSelectedUser(null)}>
-          <UserDetailModal user={selectedUser} onClose={() => setSelectedUser(null)} onRefresh={load} />
+        <Modal title="Информация о пользователе" isOpen={!!selectedUser} onClose={closeUser}>
+          <UserDetailModal dirtyRef={userDirty} user={selectedUser} onClose={() => setSelectedUser(null)} onRefresh={load} />
         </Modal>
       )}
     </div>

@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Modal } from '../../components/Modal';
 import { Button } from '../../components/ui/Button';
+import { useCloseGuard, useFormDirty } from '../../hooks/useCloseGuard';
 import { Field } from '../../components/ui/Input';
 import type { NeedInput, TaskInput, TeamInput } from '../../api/coordination';
 import type { Board, Need, Task, Team } from '../../types/coordination';
@@ -9,10 +10,14 @@ import { CITIES, DIRECTIONS, DISTRICTS, formatDateTime, fromLocalInput, TASK_DAY
 const control = 'w-full px-3 py-2 text-sm';
 
 /** Общая оболочка окна с формой: кнопки внизу, повторное нажатие во время сохранения невозможно. */
-export function FormModal({ title, submitLabel, onClose, onSubmit, children, disabled }: {
+export function FormModal({ title, submitLabel, onClose, onSubmit, children, disabled, values }: {
   title: string; submitLabel: string; onClose: () => void; onSubmit: () => Promise<void>; children: ReactNode; disabled?: boolean;
+  /** Введённое в форму: если оно изменилось, закрытие окна сначала спрашивает. */
+  values?: unknown;
 }) {
   const [busy, setBusy] = useState(false);
+  const dirty = useFormDirty(values ?? null);
+  const requestClose = useCloseGuard(() => dirty, onClose, busy);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
@@ -20,11 +25,11 @@ export function FormModal({ title, submitLabel, onClose, onSubmit, children, dis
     try { await onSubmit(); } finally { setBusy(false); }
   };
   return (
-    <Modal isOpen onClose={onClose} title={title}>
+    <Modal isOpen onClose={requestClose} title={title}>
       <form onSubmit={submit} className="space-y-4">
         {children}
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Отмена</Button>
+          <Button type="button" variant="secondary" onClick={requestClose} disabled={busy}>Отмена</Button>
           <Button type="submit" loading={busy} disabled={disabled}>{submitLabel}</Button>
         </div>
       </form>
@@ -105,6 +110,7 @@ export function TeamForm({ board, team, onClose, onSave }: {
   const [members, setMembers] = useState<string[]>([]);
   return (
     <FormModal title={team ? 'Изменить команду' : 'Новая команда'} submitLabel="Сохранить" onClose={onClose} disabled={!name.trim()}
+      values={[name, direction, description, leaderId, city, district, members]}
       onSubmit={() => onSave({
         name: name.trim(), direction: direction.trim() || null, description: description.trim() || null, leaderId: leaderId || null,
         city: city.trim() || null, district: district.trim() || null,
@@ -140,6 +146,7 @@ export function TaskForm({ board, task, onClose, onSave }: {
   const [publish, setPublish] = useState(false);
   return (
     <FormModal title={task ? 'Изменить задачу' : 'Новая задача'} submitLabel="Сохранить" onClose={onClose} disabled={!title.trim() || dateError !== null}
+      values={[title, description, direction, teamId, responsibleId, startsAt, dueAt, city, district, assignees, publish]}
       onSubmit={() => onSave({
         title: title.trim(), description: description.trim() || null, direction: direction.trim() || null,
         teamId: teamId || null, responsibleId: responsibleId || null, startsAt: fromLocalInput(startsAt), dueAt: fromLocalInput(dueAt),
@@ -190,6 +197,7 @@ export function NeedForm({ board, need, onClose, onSave }: {
   const valid = name.trim() !== '' && unit.trim() !== '' && whole(needed, 1) && whole(received, 0);
   return (
     <FormModal title={need ? 'Изменить потребность' : 'Новая потребность'} submitLabel="Сохранить" onClose={onClose} disabled={!valid}
+      values={[name, unit, needed, received, note, responsibleId]}
       onSubmit={() => onSave({
         name: name.trim(), unit: unit.trim(), quantityNeeded: Number(needed), quantityReceived: Number(received),
         note: note.trim() || null, responsibleId: responsibleId || null,

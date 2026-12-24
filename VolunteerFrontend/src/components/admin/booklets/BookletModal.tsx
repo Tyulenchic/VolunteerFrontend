@@ -4,8 +4,10 @@ import type { BookletDetailsDto } from '../../../types/booklet';
 import { adminErrorMessage } from '../../../utils/adminErrors';
 import { useAuth } from '../../../context/AuthContext';
 import { useNotification } from '../../../context/NotificationContext';
+import { useCloseGuard } from '../../../hooks/useCloseGuard';
 import { Modal } from '../../Modal';
 import { useAuthBlobUrl } from '../../SecureImage';
+import { FormError } from '../../ui/FormError';
 import { Button } from '../../ui/Button';
 import { ErrorState } from '../../ui/PageStates';
 import { ListSkeleton } from '../../ui/Skeleton';
@@ -62,11 +64,17 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
   const edited = item !== null && (lastName !== item.lastName || firstName !== item.firstName || middleName !== (item.middleName ?? '')
     || birthYear !== String(item.birthYear) || issuedAt !== (item.issuedAt ?? ''));
 
+  // Сегодняшнюю дату выдачи подставила сама форма: это не правка администратора.
+  const typed = edited && !(item.issuedAt === null && issuedAt === todayIso() && lastName === item.lastName && firstName === item.firstName
+    && middleName === (item.middleName ?? '') && birthYear === String(item.birthYear));
+  const requestClose = useCloseGuard(() => typed || (item !== null && number !== String(item.number)), onClose, busy);
+
   return (
-    <Modal isOpen onClose={() => (busy ? undefined : onClose())} title={item ? `Книжка ${item.label}` : 'Книжка'} maxWidth="max-w-2xl">
+    <Modal isOpen onClose={requestClose} title={item ? `Книжка ${item.label}` : 'Книжка'} maxWidth="max-w-2xl">
       {!item && !error ? <ListSkeleton /> : !item ? <ErrorState message={error ?? ''} /> : (
         <div className="space-y-5 text-sm">
-          {error && <div role="alert" className="p-3 bg-danger-50 text-danger-700 border border-danger-200 rounded-lg">{error}</div>}
+          {/* Кнопок в окне несколько, поэтому причина остаётся вверху, а окно прокручивается к ней. */}
+          <FormError>{error}</FormError>
 
           <div className="flex gap-4">
             {photo && <img src={photo} alt="Фото владельца книжки" className="w-24 aspect-[3/4] object-cover rounded-lg border border-line" />}
@@ -146,7 +154,7 @@ export function BookletModal({ bookletId, onClose, onChanged }: { bookletId: str
               Есть другая книжка того же человека: {item.sameBooklets.map(b => b.label).join(', ')}. На человека приходится одна: проверьте, не дубль ли это.
             </div>
           )}
-          <div className="flex justify-end"><Button variant="secondary" onClick={onClose}>Закрыть</Button></div>
+          <div className="flex justify-end"><Button variant="secondary" onClick={requestClose}>Закрыть</Button></div>
         </div>
       )}
     </Modal>

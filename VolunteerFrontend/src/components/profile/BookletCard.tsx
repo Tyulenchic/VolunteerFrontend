@@ -7,8 +7,10 @@ import { useSiteJson, useSiteText } from '../../context/SiteContentContext';
 import { loadErrorText, mapApiError } from '../../utils/apiError';
 import { checkPhone, PHONE_HINT, PHONE_PLACEHOLDER } from '../../utils/phone';
 import type { BookletState } from '../../types/booklet';
+import { useCloseGuard, useFormDirty } from '../../hooks/useCloseGuard';
 import { Modal } from '../Modal';
 import { PhotoField, type PhotoSelection } from '../PhotoField';
+import { FormError } from '../ui/FormError';
 import { Button } from '../ui/Button';
 
 /**
@@ -147,6 +149,9 @@ function BookletFormModal({ onClose, onSent }: { onClose: () => void; onSent: ()
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const dirty = useFormDirty([lastName, firstName, middleName, birthYear, phone, comment, !!photo]);
+  const requestClose = useCloseGuard(() => dirty, onClose, busy);
+
   const validate = (): string | null => {
     if (!lastName.trim()) return 'Укажите фамилию.';
     if (!firstName.trim()) return 'Укажите имя.';
@@ -185,9 +190,8 @@ function BookletFormModal({ onClose, onSent }: { onClose: () => void; onSent: ()
   const lbl = 'block text-sm font-medium text-gray-700 mb-1.5';
 
   return (
-    <Modal isOpen onClose={onClose} title="Заявка на добровольческую книжку" maxWidth="max-w-xl">
+    <Modal isOpen onClose={requestClose} title="Заявка на добровольческую книжку" maxWidth="max-w-xl">
       <form onSubmit={submit} className="space-y-4" noValidate>
-        {error && <div role="alert" className="p-3 bg-red-50 text-red-700 border border-red-200 rounded-lg text-sm">{error}</div>}
         <p className="text-sm text-gray-600">Данные, как они напишутся в книжке. Номер, дату выдачи, подпись и печать проставляет администратор.</p>
         <div className="grid sm:grid-cols-3 gap-3">
           <div><label className={lbl} htmlFor="bk-last">Фамилия *</label><input id="bk-last" value={lastName} onChange={e => setLastName(e.target.value)} maxLength={100} className={inp} autoComplete="family-name" /></div>
@@ -211,8 +215,9 @@ function BookletFormModal({ onClose, onSent }: { onClose: () => void; onSent: ()
           <input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} className="mt-1" />
           <span>Согласен на обработку этих данных (фамилия, имя, отчество, год рождения, телефон, фото) для оформления добровольческой книжки.</span>
         </label>
+        <FormError>{error}</FormError>
         <div className="flex justify-end gap-2 pt-1">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>Отмена</Button>
+          <Button type="button" variant="secondary" onClick={requestClose} disabled={busy}>Отмена</Button>
           <Button type="submit" loading={busy}>Отправить заявку</Button>
         </div>
       </form>

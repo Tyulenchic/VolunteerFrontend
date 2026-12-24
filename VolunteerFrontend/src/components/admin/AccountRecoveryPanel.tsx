@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, useImperativeHandle, type Ref } from 'react';
 import { adminApi } from '../../api/admin';
 import { useNotification } from '../../context/NotificationContext';
 import { adminErrorMessage } from '../../utils/adminErrors';
@@ -14,7 +14,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * Восстановление доступа по обращению пользователя. Пароль администратор не видит и не задаёт:
  * ссылка уходит на почту аккаунта. Основание обращения записывается в журнал.
  */
-export function AccountRecoveryPanel({ userId, email, isActive, onDone }: { userId: string; email: string; isActive: boolean; onDone: () => void }) {
+export function AccountRecoveryPanel({ userId, email, isActive, onDone, dirtyRef }: { userId: string; email: string; isActive: boolean; onDone: () => void; dirtyRef?: Ref<boolean> }) {
   const { notify } = useNotification();
   const confirm = useConfirm();
   const [mode, setMode] = useState<Mode>(null);
@@ -22,6 +22,8 @@ export function AccountRecoveryPanel({ userId, email, isActive, onDone }: { user
   const [newEmail, setNewEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dirty = reason.trim() !== '' || newEmail.trim() !== '';
+  useImperativeHandle(dirtyRef, () => dirty, [dirty]);
 
   const open = (next: Mode) => { setMode(m => (m === next ? null : next)); setError(null); };
 

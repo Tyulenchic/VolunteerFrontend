@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useCloseGuard } from '../../hooks/useCloseGuard';
 import { Modal } from '../../components/Modal';
 import { LoginModal, RegisterModal } from './AuthModals';
 import { Hero } from './sections/Hero';
@@ -17,6 +18,8 @@ export function HomePage() {
   const { user } = useAuth();
   const [modal, setModal] = useState<ModalT>(null);
   const close = () => setModal(null);
+  const registerDirty = useRef<boolean>(null);
+  const closeRegister = useCloseGuard(() => !!registerDirty.current, close);
   const register = () => setModal('register');
   const isAuthenticated = !!user;
 
@@ -33,8 +36,8 @@ export function HomePage() {
       <Modal isOpen={modal === 'login'} onClose={close} title="Вход в систему">
         <LoginModal onClose={close} onSwitch={register} />
       </Modal>
-      <Modal isOpen={modal === 'register'} onClose={close} title="Регистрация волонтёра">
-        <RegisterModal onClose={close} onSwitch={() => setModal('login')} />
+      <Modal isOpen={modal === 'register'} onClose={closeRegister} title="Регистрация волонтёра">
+        <RegisterModal dirtyRef={registerDirty} onClose={close} onSwitch={() => setModal('login')} />
       </Modal>
     </>
   );

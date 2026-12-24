@@ -9,6 +9,8 @@ import { organizerApi } from '../../api/organizer';
 import type { OrganizationSummary } from '../../types/organization';
 import { adminApi } from '../../api/admin';
 import { eventsApi } from '../../api/events';
+import { FormError } from '../../components/ui/FormError';
+import { useCloseGuard } from '../../hooks/useCloseGuard';
 import { useNotification } from '../../context/NotificationContext';
 import { adminErrorMessage } from '../../utils/adminErrors';
 import type { AdminEventListDto } from '../../types/admin';
@@ -29,8 +31,16 @@ interface EventFormModalProps {
 const MAX_TAGS = 10;
 const MAX_TAG_LENGTH = 30;
 
-/** Причина отказа стоит у кнопки «Сохранить»; если форму отправили клавишей Enter из верхнего поля, прокручиваем к ней. */
-const revealError = (el: HTMLDivElement | null) => { el?.scrollIntoView?.({ block: 'nearest' }); };
+const EMPTY_FORM = {
+  title: '',
+  description: '',
+  startsAt: '',
+  endsAt: '',
+  location: '',
+  maxParticipants: '',
+  category: '',
+  tags: [] as string[],
+};
 
 export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormModalProps) {
   const { notify } = useNotification();
@@ -43,16 +53,9 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
   const revision = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    startsAt: '',
-    endsAt: '',
-    location: '',
-    maxParticipants: '',
-    category: '',
-    tags: [] as string[],
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
+  // С чем форма открылась (или что загрузилось с сервера): по этому видно, есть ли несохранённое.
+  const baseline = useRef(EMPTY_FORM);
 
   const [tagsInput, setTagsInput] = useState('');
 
@@ -100,16 +103,8 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
     let alive = true; // ignore the details response if the modal was closed / switched to another event meanwhile
     if (event && isOpen) {
       // сразу показываем то, что уже есть в списке...
-      setFormData({
-        title: event.title,
-        description: '',
-        startsAt: toDatetimeLocal(event.startsAt),
-        endsAt: '',
-        location: event.location,
-        maxParticipants: '',
-        category: '',
-        tags: [],
-      });
+      baseline.current = { ...EMPTY_FORM, title: event.title, startsAt: toDatetimeLocal(event.startsAt), location: event.location };
+      setFormData(baseline.current);
       setCurrentImageUrl(null);
       setCurrentImageCrop(null);
       setCurrentTileCrop(null);
@@ -125,7 +120,7 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
           .then((full) => {
             if (!alive) return;
             revision.current = full.revision ?? null;
-            setFormData({
+            baseline.current = {
               title: full.title,
               description: full.description,
               startsAt: toDatetimeLocal(full.startsAt),
@@ -134,7 +129,8 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
               maxParticipants: full.maxParticipants != null ? String(full.maxParticipants) : '',
               category: full.category || '',
               tags: full.tags ?? [],
-            });
+            };
+            setFormData(baseline.current);
             setCurrentImageUrl(full.imageUrl ?? null);
             setCurrentImageCrop(full.imageCrop ?? null);
             setCurrentTileCrop(full.imageTileCrop ?? null);
@@ -150,16 +146,8 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
           })
           .finally(() => { if (alive) setLoadingDetails(false); });
     } else if (isOpen) {
-      setFormData({
-        title: '',
-        description: '',
-        startsAt: '',
-        endsAt: '',
-        location: '',
-        maxParticipants: '',
-        category: '',
-        tags: [],
-      });
+      baseline.current = EMPTY_FORM;
+      setFormData(EMPTY_FORM);
       setCurrentImageUrl(null);
       setCurrentImageCrop(null);
       setCurrentTileCrop(null);
@@ -217,7 +205,11 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
     }));
   };
 
-  const handleClose = () => onClose();
+  // Организацию единственного организатора форма выбирает сама, поэтому выбор организации несохранённым не считаем.
+  const handleClose = useCloseGuard(
+    () => JSON.stringify(formData) !== JSON.stringify(baseline.current) || !!photo || tagsInput.trim() !== '' || publishAt !== savedPublishAt,
+    onClose, loading,
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -584,11 +576,7 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
             <SchedulePublicationField value={publishAt} onChange={setPublishAt} subject="Мероприятие" disabled={loading || loadingDetails} />
           )}
 
-          {error && (
-              <div ref={revealError} role="alert" className="p-3 bg-danger-50 text-danger-700 border border-danger-200 rounded-lg text-sm break-words scroll-mb-20">
-                {error}
-              </div>
-          )}
+          <FormError>{error}</FormError>
 
           <div className="flex gap-2 pt-4">
             <button

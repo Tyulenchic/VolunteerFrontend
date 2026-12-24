@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useApiError } from '../../hooks/useApiError';
+import { FormError } from '../../components/ui/FormError';
 import { Spinner } from '../../components/Spinner';
 import { RegistrationSuccess } from '../../components/RegistrationSuccess';
 import { validateNewPassword } from '../../utils/password';
@@ -65,7 +66,6 @@ export function RegisterPage() {
           <h1 className="vol-compact">Регистрация волонтёра</h1>
           <p className="text-gray-600 mt-1">Присоединяйтесь к движению!</p>
         </div>
-        {error && <div className="mb-4 p-3 bg-red-50 text-red-600 border border-red-200 rounded-lg text-sm">{error}</div>}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div><label className="block text-sm font-medium text-gray-700 mb-1">Имя</label><input value={form.firstName} onChange={e => set('firstName', e.target.value)} className={inp()} placeholder="Иван" /></div>
@@ -93,6 +93,7 @@ export function RegisterPage() {
             </label>
             {fieldErr.consent && <p className="text-red-500 text-[0.8125rem] mt-1">{fieldErr.consent}</p>}
           </div>
+          <FormError>{error}</FormError>
           <button type="submit" disabled={loading}
             className="w-full py-3 bg-primary text-white font-semibold rounded-xl hover:bg-primary-dark transition shadow-lg disabled:opacity-60 flex items-center justify-center gap-2">
             {loading ? <><Spinner /> Регистрация...</> : 'Создать аккаунт'}

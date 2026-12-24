@@ -1,9 +1,10 @@
 import axios from 'axios';
-import { useState, type ReactElement } from 'react';
+import { useImperativeHandle, useRef, useState, type ReactElement, type Ref } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { adminApi } from '../../api/admin';
 import { useNotification } from '../../context/NotificationContext';
 import { adminErrorMessage } from '../../utils/adminErrors';
+import { useCloseGuard } from '../../hooks/useCloseGuard';
 import { Modal } from '../../components/Modal';
 import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
@@ -181,13 +182,19 @@ interface ActionModalProps {
   participation: AdminParticipationDto;
   action: ParticipationAction;
   onClose: () => void;
+  /** Есть ли несохранённый комментарий: окно спрашивает об этом перед закрытием. */
+  dirtyRef?: Ref<boolean>;
+  /** «Отмена»: в отличие от onClose, сначала спрашивает о несохранённом. */
+  onCancel: () => void;
   onSuccess: () => void;
 }
 
-function ActionModal({ participation, action, onClose, onSuccess }: ActionModalProps) {
+function ActionModal({ participation, action, onClose, onCancel, onSuccess, dirtyRef }: ActionModalProps) {
   const { notify } = useNotification();
   const [comment, setComment] = useState('');
   const [loading, setLoading] = useState(false);
+  const dirty = comment.trim() !== '';
+  useImperativeHandle(dirtyRef, () => dirty, [dirty]);
   const config = ACTION_CONFIG[action];
   // Одобренный участник мог быть в командах и задачах: после отклонения или возврата он из них выходит.
   const leavesTeams = (action === 'reject' || action === 'reject-approved' || action === 'return-to-pending')
@@ -253,7 +260,7 @@ function ActionModal({ participation, action, onClose, onSuccess }: ActionModalP
             {loading ? 'Загрузка...' : config.confirmLabel}
           </button>
           <button
-              onClick={onClose}
+              onClick={onCancel}
               className="btn btn-secondary"
           >
             Отмена
@@ -268,13 +275,19 @@ function ActionModal({ participation, action, onClose, onSuccess }: ActionModalP
 interface CommentModalProps {
   participation: AdminParticipationDto;
   onClose: () => void;
+  /** Есть ли несохранённый комментарий: окно спрашивает об этом перед закрытием. */
+  dirtyRef?: Ref<boolean>;
+  /** «Отмена»: в отличие от onClose, сначала спрашивает о несохранённом. */
+  onCancel: () => void;
   onSuccess: () => void;
 }
 
-function CommentModal({ participation, onClose, onSuccess }: CommentModalProps) {
+function CommentModal({ participation, onClose, onCancel, onSuccess, dirtyRef }: CommentModalProps) {
   const { notify } = useNotification();
   const [comment, setComment] = useState(participation.adminComment || '');
   const [loading, setLoading] = useState(false);
+  const dirty = comment.trim() !== (participation.adminComment || '').trim();
+  useImperativeHandle(dirtyRef, () => dirty, [dirty]);
   const hasComment = !!participation.adminComment;
 
   const handleSave = async () => {
@@ -340,7 +353,7 @@ function CommentModal({ participation, onClose, onSuccess }: CommentModalProps) 
             {loading ? 'Загрузка...' : 'Сохранить'}
           </button>
           <button
-              onClick={onClose}
+              onClick={onCancel}
               className="btn btn-secondary"
           >
             Отмена
@@ -368,6 +381,9 @@ export function AdminParticipationsPage() {
   const [windowRef, windowed] = useWindowedRows<HTMLTableSectionElement>(participations.length, { enabled: list.all, estimate: 65 });
   const [actionModal, setActionModal] = useState<{ participation: AdminParticipationDto; action: ParticipationAction } | null>(null);
   const [commentModal, setCommentModal] = useState<AdminParticipationDto | null>(null);
+  const dialogDirty = useRef<boolean>(null);
+  const cancelAction = useCloseGuard(() => !!dialogDirty.current, () => setActionModal(null));
+  const cancelComment = useCloseGuard(() => !!dialogDirty.current, () => setCommentModal(null));
 
   const cols = useHiddenColumns('adminParticipations', PARTICIPATION_COLUMNS);
   const { shown } = cols;
@@ -493,12 +509,14 @@ export function AdminParticipationsPage() {
             <Modal
                 title={ACTION_CONFIG[actionModal.action].modalTitle}
                 isOpen={!!actionModal}
-                onClose={() => setActionModal(null)}
+                onClose={cancelAction}
             >
               <ActionModal
                   participation={actionModal.participation}
                   action={actionModal.action}
                   onClose={() => setActionModal(null)}
+                  onCancel={cancelAction}
+                  dirtyRef={dialogDirty}
                   onSuccess={load}
               />
             </Modal>
@@ -509,11 +527,13 @@ export function AdminParticipationsPage() {
             <Modal
                 title="Комментарий администратора"
                 isOpen={!!commentModal}
-                onClose={() => setCommentModal(null)}
+                onClose={cancelComment}
             >
               <CommentModal
                   participation={commentModal}
                   onClose={() => setCommentModal(null)}
+                  onCancel={cancelComment}
+                  dirtyRef={dialogDirty}
                   onSuccess={load}
               />
             </Modal>

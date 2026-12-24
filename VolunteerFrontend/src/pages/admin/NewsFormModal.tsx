@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal } from '../../components/Modal';
 import { Spinner } from '../../components/Spinner';
 import { ErrorState } from '../../components/ui/PageStates';
 import { PhotoField, savePhotoChanges, stagePhoto, type PhotoSelection } from '../../components/PhotoField';
 import { adminApi } from '../../api/admin';
 import { newsApi } from '../../api/news';
+import { FormError } from '../../components/ui/FormError';
+import { useCloseGuard } from '../../hooks/useCloseGuard';
 import { useNotification } from '../../context/NotificationContext';
 import { adminErrorMessage } from '../../utils/adminErrors';
 import type { AdminNewsListDto } from '../../types/admin';
@@ -18,6 +20,8 @@ interface NewsFormModalProps {
   news?: AdminNewsListDto | null;
 }
 
+const EMPTY_FORM = { title: '', content: '', excerpt: '', category: '' };
+
 export function NewsFormModal({ isOpen, onClose, onSuccess, news }: NewsFormModalProps) {
   const { notify } = useNotification();
   const [loading, setLoading] = useState(false);
@@ -27,12 +31,9 @@ export function NewsFormModal({ isOpen, onClose, onSuccess, news }: NewsFormModa
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  const [formData, setFormData] = useState({
-    title: '',
-    content: '',
-    excerpt: '',
-    category: '',
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
+  // С чем форма открылась (или что загрузилось с сервера): по этому видно, есть ли несохранённое.
+  const baseline = useRef(EMPTY_FORM);
 
   // Запланированная публикация черновика (datetime-local); savedPublishAt — что уже сохранено на сервере.
   const [publishAt, setPublishAt] = useState('');
@@ -48,12 +49,8 @@ export function NewsFormModal({ isOpen, onClose, onSuccess, news }: NewsFormModa
     let alive = true; // ignore the details response if the modal was closed / switched to another item meanwhile
     if (news && isOpen) {
       // сразу показываем то, что уже есть в списке...
-      setFormData({
-        title: news.title,
-        content: '',
-        excerpt: '',
-        category: '',
-      });
+      baseline.current = { ...EMPTY_FORM, title: news.title };
+      setFormData(baseline.current);
       setCurrentImageUrl(news.coverImageUrl || null);
       setCurrentImageCrop(null);
       setCurrentTileCrop(null);
@@ -67,12 +64,13 @@ export function NewsFormModal({ isOpen, onClose, onSuccess, news }: NewsFormModa
       newsApi.getById(news.id)
           .then((full) => {
             if (!alive) return;
-            setFormData({
+            baseline.current = {
               title: full.title,
               content: full.content,
               excerpt: full.summary || full.excerpt || '',
               category: full.category || '',
-            });
+            };
+            setFormData(baseline.current);
             setCurrentImageUrl(full.imageUrl || null);
             setCurrentImageCrop(full.imageCrop ?? null);
             setCurrentTileCrop(full.imageTileCrop ?? null);
@@ -84,12 +82,8 @@ export function NewsFormModal({ isOpen, onClose, onSuccess, news }: NewsFormModa
           })
           .finally(() => { if (alive) setLoadingDetails(false); });
     } else if (isOpen) {
-      setFormData({
-        title: '',
-        content: '',
-        excerpt: '',
-        category: '',
-      });
+      baseline.current = EMPTY_FORM;
+      setFormData(EMPTY_FORM);
       setCurrentImageUrl(null);
       setCurrentImageCrop(null);
       setCurrentTileCrop(null);
@@ -112,7 +106,10 @@ export function NewsFormModal({ isOpen, onClose, onSuccess, news }: NewsFormModa
     }));
   };
 
-  const handleClose = () => onClose();
+  const handleClose = useCloseGuard(
+    () => JSON.stringify(formData) !== JSON.stringify(baseline.current) || !!photo || publishAt !== savedPublishAt,
+    onClose, loading,
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -202,12 +199,6 @@ export function NewsFormModal({ isOpen, onClose, onSuccess, news }: NewsFormModa
             <ErrorState message="Не удалось загрузить полные данные новости." onRetry={() => setAttempt(a => a + 1)} />
         )}
         <form onSubmit={handleSubmit} className={detailsFailed ? 'hidden' : 'space-y-4'}>
-          {error && (
-              <div className="p-3 bg-danger-50 text-danger-700 border border-danger-200 rounded-lg text-sm">
-                {error}
-              </div>
-          )}
-
           <div>
             <label className="block text-[13px] font-medium text-ink-700 mb-1.5">
               Заголовок <span className="text-danger-700">*</span>
@@ -283,6 +274,8 @@ export function NewsFormModal({ isOpen, onClose, onSuccess, news }: NewsFormModa
           {canSchedule && (
             <SchedulePublicationField value={publishAt} onChange={setPublishAt} subject="Новость" disabled={loading || loadingDetails} />
           )}
+
+          <FormError>{error}</FormError>
 
           <div className="flex gap-2 pt-4">
             <button
