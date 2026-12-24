@@ -41,7 +41,12 @@ export function OrganizerApplicationsPage() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { organizerApi.summary().then(s => setOrgs(s.organizations)).catch(() => undefined); }, []);
+  const [orgsFailed, setOrgsFailed] = useState(false);
+  useEffect(() => {
+    organizerApi.summary()
+      .then(s => { setOrgs(s.organizations); setOrgsFailed(false); })
+      .catch(() => setOrgsFailed(true));
+  }, []);
 
   const load = useCallback(async () => {
     const isCurrent = begin();
@@ -82,6 +87,7 @@ export function OrganizerApplicationsPage() {
       <div className="flex flex-wrap items-center gap-3">
         <Segmented<ApplicationStatus> label="Статус заявки" value={status} onChange={v => { setStatus(v); setSkip(0); }}
           options={(['Pending', 'Approved', 'Rejected', 'Withdrawn'] as ApplicationStatus[]).map(v => ({ value: v, label: APPLICATION_STATUS_LABEL[v] }))} />
+        {orgsFailed && <span className="text-xs text-red-700">Не удалось загрузить список организаций: фильтр недоступен.</span>}
         {orgs.length > 1 && (
           <select value={orgId} onChange={e => { setOrgId(e.target.value); setSkip(0); }} aria-label="Организация" className="px-3 py-2 text-sm">
             <option value="">Все организации</option>

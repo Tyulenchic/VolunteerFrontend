@@ -147,18 +147,23 @@ function BookletSection({ userId }: { userId: string }) {
   const allowed = canUse('booklets');
   const [booklet, setBooklet] = useState<BookletDto | null>(null);
   const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!allowed) return;
     let alive = true;
-    bookletAdminApi.ofUser(userId).then(b => { if (alive) setBooklet(b); }).catch(() => { if (alive) setFailed(true); });
+    bookletAdminApi.ofUser(userId)
+      .then(b => { if (alive) setBooklet(b); })
+      .catch(() => { if (alive) setFailed(true); })
+      .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [allowed, userId]);
 
   if (!allowed) return null;
   return (
     <Section title="Добровольческая книжка">
-      {failed ? <p className="meta">Не удалось загрузить данные книжки.</p>
+      {loading ? <p className="meta">Загрузка...</p>
+        : failed ? <p className="meta">Не удалось загрузить данные книжки.</p>
         : !booklet ? <p className="meta">Книжка не оформлена.</p>
         : (
           <div className="flex flex-wrap items-center gap-3">

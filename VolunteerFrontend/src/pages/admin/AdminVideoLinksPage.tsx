@@ -464,7 +464,7 @@ export function AdminVideoLinksPage({ organizations }: { organizations?: Organiz
                             </svg>
                             <span className="text-sm">Загрузка...</span>
                         </div>
-                    ) : items.length === 0 ? (
+                    ) : items.length === 0 && !pageError ? (
                         <div className="flex flex-col items-center justify-center py-20 gap-4 text-center">
                             <div className="w-14 h-14 rounded-2xl bg-surface-2 flex items-center justify-center">
                                 <i className="fas fa-film text-ink-300 text-2xl" />

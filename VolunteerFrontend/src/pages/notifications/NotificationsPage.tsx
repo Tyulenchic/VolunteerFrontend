@@ -4,6 +4,7 @@ import { notificationsApi, type UserNotification } from '../../api/notifications
 import { NotificationRow } from '../../components/notifications/NotificationRow';
 import { Spinner } from '../../components/Spinner';
 import { useAuth } from '../../context/AuthContext';
+import { useNotification } from '../../context/NotificationContext';
 import { notificationTarget } from '../../utils/notifications';
 
 const PAGE = 20;
@@ -48,11 +49,15 @@ export function NotificationsPage() {
   };
 
   const [readingAll, setReadingAll] = useState(false);
+  const { notify } = useNotification();
   const readAll = async () => {
     if (readingAll) return;
     setReadingAll(true);
     try { await notificationsApi.markAllRead(); await load(0, true); }
-    catch (e) { console.warn('[notifications] не удалось отметить все прочитанными', e); }
+    catch (e) {
+      console.warn('[notifications] не удалось отметить все прочитанными', e);
+      notify('Не удалось отметить уведомления прочитанными. Попробуйте ещё раз.', 'error');
+    }
     finally { setReadingAll(false); }
   };
 

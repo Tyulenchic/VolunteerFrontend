@@ -186,27 +186,32 @@ function OrganizersModal({ org, onClose }: { org: OrganizationListItem; onClose:
   const search = useDebounced(query, 350);
   const [found, setFound] = useState<AdminUserListItemDto[]>([]);
   const [searching, setSearching] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
+  const [searchAttempt, setSearchAttempt] = useState(0);
+  const [membersFailed, setMembersFailed] = useState(false);
   const [memberBusy, setMemberBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setMembersFailed(false);
     try { setOrganizers((await organizationsApi.members(org.id, 'Organizer', 0, 100)).items); }
-    catch (err) { notify(adminErrorMessage(err, 'Не удалось загрузить организаторов.'), 'error'); }
+    catch (err) { setMembersFailed(true); notify(adminErrorMessage(err, 'Не удалось загрузить организаторов.'), 'error'); }
     finally { setLoading(false); }
   }, [org.id, notify]);
   useEffect(() => { void load(); }, [load]);
 
   // Подбор активных пользователей: волонтёр при назначении сам становится организатором.
   useEffect(() => {
-    if (search.trim().length < 2) { setFound([]); return; }
+    if (search.trim().length < 2) { setFound([]); setSearchFailed(false); return; }
     let alive = true;
     setSearching(true);
+    setSearchFailed(false);
     adminApi.getUsers(0, 8, search.trim(), undefined, true)
       .then(r => { if (alive) setFound(r.Items.filter(u => u.role !== 'Admin' && !organizers.some(o => o.userId === u.id))); })
-      .catch(() => { if (alive) setFound([]); })
+      .catch(() => { if (alive) { setFound([]); setSearchFailed(true); } })
       .finally(() => { if (alive) setSearching(false); });
     return () => { alive = false; };
-  }, [search, organizers]);
+  }, [search, organizers, searchAttempt]);
 
   const add = async (u: AdminUserListItemDto) => {
     if (memberBusy) return;
@@ -242,12 +247,17 @@ function OrganizersModal({ org, onClose }: { org: OrganizationListItem; onClose:
               ))}
             </ul>
           )}
-          {!searching && search.trim().length >= 2 && found.length === 0 && <p className="meta mt-2">Пользователи не найдены.</p>}
+          {!searching && searchFailed && (
+            <p className="text-sm text-danger-700 mt-2">Не удалось найти пользователей. <button type="button" className="underline" onClick={() => setSearchAttempt(a => a + 1)}>Повторить</button></p>
+          )}
+          {!searching && !searchFailed && search.trim().length >= 2 && found.length === 0 && <p className="meta mt-2">Пользователи не найдены.</p>}
         </div>
 
         <div>
           <h4 className="text-[13px] font-medium text-ink-700 mb-2">Сейчас организаторы</h4>
-          {loading ? <p className="meta">Загрузка…</p> : organizers.length === 0 ? <p className="meta">Пока никого — назначьте первого.</p> : (
+          {loading ? <p className="meta">Загрузка…</p>
+            : membersFailed ? <p className="text-sm text-danger-700">Не удалось загрузить организаторов. <button type="button" className="underline" onClick={() => void load()}>Повторить</button></p>
+            : organizers.length === 0 ? <p className="meta">Пока никого — назначьте первого.</p> : (
             <ul className="border border-line rounded-lg divide-y divide-line">
               {organizers.map(m => (
                 <li key={m.userId} className="flex items-center gap-3 px-3 py-2">

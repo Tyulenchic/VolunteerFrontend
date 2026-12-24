@@ -47,6 +47,7 @@ export function OrganizationDetailPage() {
   const [failed, setFailed] = useState<'notfound' | 'error' | null>(null);
   const [failReason, setFailReason] = useState('');
   const [pending, setPending] = useState<OrganizationApplication | null>(null);
+  const [pendingFailed, setPendingFailed] = useState(false);
   const [applyOpen, setApplyOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -63,9 +64,12 @@ export function OrganizationDetailPage() {
       const details = await organizationsApi.get(id);
       setOrg(details);
       // Для отзыва заявки нужен её идентификатор — берём из «моих заявок».
+      setPendingFailed(false);
       if (details.hasPendingApplication) {
-        const mine = await organizationsApi.myApplications().catch(() => []);
-        setPending(mine.find(a => a.organizationId === id && a.status === 'Pending') ?? null);
+        // Сбой списка «моих заявок» — не «заявки нет»: кнопку «Отозвать» покажем после повтора.
+        const mine = await organizationsApi.myApplications().catch(() => null);
+        if (mine === null) setPendingFailed(true);
+        setPending(mine?.find(a => a.organizationId === id && a.status === 'Pending') ?? null);
       } else setPending(null);
     } catch (err) {
       setFailReason(loadErrorText('', err).trim());
@@ -200,6 +204,9 @@ export function OrganizationDetailPage() {
                   <>
                     <span className="inline-flex items-center gap-2 px-4 py-2.5 bg-amber-100 text-amber-800 rounded-xl font-semibold text-sm"><i className="fas fa-hourglass-half" />Заявка на рассмотрении</span>
                     {pending && <button onClick={withdraw} disabled={busy} className="px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-xl text-sm font-semibold hover:bg-gray-50 transition">Отозвать</button>}
+                    {pendingFailed && !pending && (
+                      <span className="text-sm text-red-700">Не удалось загрузить вашу заявку. <button type="button" className="underline" onClick={() => void load()}>Повторить</button></span>
+                    )}
                   </>
                 )}
                 {!user && (

@@ -78,16 +78,18 @@ export function BookletAccountPicker({ value, onChange }: { value: BookletAccoun
   const [q, setQ] = useState('');
   const [items, setItems] = useState<BookletAccount[] | null>(null);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const term = q.trim();
+    setFailed(false);
     if (term.length < 2) { setItems(null); return; }
     let alive = true;
     const t = window.setTimeout(() => {
       setLoading(true);
       bookletAdminApi.accounts(term)
         .then(list => { if (alive) setItems(list); })
-        .catch(() => { if (alive) setItems([]); })
+        .catch(() => { if (alive) { setItems(null); setFailed(true); } })
         .finally(() => { if (alive) setLoading(false); });
     }, 300);
     return () => { alive = false; window.clearTimeout(t); };
@@ -109,6 +111,7 @@ export function BookletAccountPicker({ value, onChange }: { value: BookletAccoun
       </label>
       <p id="bk-acc-hint" className="mt-1 text-xs text-ink-400">Найдите человека, чтобы книжка сразу появилась в его профиле.</p>
       {loading && <p className="mt-2 text-xs text-ink-400" role="status">Ищем…</p>}
+      {failed && !loading && <p className="mt-2 text-xs text-danger-700" role="status">Не удалось выполнить поиск. Измените запрос и попробуйте ещё раз.</p>}
       {items && !loading && (items.length === 0
         ? <p className="mt-2 text-xs text-ink-400" role="status">Ничего не найдено</p>
         : (
