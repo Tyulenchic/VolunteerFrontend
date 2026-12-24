@@ -18,6 +18,8 @@ async function openEdit(stored: object) {
   app.route("PUT /api/news/:id", ({ body }) => { saved.push(body as Record<string, unknown>); return ok(stored); });
   app.show("Admin", <NewsFormModal isOpen onClose={noop} onSuccess={noop} news={listed} />);
   const dialog = await screen.findByRole("dialog", {}, { timeout: 3000 });
+  // Ждём текст с сервера: кнопка доступна и в самый первый миг, пока форма ещё не начала загрузку.
+  await waitFor(() => expect(dialog.querySelector<HTMLTextAreaElement>('[name="content"]')!.value).toBe(base.content));
   await waitFor(() => expect(within(dialog).getByText<HTMLButtonElement>("Сохранить изменения").disabled).toBe(false));
   const save = async () => {
     fireEvent.submit(dialog.querySelector("form")!);
