@@ -12,7 +12,7 @@ export function FormError({ children }: { children: ReactNode }) {
   // Цвета danger-* рассчитаны на панели; на светлых публичных страницах текст ими нечитаем.
   const tone = admin ? 'bg-danger-50 text-danger-700 border-danger-200' : 'bg-red-50 text-red-700 border-red-200';
   return (
-    <div ref={reveal} role="alert" className={`p-3 border rounded-lg text-sm break-words scroll-mb-20 ${tone}`}>
+    <div ref={reveal} role="alert" className={`p-3 border rounded-lg text-sm break-words scroll-mb-32 ${tone}`}>
       {children}
     </div>
   );

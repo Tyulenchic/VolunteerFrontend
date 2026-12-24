@@ -124,7 +124,7 @@ function UserDetailModal({ user, onClose, onRefresh, dirtyRef }: UserDetailModal
           <div className="min-w-0">
             <p className="text-ink-900 text-lg font-bold break-words">{name}</p>
             <p className="text-ink-500 text-sm break-words">{user.email}</p>
-            <div className="flex items-center gap-2 mt-1">
+            <div className="flex flex-wrap items-center gap-2 mt-1">
             <StatusBadge tone={ROLE_TONE[user.role] ?? 'neutral'}>{user.role === 'Admin' && sections !== undefined ? adminRoleLabel(sections) : ROLE_LABEL[user.role]}</StatusBadge>
               <StatusBadge tone={accountStatus(user).tone}>{accountStatus(user).label}</StatusBadge>
             </div>

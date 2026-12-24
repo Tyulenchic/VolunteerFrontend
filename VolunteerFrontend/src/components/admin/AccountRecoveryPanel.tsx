@@ -2,6 +2,7 @@ import { useState, type FormEvent, useImperativeHandle, type Ref } from 'react';
 import { adminApi } from '../../api/admin';
 import { useNotification } from '../../context/NotificationContext';
 import { adminErrorMessage } from '../../utils/adminErrors';
+import { FormError } from '../ui/FormError';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { Button } from '../ui/Button';
 import { Field } from '../ui/Input';
@@ -92,12 +93,11 @@ export function AccountRecoveryPanel({ userId, email, isActive, onDone, dirtyRef
       </div>
       {!isActive && <p className="meta">Пользователь заблокирован: ссылку сброса можно отправить после разблокировки.</p>}
 
-      {error && <div role="alert" className="p-3 bg-danger-50 text-danger-700 border border-danger-200 rounded-xl text-sm">{error}</div>}
-
       {mode === 'reset' && (
         <form onSubmit={sendReset} className="space-y-3 p-3 bg-surface-2 rounded-xl">
           <p className="text-sm text-ink-700">Письмо придёт на <b>{email}</b>. Ссылка действует 1 час, пароль пользователь задаст сам.</p>
           {reasonField}
+          <FormError>{error}</FormError>
           <Button type="submit" size="sm" loading={busy}>Отправить ссылку</Button>
         </form>
       )}
@@ -109,6 +109,7 @@ export function AccountRecoveryPanel({ userId, email, isActive, onDone, dirtyRef
           </Field>
           {reasonField}
           <p className="meta">Если пароль тоже забыт, после смены отправьте ссылку для сброса: переход по ней подтвердит и новый адрес.</p>
+          <FormError>{error}</FormError>
           <Button type="submit" size="sm" loading={busy}>Сменить email</Button>
         </form>
       )}
