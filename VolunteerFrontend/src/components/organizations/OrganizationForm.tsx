@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useImperativeHandle, useState, type Ref } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { organizationsApi } from '../../api/organizations';
 import { PhotoField, stagePhoto, type PhotoSelection } from '../PhotoField';
 import { Button } from '../ui/Button';
+import { FormError } from '../ui/FormError';
+import { useFormDirty } from '../../hooks/useCloseGuard';
 import { adminErrorMessage } from '../../utils/adminErrors';
 import { checkPhone, PHONE_HINT, PHONE_PLACEHOLDER } from '../../utils/phone';
 import {
@@ -18,6 +20,8 @@ interface Props {
   initial?: OrganizationDetails | null;
   onSaved: (org: OrganizationDetails) => void;
   onCancel?: () => void;
+  /** Есть ли несохранённое: окно, в котором открыта форма, спрашивает об этом перед закрытием. */
+  dirtyRef?: Ref<boolean>;
 }
 
 /** Нормализованный номер («+37377712345») или null; формат уже проверен в validate(). */
@@ -35,7 +39,7 @@ const isHttp = (v: string) => { try { const u = new URL(v); return u.protocol ==
  * Используется администратором (создание/изменение) и организатором (изменение своей организации).
  * Фото выбираются сразу и отправляются при сохранении — для новой организации тоже, без «сначала сохраните».
  */
-export function OrganizationForm({ initial, onSaved, onCancel }: Props) {
+export function OrganizationForm({ initial, onSaved, onCancel, dirtyRef }: Props) {
   const editing = !!initial;
   const { isAdmin } = useAuth();
   const [name, setName] = useState(initial?.name ?? '');
@@ -66,6 +70,10 @@ export function OrganizationForm({ initial, onSaved, onCancel }: Props) {
   const [cover, setCover] = useState<PhotoSelection | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const dirty = useFormDirty([name, shortName, level, categories, customCodes, city, phone, email, website, address,
+    facebookUrl, telegramUrl, instagramUrl, vkUrl, joinFormUrl, description, movements, !!logo, !!cover]);
+  useImperativeHandle(dirtyRef, () => dirty, [dirty]);
 
   // Список добавленных направлений: все, что есть на сервере, плюс уже выбранные у этой организации.
   useEffect(() => {
@@ -99,6 +107,7 @@ export function OrganizationForm({ initial, onSaved, onCancel }: Props) {
     setMovements(list => list.map((m, k) => (k === i ? { ...m, ...patch } : m)));
 
   const validate = (): string | null => {
+    if (addingCategory && newCategory.trim()) return `Направление «${newCategory.trim()}» не добавлено: нажмите «Добавить» рядом с ним или очистите поле.`;
     if (!name.trim()) return 'Укажите название организации';
     if (!description.trim()) return 'Добавьте описание организации';
     if (email.trim() && !isEmail(email.trim())) return 'Контактный email указан неверно';
@@ -172,8 +181,6 @@ export function OrganizationForm({ initial, onSaved, onCancel }: Props) {
 
   return (
     <form onSubmit={submit} className="space-y-5">
-      {error && <div role="alert" className="p-3 bg-danger-50 text-danger-700 border border-danger-200 rounded-lg text-sm">{error}</div>}
-
       <div className="grid sm:grid-cols-2 gap-5">
         <PhotoField purpose="orgLogo" label="Логотип" selection={logo} onChange={setLogo}
           existingUrl={initial?.logoUrl} existingCrop={initial?.logoCrop} disabled={busy} />
@@ -321,6 +328,8 @@ export function OrganizationForm({ initial, onSaved, onCancel }: Props) {
           </Button>
         )}
       </fieldset>
+
+      <FormError>{error}</FormError>
 
       <div className="flex gap-2 pt-2">
         <Button type="submit" loading={busy} className="flex-1">{editing ? 'Сохранить изменения' : 'Создать организацию'}</Button>

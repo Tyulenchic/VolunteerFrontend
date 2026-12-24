@@ -491,8 +491,6 @@ export function ProfilePage() {
 
             {tab === 'settings' && (
               <div className="space-y-8">
-                {apiErr && <div role="alert" className="rounded-control border border-red-200 bg-red-50 p-3 text-ctrl text-vol-warn">{apiErr}</div>}
-
                 {/* Avatar */}
                 <div id="profile-avatar-panel" className="scroll-mt-24">
                   <AvatarPanel ref={avatarRef} embedded onDirtyChange={onAvatarDirty} />
@@ -599,6 +597,7 @@ export function ProfilePage() {
 
                 {/* Одна кнопка для личных данных и аватара */}
                 <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center gap-3 border-t border-vol-line bg-vol-surface/95 px-4 py-4 backdrop-blur sm:-mx-7 sm:px-7">
+                  {apiErr && <div role="alert" className="w-full break-words rounded-control border border-red-200 bg-red-50 p-3 text-ctrl text-vol-warn">{apiErr}</div>}
                   <Button type="submit" form="profile-settings-form" size="lg" loading={saving} disabled={!dirty && !avatarDirty} className="max-sm:flex-1">
                     {saving ? 'Сохранение…' : <><i className="fas fa-save" aria-hidden />Сохранить</>}
                   </Button>

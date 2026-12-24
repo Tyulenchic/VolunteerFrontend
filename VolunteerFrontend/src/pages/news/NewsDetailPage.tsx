@@ -74,8 +74,9 @@ export function NewsDetailPage() {
     return <NotFoundState title="Новость не найдена" hint="Возможно, она была удалена или перемещена." to="/news" action="Вернуться к новостям" />;
   }
 
-  const catColor = news.category ? (CATEGORY_COLORS[news.category] ?? 'bg-vol-bg text-vol-muted') : 'bg-vol-bg text-vol-muted';
-  const catLabel = news.category ? (CATEGORY_LABELS[news.category] ?? news.category) : null;
+  const category = news.category?.trim() || null;
+  const catColor = category ? (CATEGORY_COLORS[category] ?? 'bg-vol-bg text-vol-muted') : 'bg-vol-bg text-vol-muted';
+  const catLabel = category ? (CATEGORY_LABELS[category] ?? category) : null;
   const paragraphs = news.content?.split(/\r?\n\r?\n/).filter(Boolean) ?? [news.content];
   const url = encodeURIComponent(window.location.href);
 
@@ -86,7 +87,7 @@ export function NewsDetailPage() {
       <article className="wrap pb-section pt-4 sm:pt-6">
         <div className="mx-auto max-w-3xl">
           <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-vol-faint">
-            {catLabel && <span className={`rounded-full px-3 py-1 font-semibold ${catColor}`}>{catLabel}</span>}
+            {catLabel && <span className={`max-w-full break-words rounded-full px-3 py-1 font-semibold ${catColor}`}>{catLabel}</span>}
             <time dateTime={news.createdAt} className="flex items-center gap-1.5">
               <i className="far fa-calendar-alt text-primary" aria-hidden />{fmtDate(news.createdAt)}
             </time>

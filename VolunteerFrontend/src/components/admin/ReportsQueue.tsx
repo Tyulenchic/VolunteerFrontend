@@ -4,6 +4,7 @@ import { reportsApi, REPORT_TEXT_MAX, type ContentReport, type ReportResolution,
 import { useNotification } from '../../context/NotificationContext';
 import { adminErrorMessage } from '../../utils/adminErrors';
 import { REPORT_REASONS, REPORT_RESOLUTIONS, REPORT_STATUSES } from '../../utils/moderationLabels';
+import { useCloseGuard } from '../../hooks/useCloseGuard';
 import { Modal } from '../Modal';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -109,6 +110,8 @@ function ResolveReportModal({ report, onClose, onResolved }: { report: ContentRe
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const requestClose = useCloseGuard(() => note.trim() !== '', onClose, busy);
+
   const submit = async () => {
     setBusy(true); setError(null);
     try {
@@ -121,7 +124,7 @@ function ResolveReportModal({ report, onClose, onResolved }: { report: ContentRe
   };
 
   return (
-    <Modal isOpen onClose={() => (busy ? undefined : onClose())} title={`Жалоба на «${report.targetDisplayName}»`}>
+    <Modal isOpen onClose={requestClose} title={`Жалоба на «${report.targetDisplayName}»`}>
       <div className="space-y-4">
         <div className="rounded-control border border-line bg-surface-3 p-3 space-y-1 text-sm">
           <p><span className="text-ink-500">Причина:</span> <span className="text-ink-900">{REPORT_REASONS[report.reason]}</span></p>
@@ -159,7 +162,7 @@ function ResolveReportModal({ report, onClose, onResolved }: { report: ContentRe
         {error && <p role="alert" className="text-sm text-danger-700">{error}</p>}
 
         <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={busy}>Отмена</Button>
+          <Button variant="secondary" onClick={requestClose} disabled={busy}>Отмена</Button>
           <Button variant={REPORT_RESOLUTIONS[resolution].danger ? 'danger' : 'primary'} loading={busy} onClick={submit}>
             {resolution === 'Dismiss' ? 'Закрыть без мер' : 'Применить меру и закрыть'}
           </Button>

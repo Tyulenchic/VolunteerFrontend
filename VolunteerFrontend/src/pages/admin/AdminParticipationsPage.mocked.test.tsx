@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { adminApi } from "../../api/admin";
+import { AxiosError, type AxiosResponse } from "axios";
 import { apiClient } from "../../api/client";
 import { ConfirmProvider } from "../../components/ui/ConfirmDialog";
 import { NotificationProvider } from "../../context/NotificationContext";
@@ -82,5 +83,28 @@ describe("AdminParticipationsPage: volunteer profile", () => {
     fireEvent.click(within(bar).getByRole("button", { name: "Выбрать все" }));
     expect(within(bar).getByText("1 выбрано")).toBeTruthy();
     expect(locked.checked).toBe(false);
+  });
+});
+
+describe("AdminParticipationsPage: отказ при решении по заявке", () => {
+  const decide = async (status: number) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(adminApi, "approveParticipation").mockRejectedValue(new AxiosError(String(status), "ERR", undefined, undefined, { status, data: { error: "Отказ сервера" } } as AxiosResponse));
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Одобрить/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Ждём вас" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Одобрить/ }));
+    await screen.findByText(/Отказ сервера/);
+  };
+
+  it("400: окно и комментарий остаются", async () => {
+    await decide(400);
+    expect((screen.getByDisplayValue("Ждём вас") as HTMLTextAreaElement).maxLength).toBe(1000);
+  });
+
+  it("409: заявку уже рассмотрели, окно закрывается", async () => {
+    await decide(409);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

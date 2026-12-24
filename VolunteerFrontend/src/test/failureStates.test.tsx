@@ -207,4 +207,14 @@ describe("Задачи и команды: набранное не пропада
     tab(/Взять с собой/);
     expect(screen.getByDisplayValue("Перчатки")).toBeTruthy();
   });
+
+  it("«Взять с собой»: строка с количеством без названия не удаляется молча", async () => {
+    fireEvent.click(within(screen.getByRole("group", { name: "Раздел" })).getByRole("button", { name: /Взять с собой/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Добавить строку/ }));
+    fireEvent.change(screen.getByLabelText("Сколько, строка 1"), { target: { value: "2 пары" } });
+    expect(screen.getByRole("alert").textContent).toMatch(/Строка 1: напишите, что взять/);
+    fireEvent.change(screen.getByLabelText("Что взять, строка 1"), { target: { value: "Перчатки" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect((screen.getByRole("button", { name: "Сохранить список" }) as HTMLButtonElement).disabled).toBe(false);
+  });
 });

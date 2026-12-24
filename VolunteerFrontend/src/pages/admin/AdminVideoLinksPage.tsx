@@ -1,5 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Modal } from '../../components/Modal';
+import { FormError } from '../../components/ui/FormError';
+import { useCloseGuard } from '../../hooks/useCloseGuard';
 import type { OrganizationSummary } from '../../types/organization';
 import { videoLinksApi } from '../../api/VideoLink.ts';
 import { adminErrorMessage } from '../../utils/adminErrors';
@@ -67,6 +69,8 @@ function VideoModal({ mode, initial, saving, error, onClose, onSubmit, existingC
 
     useEffect(() => { setForm(initial); setCover(null); }, [initial]);
 
+    const requestClose = useCloseGuard(() => JSON.stringify(form) !== JSON.stringify(initial) || !!cover, onClose, saving);
+
     const previewThumb = isYoutube(form.url)
         ? (() => {
             const m = form.url.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([A-Za-z0-9_-]{11})/);
@@ -75,15 +79,9 @@ function VideoModal({ mode, initial, saving, error, onClose, onSubmit, existingC
         : null;
 
     return (
-        <Modal isOpen onClose={() => { if (!saving) onClose(); }} title={mode === 'create' ? 'Добавить видео' : 'Редактировать видео'} maxWidth="max-w-lg">
+        <Modal isOpen onClose={requestClose} title={mode === 'create' ? 'Добавить видео' : 'Редактировать видео'} maxWidth="max-w-lg">
                 {/* Body */}
                 <div className="space-y-4">
-                    {error && (
-                        <div className="px-4 py-3 rounded-xl bg-danger-50 border border-danger-200 text-danger-700 text-sm">
-                            {error}
-                        </div>
-                    )}
-
                     {/* URL + preview */}
                     <div>
                         <label className="block text-xs font-semibold text-ink-500 uppercase tracking-widest mb-1.5">
@@ -176,12 +174,14 @@ function VideoModal({ mode, initial, saving, error, onClose, onSubmit, existingC
                             Меньше — выше в списке
                         </p>
                     </div>
+
+                    <FormError>{error}</FormError>
                 </div>
 
                 {/* Footer */}
                 <div className="flex items-center justify-end gap-3 pt-5 mt-5 border-t border-line">
                     <button
-                        onClick={onClose}
+                        onClick={requestClose}
                         disabled={saving}
                         className="px-4 py-2 text-sm text-ink-500 hover:text-ink-900 hover:bg-surface-2 rounded-xl transition disabled:opacity-40"
                     >

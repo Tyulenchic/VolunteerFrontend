@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { Modal } from '../../components/Modal';
 import { Spinner } from '../../components/Spinner';
-import { loadErrorText } from '../../utils/apiError';
+import { actionErrorText, loadErrorText } from '../../utils/apiError';
 import { Avatar } from '../../components/ui/Avatar';
 import { MediaPlaceholder } from '../../components/ui/MediaPlaceholder';
 import { CroppedImage } from '../../components/ImageCropper';
@@ -30,9 +30,6 @@ const TABS: Array<{ key: Tab; label: string; icon: string }> = [
   { key: 'members', label: 'Участники', icon: 'fa-people-group' },
 ];
 const PAGE = 12;
-
-const errorText = (err: unknown, fallback: string) =>
-  axios.isAxiosError(err) && typeof err.response?.data?.error === 'string' ? err.response.data.error : fallback;
 
 /** Страница организации: описание и контакты, мероприятия, лента публикаций и заявка на вступление. */
 export function OrganizationDetailPage() {
@@ -90,7 +87,7 @@ export function OrganizationDetailPage() {
       notify('Заявка отправлена. Организатор рассмотрит её, мы пришлём письмо с решением.');
       await load();
     } catch (err) {
-      notify(errorText(err, 'Не удалось отправить заявку. Попробуйте позже.'), 'error');
+      notify(actionErrorText('Не удалось отправить заявку.', err), 'error');
     } finally {
       setBusy(false);
     }
@@ -100,7 +97,7 @@ export function OrganizationDetailPage() {
     if (!pending) return;
     setBusy(true);
     try { await organizationsApi.withdraw(pending.id); notify('Заявка отозвана', 'info'); await load(); }
-    catch (err) { notify(errorText(err, 'Не удалось отозвать заявку.'), 'error'); }
+    catch (err) { notify(actionErrorText('Не удалось отозвать заявку.', err), 'error'); }
     finally { setBusy(false); }
   };
 
@@ -108,7 +105,7 @@ export function OrganizationDetailPage() {
     if (!window.confirm('Выйти из организации? Её название пропадёт из вашего профиля.')) return;
     setBusy(true);
     try { await organizationsApi.leave(id); notify('Вы вышли из организации', 'info'); await load(); }
-    catch (err) { notify(errorText(err, 'Не удалось выйти из организации.'), 'error'); }
+    catch (err) { notify(actionErrorText('Не удалось выйти из организации.', err), 'error'); }
     finally { setBusy(false); }
   };
 

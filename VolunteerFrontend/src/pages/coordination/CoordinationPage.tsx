@@ -368,6 +368,8 @@ function BringListEditor({ items, editable, onSave }: { items: BringItem[]; edit
   const [busy, setBusy] = useState(false);
   const set = (i: number, patch: Partial<{ name: string; quantity: string }>) => setRows(r => r.map((row, k) => (k === i ? { ...row, ...patch } : row)));
   const clean = rows.filter(r => r.name.trim() !== '').map(r => ({ name: r.name.trim(), quantity: r.quantity.trim() || null }));
+  // Строка с количеством, но без названия молча не удаляется: просим дописать её или убрать.
+  const unnamed = rows.findIndex(r => r.name.trim() === '' && r.quantity.trim() !== '');
   const changed = JSON.stringify(clean) !== JSON.stringify(items.map(i => ({ name: i.name, quantity: i.quantity })));
   return (
     <Card className="p-5 space-y-3">
@@ -384,12 +386,13 @@ function BringListEditor({ items, editable, onSave }: { items: BringItem[]; edit
           </li>
         ))}
       </ul>
+      {unnamed >= 0 && <p role="alert" className="text-sm text-danger-700">Строка {unnamed + 1}: напишите, что взять, или уберите строку.</p>}
       {editable && (
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="secondary" disabled={rows.length >= MAX_BRING} onClick={() => setRows(rs => [...rs, { name: '', quantity: '' }])}>
             <i className="fas fa-plus" aria-hidden /> Добавить строку
           </Button>
-          <Button size="sm" loading={busy} disabled={!changed} onClick={async () => { setBusy(true); try { await onSave(clean); } finally { setBusy(false); } }}>Сохранить список</Button>
+          <Button size="sm" loading={busy} disabled={!changed || unnamed >= 0} onClick={async () => { setBusy(true); try { await onSave(clean); } finally { setBusy(false); } }}>Сохранить список</Button>
         </div>
       )}
     </Card>
