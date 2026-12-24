@@ -127,6 +127,7 @@ const video = (role: 'admin' | 'organizer') => async (browser: Browser, size: ty
 async function bookletRequestRow() {
   const user = await tempUser();
   const last = `Заявкин${NO()}`;
+  await query("DELETE FROM booklet_requests WHERE last_name LIKE 'Заявкин%' AND status = 'Pending'"); // остатки прошлых прогонов
   await query(`INSERT INTO booklet_requests (id, last_name, first_name, birth_year, phone, status, created_at, user_id)
     VALUES (UUID_TO_BIN(UUID()), ?, 'Пётр', 2001, '+373 777 12345', 'Pending', UTC_TIMESTAMP(), UUID_TO_BIN(?))`, [last, user.id]);
   return last;
@@ -147,6 +148,7 @@ async function helpRow(status: 'New' | 'Accepted') {
 async function membershipRow() {
   const user = await tempUser();
   const message = `Хочу помогать ${NO()}`;
+  await query("DELETE FROM organization_applications WHERE message LIKE 'Хочу помогать 2%' AND status = 'Pending'"); // остатки прошлых прогонов
   await query(`INSERT INTO organization_applications (id, message, status, pending_marker, created_at, organization_id, user_id)
     VALUES (UUID_TO_BIN(UUID()), ?, 'Pending', 1, UTC_TIMESTAMP(), UUID_TO_BIN(?), UUID_TO_BIN(?))`, [message, ORG_ID, user.id]);
   return message;
@@ -155,7 +157,7 @@ async function openBooklet(browser: Browser, size: typeof DESKTOP) {
   const last = await bookletRow();
   const page = await sized(await pageAs(browser, 'admin'), size);
   await page.goto('/#/admin/booklets');
-  await page.getByRole('button', { name: 'Книжки', exact: true }).last().click();
+  await page.getByRole('button', { name: /Книжки$/ }).last().click();
   await page.getByLabel('Поиск по номеру или ФИО').fill(last);
   await page.getByRole('row').filter({ hasText: last }).getByRole('button', { name: 'Открыть' }).click();
   return { page, form: page.getByRole('dialog', { name: /^Книжка/ }), last };
@@ -496,12 +498,14 @@ const FORMS: FormCase[] = [
     open: async (b, s) => {
       const target = await tempUser();
       const last = `Жалобин${NO()}`;
+      // Незакрытые жалобы прошлых прогонов вытеснили бы новую с первой страницы очереди.
+      await query("DELETE r FROM content_reports r JOIN users u ON u.id = r.target_user_id WHERE u.last_name LIKE 'Жалобин%'");
       await query('UPDATE users SET last_name = ? WHERE id = UUID_TO_BIN(?)', [last, target.id]);
       await query(`INSERT INTO content_reports (id, reason, status, created_at, reporter_user_id, target_user_id)
         VALUES (UUID_TO_BIN(UUID()), 'Other', 'Open', UTC_TIMESTAMP(), UUID_TO_BIN(?), UUID_TO_BIN(?))`, [USER_ID.volunteer, target.id]);
       const page = await sized(await pageAs(b, 'admin'), s);
       await page.goto('/#/admin/moderation');
-      await page.getByRole('group', { name: 'Раздел модерации' }).getByRole('button', { name: /^Жалобы/ }).click();
+      await page.getByRole('group', { name: 'Раздел модерации' }).getByRole('button', { name: /Жалобы/ }).click();
       await page.getByRole('listitem').filter({ hasText: last }).getByRole('button', { name: 'Рассмотреть' }).click();
       const form = page.getByRole('dialog', { name: /^Жалоба на/ });
       return { page, form, submit: form.getByRole('button', { name: 'Закрыть без мер' }), typed: [[form.locator('textarea'), 'Нарушения нет']] };
@@ -547,9 +551,6 @@ const FORMS: FormCase[] = [
     },
   },
 ];
-
-// Причины отказа в профиле приходят по-английски: исправляет API PR 52. После его слияния тег снимается.
-const KNOWN_BUG = { tag: '@known-bug' };
 
 /** Подменяет ответ на сохранение; возвращает счётчик запросов. */
 async function refuse(page: Page, [method, path]: FormCase['api'], delayMs = 0) {
@@ -819,13 +820,13 @@ test.describe('Настоящее сохранение: что ввели, то 
     for (const [id] of values) await expect.soft(page.locator(id), id).toHaveValue('');
   });
 
-  for (const [what, id, value, tag] of [
-    ['ссылка без https', '#pf-social', 't.me/e2e', KNOWN_BUG],
-    ['шесть ссылок', '#pf-social', Array.from({ length: 6 }, (_, i) => `https://t.me/e2e${i}`).join('\n'), KNOWN_BUG],
-    ['номер книжки со знаком «_»', '#pf-book', 'V_1', KNOWN_BUG],
-    ['имя длиннее 100 знаков', '#pf-first', 'Я'.repeat(101), {}],
+  for (const [what, id, value] of [
+    ['ссылка без https', '#pf-social', 't.me/e2e'],
+    ['шесть ссылок', '#pf-social', Array.from({ length: 6 }, (_, i) => `https://t.me/e2e${i}`).join('\n')],
+    ['номер книжки со знаком «_»', '#pf-book', 'V_1'],
+    ['имя длиннее 100 знаков', '#pf-first', 'Я'.repeat(101)],
   ] as const) {
-    test(`Профиль, ${what}: причина по-русски, видна, введённое на месте`, tag, async ({ browser }) => {
+    test(`Профиль, ${what}: причина по-русски, видна, введённое на месте`, async ({ browser }) => {
       const page = await pageAs(browser, 'volunteer');
       await page.goto('/#/profile');
       await page.getByRole('button', { name: 'Редактировать профиль' }).click();
