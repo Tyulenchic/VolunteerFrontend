@@ -62,6 +62,37 @@ describe("EventFormModal: сервер отказал в сохранении", 
     await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(2));
   });
 
+  it.each([["1e3", 1000], ["25", 25]])("макс. участников «%s» уходит на сервер как %i", async (typed, sent) => {
+    const update = vi.spyOn(adminApi, "updateEvent").mockResolvedValue({} as never);
+    renderForm(event);
+    await waitFor(() => expect((document.querySelector("input[name=endsAt]") as HTMLInputElement).value).not.toBe(""));
+    fireEvent.change(document.querySelector("input[name=maxParticipants]")!, { target: { value: typed } });
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить изменения" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls[0][1]).toMatchObject({ maxParticipants: sent });
+  });
+
+  it("одиннадцатый тег не пропадает молча: остаётся в поле, сохранение объясняет причину", async () => {
+    const tags = Array.from({ length: 10 }, (_, i) => `тег${i + 1}`);
+    vi.spyOn(eventsApi, "getById").mockResolvedValue({ ...event, tags } as never);
+    const update = vi.spyOn(adminApi, "updateEvent").mockResolvedValue({} as never);
+    renderForm(event);
+    await screen.findByText("тег10");
+    const input = screen.getByLabelText("Новый тег") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "лишний" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(input.value).toBe("лишний");
+    expect(screen.getByText(/Можно добавить не больше 10 тегов/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить изменения" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Тег «лишний» не добавлен");
+    expect(update).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: "ТЕГ1" } }); // повтор уже добавленного — не ошибка
+    fireEvent.click(screen.getByRole("button", { name: "Сохранить изменения" }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls[0][1]).toMatchObject({ tags });
+  });
+
   it("правила о датах объясняются при редактировании, но не при создании; про текущее время — только у опубликованного", async () => {
     renderForm(event);
     expect((await screen.findByText(HINT)).textContent).toContain("Окончание должно быть позже начала и позже текущего времени. Сроки");

@@ -198,7 +198,14 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
     return [...tags, tag];
   };
 
+  /** Набранный тег не поместится: предел достигнут, а такого тега ещё нет. */
+  const tagOverLimit = (() => {
+    const tag = tagsInput.trim().replace(/^#+/, '').replace(/\s+/g, ' ');
+    return !!tag && formData.tags.length >= MAX_TAGS && !formData.tags.some(t => t.toLowerCase() === tag.toLowerCase());
+  })();
+
   const handleAddTag = () => {
+    if (tagOverLimit) return; // текст остаётся в поле, причина написана под ним
     setFormData(prev => ({ ...prev, tags: withTag(prev.tags, tagsInput) }));
     setTagsInput('');
   };
@@ -294,13 +301,26 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
         return;
       }
 
+      // «1e3» — допустимая запись числа для поля number: Number читает её как 1000, а parseInt прочитал бы как 1.
+      const maxParticipants = formData.maxParticipants ? Number(formData.maxParticipants) : null;
+      if (maxParticipants !== null && (!Number.isInteger(maxParticipants) || maxParticipants < 1)) {
+        setError('Макс. участников: укажите целое число не меньше 1');
+        setLoading(false);
+        return;
+      }
+      if (tagOverLimit) {
+        setError(`Тег «${tagsInput.trim()}» не добавлен: у мероприятия может быть не больше ${MAX_TAGS} тегов. Удалите лишний тег или очистите поле.`);
+        setLoading(false);
+        return;
+      }
+
       const payload = {
         title: formData.title,
         description: formData.description,
         startsAt: startsAtIso,
         endsAt: endsAtIso,
         location: formData.location,
-        ...(formData.maxParticipants && { maxParticipants: parseInt(formData.maxParticipants) }),
+        ...(maxParticipants !== null && { maxParticipants }),
         category: formData.category,
         // Всегда отправляем список: пустой при редактировании очищает теги.
         // Тег, который набран, но не добавлен Enter'ом, не теряется при сохранении.
@@ -536,6 +556,9 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
                 +
               </button>
             </div>
+            {tagOverLimit && (
+              <p role="status" className="text-xs text-danger-700 mb-2">Можно добавить не больше {MAX_TAGS} тегов. Чтобы добавить этот, удалите один из прежних.</p>
+            )}
             {formData.tags.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {formData.tags.map((tag, idx) => (

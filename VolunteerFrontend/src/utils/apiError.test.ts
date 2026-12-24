@@ -19,6 +19,21 @@ describe("mapApiError", () => {
     expect(text).not.toMatch(/Validation failed/i);
   });
 
+  it("B: a general validation message names its field; a specific one stays as it is", () => {
+    const text = (errors: Record<string, string[]>) => mapApiError(httpError(400, { message: "Validation failed", errors }));
+    expect(text({ Title: ["Длина не должна превышать 200 символов."], Description: ["Длина не должна превышать 4000 символов."] }))
+      .toBe("Название: длина не должна превышать 200 символов. Описание: длина не должна превышать 4000 символов.");
+    expect(text({ Location: ["Поле обязательно для заполнения."] })).toBe("Место: поле обязательно для заполнения.");
+    expect(text({ MaxParticipants: ["Лимит участников должен быть не менее 1."] })).toBe("Лимит участников должен быть не менее 1.");
+    expect(text({ Unknown: ["Поле обязательно для заполнения."] })).toBe("Поле обязательно для заполнения.");
+  });
+
+  it("A: a long refusal that lists several tasks is shown whole", () => {
+    const refusal = `Сроки задач выйдут за допустимые пределы: ${"«Задача с длинным названием», ".repeat(15)}сначала измените их.`;
+    expect(refusal.length).toBeGreaterThan(422);
+    expect(mapApiError(httpError(400, { error: refusal }))).toBe(refusal);
+  });
+
   it("C: ProblemDetails → field errors, never the English title", () => {
     const withErrors = mapApiError(httpError(400, { title: "One or more validation errors occurred.", status: 400, errors: { Token: ["The Token field is required."] } }));
     expect(withErrors).toBe("The Token field is required.");

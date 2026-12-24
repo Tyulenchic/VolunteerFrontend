@@ -32,7 +32,8 @@ export const MESSAGES = {
   generic: "Произошла ошибка. Попробуйте ещё раз.",
 } as const;
 
-const MAX_TEXT = 300;
+/** Отказ о сроках задач называет до трёх задач с названиями до 200 символов, поэтому запас большой. */
+const MAX_TEXT = 1000;
 const MAX_VALIDATION_ITEMS = 3;
 
 export function classifyApiError(err: unknown): ApiErrorKind {
@@ -87,6 +88,24 @@ const safeText = (v: unknown): string | null => {
   return s;
 };
 
+/** Поля сервера по-русски: общие сообщения вроде «Длина не должна превышать 200 символов.» сами поле не называют. */
+const FIELD_LABELS: Record<string, string> = {
+  title: "Название", name: "Имя или название", shortname: "Краткое название", summary: "Краткое описание", description: "Описание", location: "Место", content: "Текст", text: "Текст",
+  reason: "Причина", comment: "Комментарий", note: "Примечание", message: "Сообщение",
+  city: "Город", district: "Район", address: "Адрес", direction: "Направление",
+  lastname: "Фамилия", firstname: "Имя", middlename: "Отчество", birthyear: "Год рождения",
+  bio: "О себе", report: "Отчёт", booknumber: "Номер книжки", phone: "Телефон", phonenumber: "Телефон",
+  email: "Email", newemail: "Email", contactemail: "Email для связи", contactname: "Контактное лицо", contactphone: "Телефон",
+  url: "Ссылка", website: "Сайт", category: "Категория", startsat: "Начало", endsat: "Окончание",
+};
+const UNNAMED_FIELD = /^(Поле обязательно|Длина (не )?должна|Значение должно)/;
+
+/** «Название: длина не должна превышать 200 символов.» Сообщение, которое само называет поле, не меняется. */
+function withField(key: string, text: string): string {
+  const label = FIELD_LABELS[key.toLowerCase()];
+  return label && UNNAMED_FIELD.test(text) ? `${label}: ${text[0].toLowerCase()}${text.slice(1)}` : text;
+}
+
 /** Сообщения валидации: пропускаем технические ключи JSON-биндинга ("$.x", "dto"). */
 function validationMessages(errors: unknown): string[] {
   if (!errors || typeof errors !== "object") return [];
@@ -96,7 +115,7 @@ function validationMessages(errors: unknown): string[] {
     const list = Array.isArray(value) ? value : [value];
     for (const item of list) {
       const text = safeText(item);
-      if (text) out.push(text);
+      if (text) out.push(withField(key, text));
     }
   }
   return out.slice(0, MAX_VALIDATION_ITEMS);
