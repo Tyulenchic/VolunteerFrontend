@@ -29,6 +29,9 @@ interface EventFormModalProps {
 const MAX_TAGS = 10;
 const MAX_TAG_LENGTH = 30;
 
+/** Причина отказа стоит у кнопки «Сохранить»; если форму отправили клавишей Enter из верхнего поля, прокручиваем к ней. */
+const revealError = (el: HTMLDivElement | null) => { el?.scrollIntoView?.({ block: 'nearest' }); };
+
 export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormModalProps) {
   const { notify } = useNotification();
   const { isAdmin } = useAuth();
@@ -356,12 +359,6 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
             <ErrorState message="Не удалось загрузить полные данные мероприятия." onRetry={() => setAttempt(a => a + 1)} />
         )}
         <form onSubmit={handleSubmit} className={detailsFailed ? 'hidden' : 'space-y-4'}>
-          {error && (
-              <div className="p-3 bg-danger-50 text-danger-700 border border-danger-200 rounded-lg text-sm">
-                {error}
-              </div>
-          )}
-
           <div>
             <label className="block text-[13px] font-medium text-ink-700 mb-1.5">
               Название <span className="text-danger-700">*</span>
@@ -469,6 +466,13 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
               />
             </div>
           </div>
+          {event && (
+            <p className="text-xs text-ink-400">
+              Если у мероприятия есть задачи, их сроки должны подходить к новым датам: не раньше чем за 30 дней до начала
+              и не позже чем через 7 дней после окончания. Иначе изменения не сохранятся. Сначала перенесите
+              или отмените такие задачи в разделе «Задачи и команды».
+            </p>
+          )}
 
           <div className="grid grid-cols-2 gap-4">
             <div>
@@ -554,6 +558,12 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
 
           {canSchedule && (
             <SchedulePublicationField value={publishAt} onChange={setPublishAt} subject="Мероприятие" disabled={loading || loadingDetails} />
+          )}
+
+          {error && (
+              <div ref={revealError} role="alert" className="p-3 bg-danger-50 text-danger-700 border border-danger-200 rounded-lg text-sm break-words scroll-mb-20">
+                {error}
+              </div>
           )}
 
           <div className="flex gap-2 pt-4">
