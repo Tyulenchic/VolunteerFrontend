@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Modal } from '../components/Modal';
 import { ConfirmProvider } from '../components/ui/ConfirmDialog';
@@ -20,8 +20,12 @@ function Form({ onClose, busy = false }: { onClose: () => void; busy?: boolean }
 const open = (busy = false) => {
   const onClose = vi.fn();
   render(<ConfirmProvider><Form onClose={onClose} busy={busy} /></ConfirmProvider>);
+  // Сразу после открытия окно не закрывается нажатием на фон (Modal.test.tsx); здесь оно открыто давно.
+  const later = performance.now() + 1000;
+  vi.spyOn(performance, 'now').mockImplementation(() => later);
   return onClose;
 };
+afterEach(() => { vi.restoreAllMocks(); });
 const type = (value: string) => fireEvent.change(screen.getByLabelText('Текст'), { target: { value } });
 const question = () => screen.queryByRole('dialog', { name: 'Закрыть без сохранения?' });
 

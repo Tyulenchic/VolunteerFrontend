@@ -63,6 +63,8 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
   const [publishAt, setPublishAt] = useState('');
   const [savedPublishAt, setSavedPublishAt] = useState('');
   const canSchedule = !event || event.status === 'Draft';
+  // Как в API (EventService::deleteImage): у опубликованного и завершённого мероприятия фото можно заменить, но не удалить.
+  const canRemovePhoto = !event || (event.status !== 'Published' && event.status !== 'Completed');
 
   // Категории: встроенные и добавленные администратором. Пока список не загрузился, показываем встроенные.
   const categories = useEventCategories();
@@ -416,7 +418,10 @@ export function EventFormModal({ isOpen, onClose, onSuccess, event }: EventFormM
               existingCrop={currentImageCrop}
               existingTileCrop={currentTileCrop}
               disabled={loadingDetails || (!!event && (event.status === 'Cancelled' || event.status === 'Completed'))}
-              hint="Фото можно выбрать сразу — сохранять мероприятие для этого не нужно"
+              removable={canRemovePhoto}
+              hint={event?.status === 'Published' && currentImageUrl
+                ? 'У опубликованного мероприятия фото можно заменить, но не убрать'
+                : 'Фото можно выбрать сразу — сохранять мероприятие для этого не нужно'}
           />
 
           <div>

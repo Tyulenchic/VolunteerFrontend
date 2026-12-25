@@ -86,6 +86,8 @@ export function EventPicker({ selected, onChange, label = 'Мероприяти�
   const [query, setQuery] = useState('');
   const search = useDebounced(query.trim(), 300);
   const [items, setItems] = useState<CoordinationEvent[]>([]);
+  // По какому запросу получен список на экране: пока он отстаёт от набранного, Enter ничего не выбирает.
+  const [itemsSearch, setItemsSearch] = useState('');
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -103,6 +105,7 @@ export function EventPicker({ selected, onChange, label = 'Мероприяти�
         setItems(prev => (skip === 0 ? page.items : [...prev, ...page.items.filter(e => !prev.some(p => p.id === e.id))]));
         // При открытии подсвечено выбранное мероприятие, если оно на первой странице.
         if (skip === 0) setActive(Math.max(page.items.findIndex(e => e.id === selectedId), 0));
+        setItemsSearch(search);
         setTotal(page.totalCount);
       })
       .catch(() => { if (id === request.current) setFailed(true); })
@@ -192,7 +195,11 @@ export function EventPicker({ selected, onChange, label = 'Мероприяти�
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((current - 1 + n) % n); }
     else if (e.key === 'Home') { e.preventDefault(); setActive(0); }
     else if (e.key === 'End') { e.preventDefault(); setActive(rows.length - 1); }
-    else if (e.key === 'Enter') { e.preventDefault(); const r = rows[current]; if (r) choose(r.event.id); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      const r = rows[current];
+      if (r && query.trim() === itemsSearch) choose(r.event.id);
+    }
   };
 
   const onTriggerKey = (e: ReactKeyboardEvent) => {
