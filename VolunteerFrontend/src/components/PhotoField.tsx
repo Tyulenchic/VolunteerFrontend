@@ -76,10 +76,12 @@ interface FieldProps {
   existingCrop?: ImageCropDto | null;
   existingTileCrop?: ImageCropDto | null;
   disabled?: boolean;
+  /** Можно ли удалить сохранённое фото. Если нет, «Убрать» отменяет только что выбранный файл, а сохранённое фото остаётся. */
+  removable?: boolean;
   hint?: string;
 }
 
-export function PhotoField({ purpose, label, selection, onChange, existingUrl, existingCrop, existingTileCrop, disabled, hint }: FieldProps) {
+export function PhotoField({ purpose, label, selection, onChange, existingUrl, existingCrop, existingTileCrop, disabled, removable = true, hint }: FieldProps) {
   const admin = useAdminScope();
   const cfg = PURPOSES[purpose];
   const [editing, setEditing] = useState<'pick' | 'crop' | null>(null);
@@ -118,9 +120,9 @@ export function PhotoField({ purpose, label, selection, onChange, existingUrl, e
               <i className="fas fa-expand" aria-hidden /> Сбросить кадр
             </Button>
           )}
-          {has && (
+          {has && (removable || !showExisting) && (
             <Button type="button" variant="ghost" size="sm" disabled={disabled}
-              onClick={() => onChange(showExisting || selection?.previewSrc ? { file: null, crop: null, previewSrc: null, removed: !!existingUrl } : null)}>
+              onClick={() => onChange(removable && (showExisting || selection?.previewSrc) ? { file: null, crop: null, previewSrc: null, removed: !!existingUrl } : null)}>
               <i className="fas fa-trash" aria-hidden /> Убрать
             </Button>
           )}

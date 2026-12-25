@@ -38,16 +38,23 @@ export function Modal({ isOpen, onClose, title, children, maxWidth = 'max-w-lg' 
 // Первым фокус получает поле формы (если оно есть), иначе кнопка закрытия.
 const FIRST_FIELD = 'input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio]),select,textarea';
 
+// Второй клик двойного щелчка по кнопке, открывшей окно, попадает уже в фон. Столько мс после открытия фон не закрывает окно.
+const OPENING_CLICK_MS = 500;
+
 function ModalPanel({ admin, title, titleId, maxWidth, onClose, children }: {
   admin: boolean; title: string; titleId: string; maxWidth: string; onClose: () => void; children: ReactNode;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   // Выделяли текст мышью и отпустили кнопку за краем окна: браузер шлёт click фону, но это не «нажатие мимо окна».
   const pressedInside = useRef(false);
+  const openedAt = useRef(0);
+  useEffect(() => { openedAt.current = performance.now(); }, []);
   const backdrop = {
     onMouseDown: (e: MouseEvent) => { pressedInside.current = e.target !== e.currentTarget; },
     onClick: (e: MouseEvent) => {
-      if (e.target === e.currentTarget && !pressedInside.current) onClose();
+      // detail > 1 — продолжение двойного щелчка: при медленной настройке мыши он длиннее OPENING_CLICK_MS.
+      const openingClick = e.detail > 1 || performance.now() - openedAt.current < OPENING_CLICK_MS;
+      if (e.target === e.currentTarget && !pressedInside.current && !openingClick) onClose();
       pressedInside.current = false;
     },
   };

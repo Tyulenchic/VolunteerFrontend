@@ -100,4 +100,31 @@ describe('EventPicker: список', () => {
     fireEvent.keyDown(search, { key: 'Enter' });
     expect(onChange).toHaveBeenLastCalledWith('Открытки');
   });
+
+  it('Enter сразу после набора не открывает мероприятие из прежнего списка', async () => {
+    const { onChange, listbox } = await open(null);
+    const search = screen.getByRole('textbox', { name: 'Поиск мероприятия' });
+    fireEvent.change(search, { target: { value: 'Открытки' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('listbox')).toBeTruthy();
+
+    await waitFor(() => expect(names(listbox)).toEqual([expect.stringMatching(/^Открытки/)]));
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('Открытки');
+  });
+
+  it('Enter ничего не выбирает, пока сервер отвечает на новый поиск и если он не ответил', async () => {
+    const { onChange, load } = await open(null);
+    let fail = () => {};
+    load.mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new Error('нет связи')); }));
+    const search = screen.getByRole('textbox', { name: 'Поиск мероприятия' });
+    fireEvent.change(search, { target: { value: 'Открытки' } });
+    await waitFor(() => expect(load).toHaveBeenLastCalledWith({ search: 'Открытки', skip: 0, take: 30 }));
+    fireEvent.keyDown(search, { key: 'Enter' });
+    await act(async () => { fail(); });
+    expect(screen.getByText(/Не удалось загрузить/)).toBeTruthy();
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });
